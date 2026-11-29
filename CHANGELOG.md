@@ -2,6 +2,18 @@
 
 ## Sin publicar
 
+### Perfil de equipo v2
+
+- Nuevo formato de perfil, `profile_schema: dermadose.equipment/2`: un JSON por secciones (identificación, geometría, mesa, tubo, dosimetría) en el que cada dato de caracterización lleva valor, estado (`measured`, `manufacturer`, `literature`, `assumed`) y fuente obligatoria. Pensado para que otro centro describa su equipo sin tocar el código. Documentado en `docs/perfil_de_equipo.md`.
+- Se traduce al formato interno antes de que lo lea el motor, así que el cálculo no cambia y los perfiles anteriores siguen funcionando. El lanzador reconoce ambos formatos. Los informes incluyen `equipment_characterization` con los datos y estados del perfil.
+- `python -m skindose_verifier.equipment_profile`:
+  - `check`: valida el perfil, informa de qué está medido, qué es supuesto y qué no se ha declarado, y de cómo medir cada supuesto.
+  - `migrate`: convierte un perfil anterior sin perder nada (comprobado con los seis perfiles que trae el repositorio); todos los datos quedan como `assumed` hasta que se revisan.
+  - `schema`: esquema JSON (`skindose_verifier/data/equipment_profile.schema.json`) para autocompletar y validar al editar.
+- Una única tabla de campos en el código genera la traducción, el esquema y el informe, de modo que no se desincronizan; hay pruebas que lo comprueban.
+- Nuevo `config/azurion_perfil_v2.json`: el perfil del Azurion en el formato nuevo, equivalente al anterior (con prueba).
+- Límite: `check` valida el perfil, no el equipo. La lectura de la colimación del RDSR sigue usando los conceptos de Philips; otros fabricantes necesitan su adaptador.
+
 ### Endurecimiento del haz por la mesa
 
 - Nuevo bloque opcional `table_hardening`: B·f de las celdas bajo la mesa se multiplica por el cociente espectral entre el haz endurecido (Al extra t/cos θ) y el no endurecido, con el mismo método de las tablas derivadas (Eq. 13, SpekPy). Sin el bloque, el cálculo no cambia.

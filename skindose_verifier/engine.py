@@ -507,6 +507,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         "factor_metadata": _factor_metadata(equipment),
         "surface_factor_dataset": equipment.surface_factor_provider.dataset.metadata
             if equipment.surface_factor_provider is not None and stage == "skin_dose" else None,
+        "equipment_characterization": equipment.raw.get("_characterization"),
         "configuration_version": equipment.version,
         "configuration_warnings": list(equipment.warnings),
         "tube_heel": equipment.heel.audit() if equipment.heel is not None and stage != "free_air" else None,

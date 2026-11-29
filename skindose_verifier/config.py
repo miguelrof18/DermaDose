@@ -116,7 +116,8 @@ class Equipment:
     def from_dict(cls, data: dict, *, base_directory: Path = Path(".")) -> "Equipment":
         """Validate a complete configuration, also used for uncertainty draws."""
         from copy import deepcopy
-        data = deepcopy(data)
+        from .equipment_profile import compile_if_v2
+        data = compile_if_v2(deepcopy(data))   # equipment profile v2 -> internal format; v1 passes through
         phantom = data.get("phantom")
         if phantom is not None:
             if not isinstance(phantom, dict) or phantom.get("name") not in ("XCAT50", "ICRP_AM", "ICRP_AF"):
