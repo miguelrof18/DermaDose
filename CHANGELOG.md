@@ -2,6 +2,15 @@
 
 ## Sin publicar
 
+### Efecto talón calculado
+
+- Nuevo bloque opcional `tube_heel` en la configuración: un perfil relativo de kerma P(kV, Cu, ángulo) calculado con espectros fuera de eje de SpekPy, normalizado al rayo central y sin la parte de inverso del cuadrado, que el motor ya aplica. Sin el bloque, el cálculo no cambia.
+- La orientación del tubo (`anode_cathode_axis`, `cathode_sign`, `orientation_source`) es obligatoria y no se supone. La tabla lleva suma de comprobación, se rechaza si se modifica y no se extrapola fuera de su rango.
+- `tube_heel` excluye `factors.beam_profile` para no contar el efecto dos veces. El informe recoge la procedencia del perfil y lo lista entre las incertidumbres no cuantificadas.
+- Herramienta `python -m skindose_verifier.heel build|report` para generar y revisar la tabla. Documentado en `docs/configuracion.md`.
+- No se incluye ninguna tabla generada: se calcula una vez por tubo. Las pruebas usan un SpekPy sustituto con anisotropía conocida, de modo que comprueban el álgebra y la conexión, no la física de SpekPy.
+
+
 ### Ejemplo, referencia de mesa y anclaje
 
 - El evento de referencia de la mesa pasa a ser `kerma_weighted`: el evento más cercano a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo. Antes era el primer evento. `--evento-referencia first|max_kerma|N` sigue disponible.

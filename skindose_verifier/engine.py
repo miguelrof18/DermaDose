@@ -200,8 +200,18 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
         cf = _factor(factors, "cf", context)
         correction *= cf
         components["cf"] = cf
-        # Optional measured profile, relative to central-axis kerma; never a
-        # guessed heel correction. See TG357 and Gañán Mora et al. (2024).
+        # Anode heel: only when the equipment declares tube_heel (a table calculated
+        # with SpekPy off-axis spectra and a documented tube orientation). It is never
+        # a guessed correction. See TG357 and Gañán Mora et al. (2024).
+        if equipment.heel is not None:
+            reference = geo.beam.reference_distance_mm
+            heel = equipment.heel.evaluate(
+                kvp=ev.kvp, filtration_mm_cu=ev.filtration_mm_cu,
+                tan_field_x=context["field_fraction_x"]*float(ev.field_width_mm)/(2*reference),
+                tan_field_y=context["field_fraction_y"]*float(ev.field_height_mm)/(2*reference))
+            correction *= heel
+            components["heel"] = heel
+        # Optional measured profile, relative to central-axis kerma.
         if "beam_profile" in factors:
             profile = _factor(factors, "beam_profile", context)
             correction *= profile
@@ -250,6 +260,8 @@ def uncertainty(equipment: Equipment, stage: str, events: Sequence[IrradiationEv
         if name in ("table_total", "table_normal", "table_angular", "beam_profile")})
     known: dict[str, float] = {}
     missing = ["posición real del paciente", "geometría real del campo", "incertidumbre de discretización"]
+    if equipment.heel is not None and stage != "free_air":
+        missing.append("incertidumbre del efecto talón calculado (modelo SpekPy fuera de eje y orientación del tubo)")
     if stage == "skin_dose":
         if equipment.surface_factor_provider is not None:
             # bsf/f_skin do not exist with the tabulated provider; name the real component.
@@ -485,7 +497,10 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
             if equipment.surface_factor_provider is not None and stage == "skin_dose" else None,
         "configuration_version": equipment.version,
         "configuration_warnings": list(equipment.warnings),
-        "assumptions": ["Colimación rectangular; perfil uniforme salvo beam_profile calibrado",
+        "tube_heel": equipment.heel.audit() if equipment.heel is not None and stage != "free_air" else None,
+        "assumptions": [("Colimación rectangular; perfil del haz con efecto talón calculado (SpekPy fuera de eje, tabla tube_heel)"
+                         if equipment.heel is not None and stage != "free_air" else
+                         "Colimación rectangular; perfil uniforme salvo beam_profile calibrado"),
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
                         "Mapa calculado sobre puntos de superficie; sin transporte Monte Carlo"] + (

@@ -20,7 +20,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "surface_factors", "tube_output", "tube_characterization", "rdsr_relative_standard_uncertainty",
     "allow_uniform_sweep", "sweep_samples", "allow_synthetic_device_override", "allow_historical_factor_fallback",
     "dose_area_thresholds_gy", "validation_status", "azurion_profile", "phantom", "max_neighbourhood_faces",
-    "description", "notes", "comment"}
+    "description", "notes", "comment", "tube_heel"}
 
 
 def unknown_configuration_keys(data: dict) -> list[str]:
@@ -104,6 +104,7 @@ class Equipment:
     surface_factor_provider: Any = None
     registered_frames: RegisteredFrames | None = None
     warnings: tuple[str, ...] = ()
+    heel: Any = None
 
     @classmethod
     def load(cls, path: str | Path) -> "Equipment":
@@ -189,6 +190,13 @@ class Equipment:
             if "table_total" in selected and ("table_normal" in selected or "table_angular" in selected):
                 raise InputError(f"Modo {mode}: TAF total y normal/angular causarían doble conteo.")
             modes[str(mode)] = selected
+        heel = None
+        if "tube_heel" in data:
+            from .heel import HeelModel
+            for block in [factors, *modes.values()]:
+                if "beam_profile" in block:
+                    raise InputError("tube_heel excluye beam_profile: doble conteo del efecto talón.")
+            heel = HeelModel.from_config(data["tube_heel"], base_directory=base_directory)
         provider = None
         if "surface_factors" in data:
             from .surface_factors import make_event_provider
@@ -201,7 +209,7 @@ class Equipment:
         warnings = tuple(f"Clave de configuración desconocida, no utilizada: {key!r}. "
                          "Compruebe la ortografía; si es un comentario, empiece el nombre por '_'."
                          for key in unknown_configuration_keys(data))
-        return cls(data, factors, str(data["version"]), modes, provider, frames, warnings)
+        return cls(data, factors, str(data["version"]), modes, provider, frames, warnings, heel)
 
     def factors_for(self, ev: IrradiationEvent) -> dict[str, Factor]:
         if not self.factors_by_mode:

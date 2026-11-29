@@ -48,6 +48,41 @@ Para usar las dimensiones medidas del tablero de Hemodinámica 1 y completar la 
 | `rdsr_relative_standard_uncertainty` | Incertidumbre estándar relativa asignada al dato dosimétrico del RDSR. |
 | `allow_uniform_sweep` | Permite aproximar un barrido angular con reparto uniforme cuando el cálculo lo admite. |
 
+## Efecto talón calculado (opcional)
+
+Sin el bloque `tube_heel` el perfil del haz es uniforme, como hasta ahora. Con él, el motor multiplica la dosis de cada celda por un perfil relativo de kerma P calculado con espectros de SpekPy fuera de eje, normalizado al rayo central. No es un perfil medido ni un ajuste a medidas de dosis.
+
+```json
+"tube_heel": {
+  "table": "talon_azurion.json",
+  "anode_cathode_axis": "field_y",
+  "cathode_sign": 1,
+  "orientation_source": "dónde consta la orientación del tubo (manual del fabricante, marca del tubo…)"
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `table` | Tabla generada con `python -m skindose_verifier.heel build`. Lleva suma de comprobación y el motor la rechaza si se modifica. |
+| `anode_cathode_axis` | Eje del detector paralelo al eje ánodo-cátodo: `field_x` (el del ancho de campo) o `field_y` (el de la altura). |
+| `cathode_sign` | `1` si el sentido positivo de ese eje apunta hacia el cátodo, `-1` si apunta hacia el ánodo. |
+| `orientation_source` | Procedencia de los dos campos anteriores. |
+
+**La orientación del tubo no se supone.** Si falta cualquiera de los tres campos de orientación, el perfil no se carga. Un eje o un signo equivocados invierten el gradiente, así que el dato debe salir de la documentación del equipo.
+
+Generación de la tabla (una vez por tubo, necesita SpekPy 2.5.4 y puede tardar):
+
+```
+python -m skindose_verifier.heel build --out talon_azurion.json --kvps 50,60,70,80,90,100,110,120 --cu 0,0.1,0.2,0.3,0.4,0.6,0.9 --tan-ac -0.3,-0.2,-0.1,0,0.1,0.2,0.3 --tan-t 0,0.1,0.2,0.3 --al 4.270081 --anode-angle 11
+python -m skindose_verifier.heel report talon_azurion.json --kvp 80 --cu 0.1
+```
+
+- `--tan-ac` y `--tan-t` son tangentes del ángulo respecto al rayo central, en el eje ánodo-cátodo y en el transversal. Deben cubrir el campo mayor sobre la distancia de referencia: tan = semicampo/distancia (un semicampo de 15 cm a 100 cm da 0,15). Fuera del rango calculado el motor da un error y no extrapola.
+- `--al` y `--anode-angle` deben ser los del tubo del equipo. La tabla es válida solo para esos valores.
+- `report` imprime P en el eje, a ambos lados del eje ánodo-cátodo y a través de él. Compruebe que P(eje) = 1 y que el lado del cátodo es mayor que el del ánodo, y que el cociente es del orden de lo publicado para su tubo.
+
+Qué contiene y qué no: P incluye la anisotropía de emisión, la autofiltración del ánodo y el mayor camino por los filtros planos fuera de eje, tal como los modela SpekPy. El motor ya aplica el inverso del cuadrado con la distancia real, por lo que P se define sin esa parte geométrica: P = K(x,y,z)·(r/z)²/K(0,0,z). Se supone que el kerma fuera de eje de SpekPy sigue 1/r², que es lo que describe su documentación; `report` permite comprobarlo. No se propaga el endurecimiento fuera de eje a la retrodispersión, a f ni a la transmisión de mesa. Un único eje del tubo vale para todos los planos del equipo. `tube_heel` excluye `factors.beam_profile`: son dos descripciones del mismo efecto y se rechaza la configuración si coinciden. El informe de incertidumbre añade la incertidumbre del talón a los componentes no cuantificados.
+
 ## Tablas y perfil Azurion
 
 | Campo | Significado |
