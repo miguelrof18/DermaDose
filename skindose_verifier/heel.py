@@ -135,7 +135,7 @@ def write_table(path, table):
     """Create a new file; an existing table is never overwritten."""
     path = Path(path)
     if path.exists():
-        raise InputError("La tabla de talón ya existe; use otro nombre, no se sobrescribe.")
+        raise InputError("La tabla ya existe; use otro nombre, no se sobrescribe.")
     path.write_text(json.dumps(table, indent=1, ensure_ascii=False)+"\n", encoding="utf-8")
 
 

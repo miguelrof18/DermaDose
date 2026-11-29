@@ -83,6 +83,48 @@ python -m skindose_verifier.heel report talon_azurion.json --kvp 80 --cu 0.1
 
 Qué contiene y qué no: P incluye la anisotropía de emisión, la autofiltración del ánodo y el mayor camino por los filtros planos fuera de eje, tal como los modela SpekPy. El motor ya aplica el inverso del cuadrado con la distancia real, por lo que P se define sin esa parte geométrica: P = K(x,y,z)·(r/z)²/K(0,0,z). Se supone que el kerma fuera de eje de SpekPy sigue 1/r², que es lo que describe su documentación; `report` permite comprobarlo. No se propaga el endurecimiento fuera de eje a la retrodispersión, a f ni a la transmisión de mesa. Un único eje del tubo vale para todos los planos del equipo. `tube_heel` excluye `factors.beam_profile`: son dos descripciones del mismo efecto y se rechaza la configuración si coinciden. El informe de incertidumbre añade la incertidumbre del talón a los componentes no cuantificados.
 
+## Endurecimiento del haz por la mesa (opcional)
+
+Los factores de superficie B y f se consultan con la calidad del haz a la salida del tubo (kV, Al, Cu del evento). Un rayo que atraviesa la mesa y la colchoneta llega más duro. Sin el bloque `table_hardening` no se corrige, como hasta ahora. Con él, el motor multiplica B·f de las celdas bajo la mesa por el cociente
+
+R = C(espectro tras la filtración base + t/cos θ de Al) / C(espectro tras la filtración base), con C = ⟨B·f⟩_K,
+
+calculado con el mismo método espectral que las tablas derivadas (Eq. 13 de Benmakhlouf con espectros de SpekPy). Numerador y denominador salen del mismo método, así que su sesgo absoluto se cancela.
+
+```json
+"table_hardening": {
+  "table": "endurecimiento_azurion.json",
+  "equivalent_al_mm": 1.0,
+  "equivalent_al_source": "dónde consta el aluminio equivalente de la mesa y la colchoneta"
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `table` | Tabla generada con `python -m skindose_verifier.hardening`. Lleva suma de comprobación y se rechaza si se modifica. |
+| `equivalent_al_mm` | Aluminio equivalente de tablero y colchoneta a incidencia normal. **No se supone**: debe declararse con su procedencia. Se aplica como lámina plana, t/cos θ, con θ el ángulo respecto a la normal del tablero (igual que `table_angular`), con tope a 80°. |
+| `equivalent_al_source` | Procedencia del valor anterior. |
+
+Requisitos y comprobaciones:
+
+- Requiere `surface_factors` (proveedor espectral). Con `bsf`/`f_skin` explícitos no hay espectro que endurecer y la configuración se rechaza.
+- Solo actúa en la etapa `skin_dose`.
+- Si `surface_factors.expected_anode_angle_deg` está declarado, debe coincidir con el ángulo de la tabla. Si no está declarado, la configuración lo avisa en `configuration_warnings`.
+- No extrapola: la tabla debe cubrir kV, Cu, Al base, lado de campo y el Al extra máximo t/cos 80° (con t = 1 mm, unos 5,8 mm). Fuera del rango hay un error con ese dato.
+
+Por qué no se añade la mesa como aluminio extra en las tablas: las familias de Al del dataset del Azurion van de 4,270081 a 5,370081 mm. Con la base en 4,27 mm quedan 1,1 mm de margen a incidencia normal, que los eventos con Al añadido ya consumen en parte, y con 1 mm de equivalente de mesa se sale del rango hacia los 25° de oblicuidad.
+
+```
+python -m skindose_verifier.hardening --out endurecimiento_azurion.json --kvps 40,50,60,70,80,90,100,110,125 --cu 0,0.1,0.2,0.3,0.4,0.6,0.9 --sides 5,10,20,25,35 --base-al 4.270081,4.370081,5.270081,5.370081 --extra-al 0,0.5,1,1.5,2,3,4,6,8 --anode-angle 11
+```
+
+Qué hace y qué no:
+
+- Corrige solo B·f. La transmisión T sigue siendo la configurada: no se deriva del espectro. El informe recoge en `component_ranges` el cociente aplicado (`table_hardening_bf`) y la transmisión que implican los mismos espectros (`table_transmission_implied_by_spectrum`), para compararla con `table_normal`/`table_angular`. Si difieren mucho, `equivalent_al_mm` y T no describen la misma mesa.
+- **Posible doble conteo con T₀ ajustado.** Si T se obtuvo dividiendo una dosis medida entre la calculada sin endurecimiento, el valor ya absorbe parte de este efecto. Con `table_hardening` activo conviene reajustar T.
+- La equivalencia en aluminio la declara el fabricante a una calidad concreta y es aproximada en otras.
+- El informe añade la incertidumbre de este término a los componentes no cuantificados.
+
 ## Tablas y perfil Azurion
 
 | Campo | Significado |

@@ -2,6 +2,14 @@
 
 ## Sin publicar
 
+### Endurecimiento del haz por la mesa
+
+- Nuevo bloque opcional `table_hardening`: B·f de las celdas bajo la mesa se multiplica por el cociente espectral entre el haz endurecido (Al extra t/cos θ) y el no endurecido, con el mismo método de las tablas derivadas (Eq. 13, SpekPy). Sin el bloque, el cálculo no cambia.
+- No se añade la mesa como Al extra en las tablas: en el dataset del Azurion las familias de Al terminan 1,1 mm por encima de la base y no cubren una mesa de ~1 mm con oblicuidad.
+- El aluminio equivalente de la mesa (`equivalent_al_mm`) es obligatorio y con procedencia; no se supone. La tabla lleva suma de comprobación y no se extrapola. Solo actúa en `skin_dose` y requiere `surface_factors`.
+- Corrige B·f y deja T como está configurada. El informe recoge el cociente aplicado y la transmisión que implican los mismos espectros, para compararla con la configurada.
+- Herramienta `python -m skindose_verifier.hardening` para generar la tabla. Documentado en `docs/configuracion.md`. No se incluye ninguna tabla generada y las pruebas usan un generador de espectros sustituto con atenuación conocida.
+
 ### Efecto talón calculado
 
 - Nuevo bloque opcional `tube_heel` en la configuración: un perfil relativo de kerma P(kV, Cu, ángulo) calculado con espectros fuera de eje de SpekPy, normalizado al rayo central y sin la parte de inverso del cuadrado, que el motor ya aplica. Sin el bloque, el cálculo no cambia.

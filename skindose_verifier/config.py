@@ -20,7 +20,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "surface_factors", "tube_output", "tube_characterization", "rdsr_relative_standard_uncertainty",
     "allow_uniform_sweep", "sweep_samples", "allow_synthetic_device_override", "allow_historical_factor_fallback",
     "dose_area_thresholds_gy", "validation_status", "azurion_profile", "phantom", "max_neighbourhood_faces",
-    "description", "notes", "comment", "tube_heel"}
+    "description", "notes", "comment", "tube_heel", "table_hardening"}
 
 
 def unknown_configuration_keys(data: dict) -> list[str]:
@@ -105,6 +105,7 @@ class Equipment:
     registered_frames: RegisteredFrames | None = None
     warnings: tuple[str, ...] = ()
     heel: Any = None
+    hardening: Any = None
 
     @classmethod
     def load(cls, path: str | Path) -> "Equipment":
@@ -197,6 +198,20 @@ class Equipment:
                 if "beam_profile" in block:
                     raise InputError("tube_heel excluye beam_profile: doble conteo del efecto talón.")
             heel = HeelModel.from_config(data["tube_heel"], base_directory=base_directory)
+        hardening, hardening_warnings = None, []
+        if "table_hardening" in data:
+            from .hardening import HardeningModel
+            if "surface_factors" not in data:
+                raise InputError("table_hardening corrige B·f del proveedor espectral: requiere surface_factors.")
+            hardening = HardeningModel.from_config(data["table_hardening"], base_directory=base_directory)
+            expected = data["surface_factors"].get("expected_anode_angle_deg")
+            recorded = hardening.audit()["generator_audit"].get("anode_angle_deg")
+            if expected is None:
+                hardening_warnings.append("table_hardening: surface_factors no declara expected_anode_angle_deg; no se puede "
+                                          "comprobar que la tabla de endurecimiento corresponde al mismo tubo.")
+            elif recorded is None or not math.isclose(float(expected), float(recorded), abs_tol=1e-8):
+                raise InputError("table_hardening: el ángulo anódico de la tabla no coincide con "
+                                 "surface_factors.expected_anode_angle_deg.")
         provider = None
         if "surface_factors" in data:
             from .surface_factors import make_event_provider
@@ -209,7 +224,7 @@ class Equipment:
         warnings = tuple(f"Clave de configuración desconocida, no utilizada: {key!r}. "
                          "Compruebe la ortografía; si es un comentario, empiece el nombre por '_'."
                          for key in unknown_configuration_keys(data))
-        return cls(data, factors, str(data["version"]), modes, provider, frames, warnings, heel)
+        return cls(data, factors, str(data["version"]), modes, provider, frames, warnings + tuple(hardening_warnings), heel, hardening)
 
     def factors_for(self, ev: IrradiationEvent) -> dict[str, Factor]:
         if not self.factors_by_mode:

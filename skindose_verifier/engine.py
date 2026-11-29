@@ -240,6 +240,16 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
             correction *= bsf*fskin
             components["bsf"] = bsf
             components["f_skin"] = fskin
+            if equipment.hardening is not None and np.any(table):
+                # Rays through the table arrive with a harder beam: ratio of B*f from spectra,
+                # not an extra aluminium row in the tables (those families end too close to the base).
+                base_al = surface_factor_audit["aluminium_mapping"]["selected_table_al_mm"]
+                ratio, implied = equipment.hardening.evaluate(
+                    kvp=ev.kvp, filtration_mm_cu=ev.filtration_mm_cu, base_al_mm=base_al,
+                    field_side_cm=np.sqrt(geo.field_area_cm2[mask][table]), table_angle_deg=geo.table_angle_deg[mask][table])
+                correction[table] *= ratio
+                components["table_hardening_bf"] = ratio
+                components["table_transmission_implied_by_spectrum"] = implied
     dose[mask] = kerma * correction
     idx = int(np.argmax(dose))
     return dose, {
@@ -262,6 +272,8 @@ def uncertainty(equipment: Equipment, stage: str, events: Sequence[IrradiationEv
     missing = ["posición real del paciente", "geometría real del campo", "incertidumbre de discretización"]
     if equipment.heel is not None and stage != "free_air":
         missing.append("incertidumbre del efecto talón calculado (modelo SpekPy fuera de eje y orientación del tubo)")
+    if equipment.hardening is not None and stage == "skin_dose":
+        missing.append("incertidumbre del endurecimiento por mesa (aluminio equivalente, espectro y camino plano)")
     if stage == "skin_dose":
         if equipment.surface_factor_provider is not None:
             # bsf/f_skin do not exist with the tabulated provider; name the real component.
@@ -498,12 +510,15 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         "configuration_version": equipment.version,
         "configuration_warnings": list(equipment.warnings),
         "tube_heel": equipment.heel.audit() if equipment.heel is not None and stage != "free_air" else None,
+        "table_hardening": equipment.hardening.audit() if equipment.hardening is not None and stage == "skin_dose" else None,
         "assumptions": [("Colimación rectangular; perfil del haz con efecto talón calculado (SpekPy fuera de eje, tabla tube_heel)"
                          if equipment.heel is not None and stage != "free_air" else
                          "Colimación rectangular; perfil uniforme salvo beam_profile calibrado"),
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
                         "Mapa calculado sobre puntos de superficie; sin transporte Monte Carlo"] + (
+                            ["Endurecimiento del haz por la mesa en B·f (cociente espectral, mesa como lámina de aluminio equivalente); "
+                             "la transmisión no se deriva del espectro"] if equipment.hardening is not None and stage == "skin_dose" else []) + (
                             [("Malla de caras de resolución desigual. La precisión física del registro requiere verificación independiente."
                               if equipment.registered_frames else
                               "Malla suministrada: procedencia anatómica y registro no verificados; resolución desigual de caras")]
