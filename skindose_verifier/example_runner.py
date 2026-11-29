@@ -25,6 +25,8 @@ import sys
 
 import numpy as np
 
+from .equipment_profile import compile_if_v2, looks_like_equipment
+
 
 class ExampleError(ValueError):
     pass
@@ -74,8 +76,7 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     for path in entries:
         if path.suffix.lower() == '.json':
             try:
-                data = read_json(path)
-                if all(k in data for k in ('version','manufacturer','model','geometry','factors')):
+                if looks_like_equipment(read_json(path)):
                     configs.append(path)
             except (ValueError, OSError):
                 if config and path.resolve() == local(config).resolve():
@@ -85,7 +86,7 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         if explicit not in configs and explicit.is_file():
             configs.append(explicit)
     config_path = choose(configs, 'configuración de equipo', local(config), interactive, input_fn)
-    data = deepcopy(read_json(config_path))
+    data = compile_if_v2(deepcopy(read_json(config_path)))   # profile v2 -> internal format
     if ('reference_table_from_first_event' in data.get('azurion_profile', {})
             and 'table_calibration' not in data.get('geometry', {}) and table_calibration is None):
         # Azurion profiles before 0.7.0 placed the table from the first event.

@@ -2,6 +2,8 @@
 
 ## Qué archivo usar
 
+Los perfiles tienen dos formatos. El formato nuevo, [perfil de equipo](perfil_de_equipo.md), agrupa los datos por secciones y registra el valor, el estado (medido, fabricante, literatura o supuesto) y la fuente de cada dato de caracterización; es el que conviene para adaptar el programa a otro equipo. El formato anterior, descrito en esta página, sigue funcionando y es el que usa el motor internamente.
+
 Los perfiles reutilizables están en [`config/`](../config). Copia **un solo JSON de equipo** a la carpeta del caso, junto al RDSR, el STL y el JSON homónimo de Slicer. El lanzador detecta el JSON de equipo por sus campos. El JSON de Slicer sigue siendo necesario para la malla.
 
 | Perfil | Qué utiliza | Para qué sirve |

@@ -1,0 +1,196 @@
+{
+  "$schema": "../skindose_verifier/data/equipment_profile.schema.json",
+  "profile_schema": "dermadose.equipment/2",
+  "identification": {
+    "manufacturer": "Philips",
+    "model": "Azurion",
+    "profile_version": "MRC2000407-HVL-RESEARCH-v1",
+    "validation_status": "research_assumptions_not_installation_characterization"
+  },
+  "geometry": {
+    "source_to_isocenter_mm": {
+      "value": 810,
+      "status": "assumed",
+      "source": "valor de un perfil en formato anterior sin procedencia registrada; revisar y completar"
+    },
+    "source_to_detector_mm": {
+      "value": 1044.3,
+      "status": "assumed",
+      "source": "valor de un perfil en formato anterior sin procedencia registrada; revisar y completar"
+    },
+    "source_to_irp_mm": {
+      "value": 660,
+      "status": "assumed",
+      "source": "valor de un perfil en formato anterior sin procedencia registrada; revisar y completar"
+    },
+    "field_reference": "detector",
+    "primary_sign": 1,
+    "secondary_sign": 1,
+    "rotation_order": "primary_then_secondary",
+    "table_coordinates": "legacy",
+    "isocenter_mm": [
+      0,
+      0,
+      0
+    ]
+  },
+  "table": {
+    "calibration": {
+      "id": "azurion_hemodinamica_1_2026-11",
+      "name": "Azurion Hemodinamica 1",
+      "source": "Caracterizacion_Azurion(1).xlsx, hoja Calibración Radimetrics",
+      "length_mm": 3160,
+      "width_mm": 500,
+      "thickness_mm": 30,
+      "positive_primary_detector": "left",
+      "positive_secondary_detector": "cranial",
+      "radimetrics": {
+        "offsets_mm": {
+          "lateral": 508,
+          "longitudinal": -70.5,
+          "height": -732
+        },
+        "lateral_measurement_mm": {
+          "ruler": 202.5,
+          "image": 694,
+          "beam": 1000
+        },
+        "longitudinal_measurement_mm": {
+          "ruler": 17.5,
+          "image": 88
+        },
+        "height_measurement_mm": {
+          "ruler": 155,
+          "image": 887
+        },
+        "other_readings_mm": {
+          "shoulder_to_head": 400,
+          "anchura_del_colchon": 65,
+          "floor_to_table_at_origin": 895
+        },
+        "provenance": "B6:G10, D53:D61 y C95:C97. Los offsets usan la convención del asistente Philips de Radimetrics. Las capturas ilustran sus valores por defecto."
+      },
+      "motion_matrix_i_per_mm": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          -1
+        ],
+        [
+          0,
+          1,
+          0
+        ]
+      ],
+      "motion_note": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Filas: desplazamiento en I (x izquierda, y abajo, z cabecera) por mm de lectura. Longitudinal y altura: valores nominales de Radimetrics (D59, D61). Lateral: +1 hacia la cabecera, establecido con desplazamientos de mesa conocidos en RDSR externos del Azurion (ganancia unitaria dentro de ±1 cm; detalle en la memoria). Las tres columnas coinciden con la definición DICOM salvo la altura, que en el Azurion crece hacia arriba. Confirmar la ganancia con python -m skindose_verifier.table_calibration y las tomas 4–6 de «Calibración geométrica».",
+      "reference": {
+        "readings_long_lat_height_mm": null,
+        "marker_table_mm": null,
+        "marker_isocenter_mm": null
+      },
+      "motion_matrix_status": {
+        "longitudinal (DCM 113751)": "nominal_radimetrics_D59_left_unit_gain_sign_verified_external_rdsr",
+        "lateral (DCM 113752)": "sign_verified_external_rdsr_cranial_unit_gain_within_1cm",
+        "altura (DCM 113753)": "nominal_radimetrics_D61_up_unit_gain_sign_verified_external_rdsr"
+      }
+    },
+    "transmission": {
+      "normal": {
+        "value": 0.8,
+        "status": "assumed",
+        "source": "synthetic_not_measured",
+        "identifier": "DEMO-TAF"
+      },
+      "angular": {
+        "model": "slab",
+        "status": "assumed",
+        "source": "path_length_slab_model: T(theta)/T(0) = T0^(1/cos(theta) - 1) with the same T0 = 0.8 as table_normal; angle of each ray to the tabletop normal, held at its 80 deg value from 80 to 90 deg. Path-length approximation supported by DeLorenzo and Goode, J Appl Clin Med Phys 2019;20(12):159-168; Not measured on this table.",
+        "identifier": "SLAB-T0.80"
+      }
+    }
+  },
+  "tube": {
+    "model": "MRC 200 0407",
+    "assembly": "ROT-GS1004",
+    "anode_material": "rhenium-alloyed tungsten; W spectral approximation",
+    "anode_angle_deg": {
+      "value": 11,
+      "status": "assumed",
+      "source": "valor de un perfil en formato anterior sin procedencia registrada; revisar y completar"
+    },
+    "focal_spots_mm": [
+      0.4,
+      0.7
+    ],
+    "assembly_max_kvp": 125,
+    "fixed_effective_al_mm": {
+      "value": 4.270081,
+      "status": "assumed",
+      "source": "valor de un perfil en formato anterior sin procedencia registrada; revisar y completar"
+    },
+    "filtration_basis": "measured_effective_model",
+    "assembly_minimum_total_al_equivalent_mm": 2.5,
+    "included_plate_al_mm": 1.7,
+    "inherent_al_equivalent_mm": 0.8,
+    "collimator_label_al_equivalent_mm": 0.1,
+    "installation_verified": false,
+    "sources": [
+      "Philips 4512-988-00132 REV AC 04/2011 section 4.4, Z-1, Z-2",
+      "Philips Azurion IFU Release 2.2 label examples"
+    ],
+    "output": {
+      "reference_distance_mm": 1000,
+      "yield_gy_per_mas": {
+        "value": 0.0003,
+        "status": "assumed",
+        "source": "synthetic_not_measured",
+        "identifier": "DEMO-YIELD"
+      }
+    }
+  },
+  "dosimetry": {
+    "dose_medium": "water",
+    "correction_factor": {
+      "value": 1,
+      "status": "assumed",
+      "source": "synthetic_not_measured",
+      "identifier": "DEMO-CF"
+    },
+    "surface_factors": {
+      "provider": "tabulated_water",
+      "inherent_al_mm": {
+        "value": 4.270081,
+        "status": "assumed",
+        "source": "HVL fit to five unfiltered Azurion measurements at 11 degrees. Independent Al/Cu checks; research water-dose model."
+      },
+      "target": "W",
+      "field_shape_policy": "equal_area",
+      "out_of_domain": "error",
+      "incident_kerma_basis": "free_in_air_without_backscatter",
+      "quality_basis": "event_kvp_filtration_proxy_at_surface",
+      "provenance": "HVL fit to five unfiltered Azurion measurements at 11 degrees. Independent Al/Cu checks; research water-dose model.",
+      "allow_water_phantom_approximation": true,
+      "aluminium_policy": "fixed_plus_event",
+      "dataset_directory": "../skindose_verifier/data/derived_azurion_hvl",
+      "expected_anode_angle_deg": 11
+    }
+  },
+  "extra_v1": {
+    "allow_uniform_sweep": false,
+    "azurion_profile": {
+      "name": "philips_azurion",
+      "allow_research_assumptions": true,
+      "fixed_filtration_characterized": false,
+      "geometry_characterized": false,
+      "calibration_characterized": false,
+      "invalid_distance_policy": "error",
+      "notes": "Research profile. Patient placement follows C -> T -> I (docs/sistemas_de_referencia.md); unmeasured links are estimated by the launcher and recorded in the effective configuration.",
+      "tube_model": "MRC 200 0407"
+    }
+  }
+}

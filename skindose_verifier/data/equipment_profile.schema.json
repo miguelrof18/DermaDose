@@ -1,0 +1,918 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Perfil de equipo de DermaDose (v2)",
+  "description": "Un archivo que caracteriza el equipo: cada dato lleva su valor, su estado (medido, fabricante, literatura o supuesto) y su fuente.",
+  "type": "object",
+  "required": [
+    "profile_schema",
+    "identification",
+    "geometry",
+    "table",
+    "dosimetry"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {}
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "profile_schema": {
+      "const": "dermadose.equipment/2"
+    },
+    "identification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manufacturer": {
+          "type": "string",
+          "description": "Fabricante del equipo."
+        },
+        "model": {
+          "type": "string",
+          "description": "Modelo del equipo."
+        },
+        "profile_version": {
+          "type": "string",
+          "description": "Identificador de revisión del perfil. Permite reproducir el cálculo; cámbielo al modificar datos."
+        },
+        "validation_status": {
+          "type": "string",
+          "description": "Estado de caracterización o validación que declara este perfil (por ejemplo, research_not_validated)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Texto libre: sala, fecha, quién caracterizó el equipo."
+        }
+      },
+      "required": [
+        "manufacturer",
+        "model",
+        "profile_version",
+        "validation_status"
+      ],
+      "description": "Qué equipo es y qué versión de caracterización."
+    },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_to_isocenter_mm": {
+          "type": "object",
+          "description": "Distancia foco–isocentro. Cómo obtenerlo: Documentación del fabricante o medida con cinta en la sala. El RDSR informa la distancia por evento.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor (mm)."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "source_to_detector_mm": {
+          "type": "object",
+          "description": "Distancia de referencia foco–detector. Cómo obtenerlo: Documentación del fabricante. El RDSR informa la distancia real de cada evento.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor (mm)."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "source_to_irp_mm": {
+          "type": "object",
+          "description": "Distancia foco–punto de referencia intervencionista (IRP). Cómo obtenerlo: Documentación del equipo o RDSR. No suponga una distancia fija desde el isocentro: depende del fabricante.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor (mm)."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "field_reference": {
+          "enum": [
+            "detector",
+            "isocenter"
+          ],
+          "description": "Plano al que se refieren las dimensiones del campo colimado en el RDSR."
+        },
+        "primary_sign": {
+          "enum": [
+            -1,
+            1
+          ],
+          "description": "Signo del ángulo primario respecto a la convención interna."
+        },
+        "secondary_sign": {
+          "enum": [
+            -1,
+            1
+          ],
+          "description": "Signo del ángulo secundario respecto a la convención interna."
+        },
+        "rotation_order": {
+          "enum": [
+            "primary_then_secondary",
+            "secondary_then_primary"
+          ],
+          "description": "Orden de aplicación de los giros del arco."
+        },
+        "table_coordinates": {
+          "enum": [
+            "legacy",
+            "isocenter"
+          ],
+          "description": "Sistema de las posiciones de mesa del RDSR: relativas al isocentro o convencionales del equipo."
+        },
+        "isocenter_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Coordenadas internas del isocentro. Por defecto, el origen. (mm)"
+        }
+      },
+      "required": [
+        "field_reference",
+        "primary_sign",
+        "rotation_order",
+        "secondary_sign",
+        "source_to_detector_mm",
+        "source_to_irp_mm",
+        "source_to_isocenter_mm",
+        "table_coordinates"
+      ],
+      "description": "Distancias y convenciones del arco."
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "half_width_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Semianchura del tablero. Obligatoria salvo que table.calibration la aporte. (mm) Cómo obtenerlo: Medir el tablero con cinta."
+        },
+        "half_length_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Semilongitud del tablero. Obligatoria salvo que table.calibration la aporte. (mm) Cómo obtenerlo: Medir el tablero con cinta."
+        },
+        "plane_z_mm": {
+          "type": "number",
+          "description": "Altura del plano de la mesa en el modelo de referencia (solo sin registro TC). (mm)"
+        },
+        "origin_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Origen de referencia de la mesa (solo sin registro TC). (mm)"
+        },
+        "matrix": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Matriz ortonormal de los ejes de la mesa al sistema interno (solo sin registro TC)."
+        },
+        "calibration": {
+          "type": [
+            "object",
+            "string"
+          ],
+          "description": "Calibración geométrica de la mesa para el registro TC → tablero → isocentro: objeto o ruta a un JSON. Cómo obtenerlo: Con movimientos de un solo eje registrados en el RDSR: python -m skindose_verifier.table_calibration."
+        },
+        "transmission": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "normal": {
+              "type": "object",
+              "description": "Transmisión de mesa y colchoneta a incidencia normal (cociente de kerma con y sin mesa). Cómo obtenerlo: Kerma en aire con cámara de ionización a distancia fija, con y sin mesa ni colchoneta en el haz, a varias tensiones (por ejemplo 60–120 kV) y con la filtración clínica.",
+              "required": [
+                "value",
+                "status",
+                "source"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1,
+                  "description": "Valor."
+                },
+                "status": {
+                  "enum": [
+                    "measured",
+                    "manufacturer",
+                    "literature",
+                    "assumed"
+                  ],
+                  "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "De dónde procede el dato: medida, documento o referencia."
+                },
+                "relative_standard_uncertainty": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identificador del dato en los informes."
+                }
+              }
+            },
+            "angular": {
+              "type": "object",
+              "required": [
+                "model",
+                "status",
+                "source"
+              ],
+              "description": "Corrección angular de la transmisión. constant: valor fijo. slab: lámina T0^(1/cos θ − 1) con T0 de la transmisión normal. table: tabla medida (axes.table_angle_deg y grid). Medir a 0°, 30° y 45° como mínimo; si no se mide, slab es un supuesto.",
+              "properties": {
+                "model": {
+                  "enum": [
+                    "constant",
+                    "slab",
+                    "table"
+                  ]
+                },
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "axes": {
+                  "type": "object"
+                },
+                "grid": {
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "measured",
+                    "manufacturer",
+                    "literature",
+                    "assumed"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "identifier": {
+                  "type": "string"
+                },
+                "relative_standard_uncertainty": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "angular",
+            "normal"
+          ]
+        },
+        "hardening": {
+          "type": "object",
+          "description": "Endurecimiento del haz por la mesa: tabla, aluminio equivalente y su procedencia. El aluminio equivalente no se supone. Cómo obtenerlo: Aluminio equivalente de tablero y colchoneta: documentación de la mesa. La tabla se genera con python -m skindose_verifier.hardening.",
+          "properties": {
+            "table": {
+              "type": "string"
+            },
+            "equivalent_al_mm": {
+              "type": "object",
+              "description": "Aluminio equivalente de tablero y colchoneta a incidencia normal.",
+              "required": [
+                "value",
+                "status",
+                "source"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Valor (mm Al)."
+                },
+                "status": {
+                  "enum": [
+                    "measured",
+                    "manufacturer",
+                    "literature",
+                    "assumed"
+                  ],
+                  "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "De dónde procede el dato: medida, documento o referencia."
+                },
+                "relative_standard_uncertainty": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identificador del dato en los informes."
+                }
+              }
+            }
+          },
+          "required": [
+            "equivalent_al_mm",
+            "table"
+          ]
+        }
+      },
+      "description": "Tablero, calibración geométrica y transmisión de la mesa."
+    },
+    "tube": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "Modelo del tubo."
+        },
+        "assembly": {
+          "type": "string",
+          "description": "Conjunto tubo-carcasa."
+        },
+        "anode_material": {
+          "type": "string",
+          "description": "Material del ánodo."
+        },
+        "anode_angle_deg": {
+          "type": "object",
+          "description": "Ángulo del ánodo. Cómo obtenerlo: Hoja de datos del conjunto del tubo.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 90,
+              "description": "Valor (°)."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "focal_spots_mm": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "description": "Tamaños nominales de foco. (mm)"
+        },
+        "assembly_max_kvp": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Tensión máxima del conjunto. (kV)"
+        },
+        "fixed_effective_al_mm": {
+          "type": "object",
+          "description": "Aluminio equivalente efectivo de la filtración fija, sin filtración añadida. Cómo obtenerlo: Ajustar el aluminio efectivo a HVL medidas en el equipo sin filtración añadida, a varias tensiones. No es la filtración mínima del catálogo.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor (mm Al)."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "filtration_basis": {
+          "enum": [
+            "nominal_assembly_scenario",
+            "nominal_assembly_plus_collimator_scenario",
+            "measured_effective_model"
+          ],
+          "description": "Base de la filtración efectiva declarada."
+        },
+        "assembly_minimum_total_al_equivalent_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Mínimo de Al equivalente total del conjunto (catálogo, no medido). (mm Al)"
+        },
+        "included_plate_al_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Placa de filtro incluida. (mm Al)"
+        },
+        "inherent_al_equivalent_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Al equivalente inherente del tubo. (mm Al)"
+        },
+        "collimator_label_al_equivalent_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Al equivalente indicado en la etiqueta del colimador. (mm Al)"
+        },
+        "installation_verified": {
+          "type": "boolean",
+          "description": "Si los datos del tubo se han verificado en la instalación."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Documentos de los que proceden los datos del tubo."
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reference_distance_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Distancia de referencia del rendimiento del tubo. (mm)"
+            },
+            "yield_gy_per_mas": {
+              "type": "object",
+              "description": "Rendimiento del tubo a la distancia de referencia (estimación alternativa del kerma). Cómo obtenerlo: Kerma en aire con cámara calibrada a la distancia de referencia, a varias tensiones, dividido entre los mAs.",
+              "required": [
+                "value",
+                "status",
+                "source"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Valor (Gy/mAs)."
+                },
+                "status": {
+                  "enum": [
+                    "measured",
+                    "manufacturer",
+                    "literature",
+                    "assumed"
+                  ],
+                  "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "De dónde procede el dato: medida, documento o referencia."
+                },
+                "relative_standard_uncertainty": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identificador del dato en los informes."
+                }
+              }
+            }
+          }
+        },
+        "heel": {
+          "type": "object",
+          "description": "Efecto talón calculado: tabla, eje ánodo-cátodo, sentido del cátodo y su procedencia. La orientación no se supone. Cómo obtenerlo: Orientación del tubo: documentación del equipo. La tabla se genera con python -m skindose_verifier.heel."
+        }
+      },
+      "description": "Tubo, filtración y salida."
+    },
+    "dosimetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dose_medium": {
+          "enum": [
+            "water",
+            "skin"
+          ],
+          "description": "Medio de la dosis calculada."
+        },
+        "correction_factor": {
+          "type": "object",
+          "description": "Factor de corrección del kerma registrado (kerma medido / kerma informado en el IRP). Cómo obtenerlo: Cámara calibrada en el IRP frente al Ka,r que informa el equipo, a varias tensiones y filtraciones.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "bsf": {
+          "type": "object",
+          "description": "Factor de retrodispersión explícito (solo sin proveedor espectral surface_factors).",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "f_skin": {
+          "type": "object",
+          "description": "Conversión a piel explícita (solo sin proveedor espectral surface_factors).",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Valor."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        },
+        "surface_factors": {
+          "type": "object",
+          "description": "Proveedor espectral de B y f. Con las mismas claves que el formato interno; inherent_al_mm admite el objeto valor/estado/fuente. Cómo obtenerlo: Tablas derivadas del equipo: python -m skindose_verifier.spectral.",
+          "properties": {
+            "inherent_al_mm": {
+              "type": "object",
+              "description": "Aluminio efectivo de la familia de tablas.",
+              "required": [
+                "value",
+                "status",
+                "source"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Valor (mm Al)."
+                },
+                "status": {
+                  "enum": [
+                    "measured",
+                    "manufacturer",
+                    "literature",
+                    "assumed"
+                  ],
+                  "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "De dónde procede el dato: medida, documento o referencia."
+                },
+                "relative_standard_uncertainty": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+                },
+                "identifier": {
+                  "type": "string",
+                  "description": "Identificador del dato en los informes."
+                }
+              }
+            }
+          }
+        },
+        "rdsr_relative_standard_uncertainty": {
+          "type": "object",
+          "description": "Incertidumbre estándar relativa del dato dosimétrico del RDSR. Si se omite, queda sin declarar. Cómo obtenerlo: Certificado de calibración del medidor de producto kerma-área o criterio de aceptación del equipo.",
+          "required": [
+            "source",
+            "status",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Valor."
+            },
+            "status": {
+              "enum": [
+                "measured",
+                "manufacturer",
+                "literature",
+                "assumed"
+              ],
+              "description": "measured: medido en este equipo · manufacturer: documentación del fabricante o del propio equipo · literature: publicado para otro equipo o tipo de equipo · assumed: hipótesis sin respaldo"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "De dónde procede el dato: medida, documento o referencia."
+            },
+            "relative_standard_uncertainty": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Incertidumbre estándar relativa (0,02 = 2 %)."
+            },
+            "identifier": {
+              "type": "string",
+              "description": "Identificador del dato en los informes."
+            }
+          }
+        }
+      },
+      "required": [
+        "correction_factor",
+        "dose_medium"
+      ],
+      "description": "Medio de la dosis y factores dosimétricos."
+    },
+    "extra_v1": {
+      "type": "object",
+      "description": "Opciones del formato interno aún sin campo propio (política del lanzador, paciente de demostración…). Se fusionan tal cual."
+    }
+  }
+}
