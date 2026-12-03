@@ -188,7 +188,7 @@ def smooth_surface(poly, factor, progress=None):
 def simplify_surface(poly, target_triangles=150000, progress=None,
                      max_deviation_mm=1.0, max_volume_change=0.01,
                      minimum_triangles=None, maximum_triangles=None, optimization_mode="fast",
-                     fallback_step_triangles=None):
+                     fallback_step_triangles=None, maximum_budget_triangles=None):
     """Accept a count band only when topology and geometric tolerances pass.
 
     No smoothing, hole filling, subdivision or coordinate-system changes.
@@ -242,9 +242,12 @@ def simplify_surface(poly, target_triangles=150000, progress=None,
                                      else (target_triangles, lower, upper)))
         if fallback_step_triangles is not None and optimization_mode == "fast":
             budgets = range(target_triangles, count - 1, fallback_step_triangles)
+            if maximum_budget_triangles is not None:
+                # Caller has a cheaper alternative; stop escalating instead.
+                budgets = [b for b in budgets if b <= maximum_budget_triangles]
             # A final smaller step lets us try just below the original when
             # the next regular target would exceed it.
-            if budgets and budgets[-1] != count - 2:
+            elif budgets and budgets[-1] != count - 2:
                 budgets = chain(budgets, (count - 2,))
         for budget in budgets:
             attempt_lower, attempt_upper = lower, upper

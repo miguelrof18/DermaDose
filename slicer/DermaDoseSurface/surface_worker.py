@@ -34,6 +34,10 @@ def largest_body(values, threshold, progress=print):
     return ndimage.binary_fill_holes(body).astype(np.uint8)
 
 
+PV_MARGIN_HU = 25
+HU_SURFACE_MAX_TRIANGLES = 500000
+
+
 def partial_volume_field(values, body, threshold):
     """HU volume whose iso-surface at threshold - 0.5 has exactly the sign pattern of ``body``.
 
@@ -45,10 +49,14 @@ def partial_volume_field(values, body, threshold):
     """
     field = np.clip(values, -32768, 32767).astype(np.int16)
     inside = body.astype(bool)
-    upper, lower = int(np.ceil(threshold)), int(np.ceil(threshold)) - 1
+    level = int(np.ceil(threshold)) - 0.5
+    # Keep every voxel at least PV_MARGIN_HU from the level: values just past the
+    # threshold would put vertices a few micrometres from a voxel corner, and the
+    # resulting slivers break the topology of the reduced mesh. Shift <= margin/gradient.
+    upper, lower = int(level + 0.5) + PV_MARGIN_HU, int(level - 0.5) - PV_MARGIN_HU
     field[inside & (field < upper)] = upper
-    field[~inside & (field >= upper)] = lower
-    return field, upper - 0.5
+    field[~inside & (field > lower)] = lower
+    return field, level
 
 
 def make_surface(body, ijk_to_ras, values=None, threshold=None):
@@ -117,12 +125,25 @@ def run(folder):
         reader.Update()
         poly = reader.GetOutput()
         smoothing = dict(method="windowed_sinc_slicer_closed_surface_rule", factor=0.0, applied=False)
+        reduced = None
     else:
         values = np.load(folder/'input.npy', mmap_mode='r')
         body = largest_body(values, job['threshold_hu'], progress)
         progress('Construyendo superficie cerrada en coordenadas RAS (volumen parcial en HU)')
         poly = make_surface(body, job['ijk_to_ras'], values, job['threshold_hu'])
         del values
+        extraction = 'hu_partial_volume_isosurface'
+        reduced, decimation = simplify_surface(poly, job['target_triangles'], progress,
+                                               max_deviation_mm=job.get('max_deviation_mm', 1.0),
+                                               optimization_mode=job.get('optimization_mode', 'fast'),
+                                               fallback_step_triangles=100000,
+                                               maximum_budget_triangles=HU_SURFACE_MAX_TRIANGLES)
+        if not decimation['export_allowed']:
+            progress('La malla del volumen parcial no se reduce sin cambiar la topología; '
+                     'se usa el contorno binario de la máscara')
+            poly = make_surface(body, job['ijk_to_ras'])
+            extraction = 'binary_mask_contour_after_hu_reduction_failed'
+            reduced = None
         poly, smoothing = smooth_surface(poly, job.get('smoothing_factor', 0.0), progress)
         original_writer = vtk.vtkXMLPolyDataWriter()
         original_writer.SetCompressorTypeToNone()
@@ -132,10 +153,13 @@ def run(folder):
         if not original_writer.Write() or original_writer.GetErrorCode():
             raise OSError('No se pudo conservar la superficie original.')
         np.save(folder/'body.npy', body)
-    poly, decimation = simplify_surface(poly, job['target_triangles'], progress,
-                                       max_deviation_mm=job.get('max_deviation_mm', 1.0),
-                                       optimization_mode=job.get('optimization_mode','fast'),
-                                       fallback_step_triangles=100000)
+    if job.get('mode') == 'review' or reduced is None:
+        poly, decimation = simplify_surface(poly, job['target_triangles'], progress,
+                                           max_deviation_mm=job.get('max_deviation_mm', 1.0),
+                                           optimization_mode=job.get('optimization_mode','fast'),
+                                           fallback_step_triangles=100000)
+    else:
+        poly = reduced
     progress('Guardando el resultado para Slicer')
     writer = vtk.vtkXMLPolyDataWriter()
     writer.SetCompressorTypeToNone()
@@ -146,7 +170,7 @@ def run(folder):
         raise OSError('No se pudo guardar la superficie temporal.')
     decimation['surface_smoothing'] = smoothing
     if job.get('mode') != 'review':
-        decimation['surface_extraction'] = 'hu_partial_volume_isosurface'
+        decimation['surface_extraction'] = extraction
     decimation['elapsed_seconds'] = time.perf_counter() - start
     (folder/'result.json').write_text(json.dumps(decimation), encoding='utf-8')
     progress(f"Extracción terminada en {decimation['elapsed_seconds']:.1f} s")
