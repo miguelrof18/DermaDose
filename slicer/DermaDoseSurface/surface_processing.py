@@ -129,6 +129,62 @@ def shape_difference(source, candidate):
     return float(max(v.max() for v in values))
 
 
+SMOOTHING_ITERATIONS = 20
+SMOOTHING_WARNING_MM = 2.0
+
+
+def smoothing_passband(factor):
+    """Pass band of Slicer's labelmap-to-closed-surface rule: 10**(-4 f)."""
+    factor = float(factor)
+    if not 0.0 <= factor <= 1.0:
+        raise ValueError("El factor de suavizado debe estar entre 0 y 1.")
+    return 10.0 ** (-4.0 * factor)
+
+
+def smooth_surface(poly, factor, progress=None):
+    """Remove the voxel staircase of a thresholded contour without shrinking it.
+
+    Windowed-sinc low-pass filter with the parameters of Slicer's own closed-surface
+    conversion (20 iterations, pass band 10**(-4 f), normalized coordinates), so a
+    surface regenerated after editing in Segment Editor is smoothed the same way.
+    Vertices move; topology, triangle count and closure do not change. Returns the
+    smoothed copy and an audit with the sampled deviation from the voxel surface.
+    """
+    factor = float(factor)
+    passband = smoothing_passband(factor)
+    info = dict(method="windowed_sinc_slicer_closed_surface_rule", factor=factor,
+                pass_band=passband, iterations=SMOOTHING_ITERATIONS, applied=factor > 0)
+    output = vtk.vtkPolyData()
+    if factor == 0:
+        output.DeepCopy(poly)
+        return output, info
+    if progress:
+        progress("Suavizando la superficie (escalones de vóxel)")
+    smoother = vtk.vtkWindowedSincPolyDataFilter()
+    smoother.SetInputData(poly)
+    smoother.SetNumberOfIterations(SMOOTHING_ITERATIONS)
+    smoother.SetPassBand(passband)
+    smoother.BoundarySmoothingOff()
+    smoother.FeatureEdgeSmoothingOff()
+    smoother.NonManifoldSmoothingOn()
+    smoother.NormalizeCoordinatesOn()
+    smoother.Update()
+    output.DeepCopy(smoother.GetOutput())
+    before, after = surface_quality(poly), surface_quality(output)
+    if not valid_surface(after):
+        raise ValueError("El suavizado no produjo una superficie cerrada válida; pruebe un factor menor o 0.")
+    if progress:
+        progress("Comprobando la desviación del suavizado respecto a los vóxeles")
+    deviation = shape_difference(poly, output)
+    volume_change = (abs(after["signed_volume_mm3"]) - abs(before["signed_volume_mm3"])) / abs(before["signed_volume_mm3"])
+    info.update(max_deviation_from_voxel_surface_mm=deviation, relative_volume_change=float(volume_change),
+                deviation_measure="sampled vertices and face centers, both directions")
+    if deviation > SMOOTHING_WARNING_MM:
+        info["warning"] = (f"El suavizado desplaza la superficie hasta {deviation:.1f} mm; "
+                           "revise zonas finas (dedos, orejas) o use un factor menor.")
+    return output, info
+
+
 def simplify_surface(poly, target_triangles=150000, progress=None,
                      max_deviation_mm=1.0, max_volume_change=0.01,
                      minimum_triangles=None, maximum_triangles=None, optimization_mode="fast",

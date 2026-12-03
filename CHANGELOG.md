@@ -2,6 +2,13 @@
 
 ## Sin publicar
 
+### Superficie suavizada en DermaDose Surface (1.9.0)
+
+- El contorno se suaviza al extraerlo con el mismo filtro windowed-sinc que usa Slicer para sus superficies (20 iteraciones, banda de paso 10^(−4·f)). Factor ajustable en **Suavizado de superficie**, 0,5 por defecto; 0 conserva el contorno de vóxeles.
+- Motivo: el contorno sin suavizar tiene escalones de un vóxel (0,9–1 mm). Con haces oblicuos, unos escalones tapan a otros y la dosis se deposita en bandas, con isodosis dentadas.
+- La segmentación usa el mismo factor, así que la superficie regenerada tras editar en Segment Editor se suaviza igual.
+- El informe y el JSON de la malla (`surface_smoothing`, y `windowed_sinc_smoothing` en `processing`) recogen el factor, la desviación máxima respecto a los vóxeles y el cambio de volumen; aviso si la desviación supera 2 mm.
+
 ### Ejemplo, referencia de mesa y anclaje
 
 - El evento de referencia de la mesa pasa a ser `kerma_weighted`: el evento más cercano a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo. Antes era el primer evento. `--evento-referencia first|max_kerma|N` sigue disponible.

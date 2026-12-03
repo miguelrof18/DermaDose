@@ -26,7 +26,7 @@ Los resultados se guardan en la subcarpeta `resultados` del caso. Consulta [el e
 
 ## DermaDose Surface para 3D Slicer
 
-En Slicer, añade `slicer/DermaDoseSurface` a las rutas de módulos adicionales en **Edit → Application Settings → Modules** y reinicia. Abre **DermaDose → DermaDose Surface**, selecciona el volumen de TC, extrae y revisa el contorno y exporta el STL con su JSON. Conserva ambos juntos. La superficie exportada describe el contorno externo del TC.
+En Slicer, añade `slicer/DermaDoseSurface` a las rutas de módulos adicionales en **Edit → Application Settings → Modules** y reinicia. Abre **DermaDose → DermaDose Surface**, selecciona el volumen de TC, extrae y revisa el contorno y exporta el STL con su JSON. Conserva ambos juntos. La superficie exportada describe el contorno externo del TC. El contorno se suaviza al extraerlo (**Suavizado de superficie**, 0,5 por defecto; 0 lo desactiva) para quitar los escalones de vóxel, que producen bandas en el mapa de dosis y en las isodosis. El informe del módulo y el JSON guardan la desviación respecto a los vóxeles.
 
 ## Colocación del paciente
 

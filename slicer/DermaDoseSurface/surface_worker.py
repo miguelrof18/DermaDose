@@ -8,7 +8,7 @@ import numpy as np
 from scipy import ndimage
 import vtk
 from vtk.util.numpy_support import numpy_to_vtk
-from surface_processing import simplify_surface
+from surface_processing import simplify_surface, smooth_surface
 
 
 def largest_body(values, threshold, progress=print):
@@ -74,12 +74,16 @@ def run(folder):
         reader.SetFileName(str(folder/'original_surface.vtp'))
         reader.Update()
         poly = reader.GetOutput()
+        # The segment's closed surface is the worker's smoothed surface or, after edits, Slicer's conversion with the same factor.
+        smoothing = dict(method="slicer_closed_surface_conversion", factor=job.get('smoothing_factor'),
+                         applied=bool(job.get('smoothing_factor')))
     else:
         values = np.load(folder/'input.npy', mmap_mode='r')
         body = largest_body(values, job['threshold_hu'], progress)
         del values
         progress('Construyendo superficie cerrada en coordenadas RAS')
         poly = make_surface(body, job['ijk_to_ras'])
+        poly, smoothing = smooth_surface(poly, job.get('smoothing_factor', 0.0), progress)
         original_writer = vtk.vtkXMLPolyDataWriter()
         original_writer.SetCompressorTypeToNone()
         original_writer.EncodeAppendedDataOff()
@@ -100,6 +104,7 @@ def run(folder):
     writer.SetInputData(poly)
     if not writer.Write() or writer.GetErrorCode():
         raise OSError('No se pudo guardar la superficie temporal.')
+    decimation['surface_smoothing'] = smoothing
     decimation['elapsed_seconds'] = time.perf_counter() - start
     (folder/'result.json').write_text(json.dumps(decimation), encoding='utf-8')
     progress(f"Extracción terminada en {decimation['elapsed_seconds']:.1f} s")
