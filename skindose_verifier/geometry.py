@@ -62,6 +62,47 @@ def field_reference_distance(ev: IrradiationEvent, equipment: Equipment) -> floa
     return float(ev.sid_mm if reference == "detector" else ev.sod_mm)
 
 
+# Engine axes (left, head, up) of a head-first supine patient -> DICOM LPS.
+_LPS_FROM_ENGINE_HFS = ROOM_FROM_I.T
+ANGLE_REFERENCES = ("patient", "equipment")
+
+
+def positioner_pose_rotation(ev: IrradiationEvent, g: dict, registered: bool = True) -> tuple[np.ndarray, str]:
+    """Room rotation applied to the C-arm angles for the coded patient pose.
+
+    DICOM defines Positioner Primary/Secondary Angle (112011/112012, as
+    (0018,1510)/(0018,1511)) with respect to the PATIENT: +LAO towards the
+    patient's left, +CRA towards the head. The signs of each installation are
+    characterized with a head-first supine (HFS) patient, where the patient and
+    equipment axes coincide. In the registered chain the mesh is turned into
+    the room with the coded pose (R_T<-C), so for FFS/HFP/FFP the two readings
+    of the angles differ and the profile must state which one the device
+    reports (``geometry.positioner_angle_reference`` = ``patient`` or
+    ``equipment``); the calculation stops instead of silently mirroring the
+    map. The legacy synthetic frame is already the patient frame (x left,
+    y head, z anterior) and is never turned by the pose: no rotation there.
+    """
+    from .reference_frames import POSE_ROTATIONS
+    pose = (ev.original or {}).get("intervention_patient_position")
+    reference = g.get("positioner_angle_reference")
+    if reference is not None and reference not in ANGLE_REFERENCES:
+        raise InputError("geometry.positioner_angle_reference debe ser 'patient' o 'equipment'.")
+    if not registered:
+        return np.eye(3), "model_frame_is_patient_frame"
+    if pose in (None, "HFS") or reference == "equipment":
+        return np.eye(3), "equipment_axes_equal_patient_axes" if pose in (None, "HFS") else "equipment"
+    if reference is None:
+        raise InputError(
+            f"Evento {ev.uid}: postura {pose} en el RDSR. DICOM define los ángulos del arco respecto al paciente, "
+            "pero los signos del perfil se caracterizaron en decúbito supino con la cabeza primero (HFS). Declare "
+            "geometry.positioner_angle_reference = 'patient' (convención DICOM) o 'equipment' tras comprobarlo con "
+            "un maniquí en esa postura; sin ese dato el mapa podría quedar reflejado.")
+    if pose not in POSE_ROTATIONS:
+        raise InputError(f"Evento {ev.uid}: postura {pose} sin rotación nominal paciente–equipo.")
+    # Q = ROOM_FROM_I R_T<-C(pose) LPS_FROM_ENGINE_HFS; identity for HFS.
+    return ROOM_FROM_I @ POSE_ROTATIONS[pose] @ _LPS_FROM_ENGINE_HFS, "patient_dicom_pose_" + pose
+
+
 def beam_from_event(ev: IrradiationEvent, equipment: Equipment) -> Beam:
     g = equipment.geometry_for(ev.plane)
     if g["primary_sign"] not in (-1, 1) or g["secondary_sign"] not in (-1, 1):
@@ -69,6 +110,8 @@ def beam_from_event(ev: IrradiationEvent, equipment: Equipment) -> Beam:
     a = float(ev.primary_deg) * int(g["primary_sign"])
     b = float(ev.secondary_deg) * int(g["secondary_sign"])
     R = rot_y(a) @ rot_x(b) if g["rotation_order"] == "primary_then_secondary" else rot_x(b) @ rot_y(a)
+    pose_rotation, _ = positioner_pose_rotation(ev, g, equipment.registered_frames is not None)
+    R = pose_rotation @ R
     direction, x_axis, y_axis = R[:, 2], R[:, 0], R[:, 1]
     sod, sid, srp = float(ev.sod_mm), float(ev.sid_mm), float(ev.srp_mm)
     if sid <= sod or min(sod, sid, srp) <= 0:
@@ -200,15 +243,17 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
     delta = points - b.source_mm
     depth = delta @ b.direction
     distance = np.linalg.norm(delta, axis=1)
-    front = np.einsum("ij,ij->i", normals, -delta) > 1e-9
+    facing_dot = np.einsum("ij,ij->i", normals, -delta)
+    front = facing_dot > 1e-9
     stats = {"rays_traced": 0, "candidate_triangle_pairs": 0,
              "triangles_in_mesh": len(skin.mesh.faces) if skin.mesh is not None else 0,
              "backend": "trimesh_rtree_cpu" if skin.mesh is not None else "analytic_surface"}
     inside = (depth > 0) & (depth <= float(ev.sid_mm)) & front
     half_x = float(ev.field_width_mm)*depth/(2*b.reference_distance_mm)
     half_y = float(ev.field_height_mm)*depth/(2*b.reference_distance_mm)
-    inside &= np.abs(delta @ b.transverse_x) <= half_x+1e-9
-    inside &= np.abs(delta @ b.transverse_y) <= half_y+1e-9
+    across_x, across_y = delta @ b.transverse_x, delta @ b.transverse_y
+    inside &= np.abs(across_x) <= half_x+1e-9
+    inside &= np.abs(across_y) <= half_y+1e-9
     if skin.kind == "mesh" and np.any(inside):
         assert skin.mesh is not None
         # Source and triangles are expressed in the unchanged patient frame.
@@ -254,10 +299,9 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
     # Incidence on the tabletop varies across a divergent field; use each ray.
     cos_table = np.clip(np.abs(delta[:, 2])/np.maximum(distance, 1e-12), 0., 1.)
     table_angle = np.degrees(np.arccos(cos_table))
-    cosine = np.einsum("ij,ij->i", normals, -delta)/np.maximum(distance, 1e-12)
+    cosine = facing_dot/np.maximum(distance, 1e-12)
     skin_angle = np.degrees(np.arccos(np.clip(cosine, -1., 1.)))
-    xy = np.column_stack(((delta @ b.transverse_x)/np.maximum(half_x, 1e-12),
-                          (delta @ b.transverse_y)/np.maximum(half_y, 1e-12)))
+    xy = np.column_stack((across_x/np.maximum(half_x, 1e-12), across_y/np.maximum(half_y, 1e-12)))
     return Projection(inside, distance, crossing, table_angle, area_cm2, points, b, translation,
                       skin_angle, xy, stats)
 

@@ -26,6 +26,7 @@ Para usar las dimensiones medidas del tablero de Hemodinámica 1 y completar la 
 | `geometry.field_reference` | Plano de referencia de las dimensiones del campo, detector o isocentro. |
 | `geometry.primary_sign`, `secondary_sign` | Signos de los ángulos del arco en la convención interna. |
 | `geometry.rotation_order` | Orden de aplicación de los giros primario y secundario. |
+| `geometry.positioner_angle_reference` | Opcional. Cómo informa el equipo los ángulos del arco cuando la postura del RDSR no es HFS: `patient` (definición DICOM: +LAO hacia la izquierda del paciente, +CRA hacia su cabeza) o `equipment` (ejes de la sala, comportamiento anterior a esta versión). Con la cadena registrada y una postura FFS, HFP o FFP, el cálculo se detiene si falta. Con HFS o sin postura no cambia nada. Compruébelo con un maniquí en esa postura antes de declararlo. |
 | `geometry.isocenter_mm` | Coordenadas internas del isocentro. Si se omite, se toma el origen. |
 | `geometry.table_coordinates` | Sistema de posiciones de mesa esperado. `legacy` usa las coordenadas convencionales del equipo e `isocenter` las relativas al isocentro. |
 | `geometry.table_origin_mm`, `table_matrix` | Origen de referencia de mesa y transformación de sus ejes al sistema interno. |
@@ -58,7 +59,7 @@ Para usar las dimensiones medidas del tablero de Hemodinámica 1 y completar la 
 | `surface_factors.aluminium_policy` | Regla para combinar el aluminio fijo con el aluminio registrado por evento. |
 | `surface_factors.aluminium_interpolation` | `none` (por defecto) o `linear_between_families`. Con la segunda, un aluminio total entre dos familias tabuladas se interpola linealmente; fuera del intervalo tabulado se sigue deteniendo el cálculo. La auditoría registra las familias y los pesos. |
 | `surface_factors.expected_anode_angle_deg` | Ángulo de ánodo exigido para la tabla seleccionada. |
-| `surface_factors.field_shape_policy`, `out_of_domain` | Regla para representar la forma del campo y comportamiento si los parámetros quedan fuera del dominio tabulado. `equal_area` usa un cuadrado de área equivalente. |
+| `surface_factors.field_shape_policy`, `out_of_domain` | Regla para representar la forma del campo y comportamiento si los parámetros quedan fuera del dominio tabulado. `equal_area` usa un cuadrado de área equivalente. `out_of_domain = error` (por defecto) detiene el cálculo. `clamp_small_field_conservative` evalúa solo los lados de campo locales menores que el mínimo tabulado (5 cm) en ese mínimo: en todas las tablas clínicas incluidas k_BS·k_f crece con el lado del campo, de modo que sobrestima el factor de superficie de un campo más pequeño. Queda en `field_side_clamp` de la auditoría. kVp, Cu, Al y campos mayores que el máximo siguen deteniendo el cálculo. |
 | `surface_factors.incident_kerma_basis`, `quality_basis` | Definición del kerma incidente y aproximación de calidad de haz usada para consultar la tabla. |
 | `surface_factors.provenance`, `allow_water_phantom_approximation` | Origen e hipótesis del modelo y permiso explícito para usar la aproximación de fantoma de agua. |
 | `azurion_profile.name`, `tube_model` | Identifican las reglas Philips y el conjunto de tubo asociado. |

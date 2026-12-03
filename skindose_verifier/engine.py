@@ -12,7 +12,7 @@ import numpy as np
 
 from .config import Equipment
 from .domain import InputError, IrradiationEvent
-from .geometry import event_slices, project, beam_view, geometry_preflight, Projection
+from .geometry import event_slices, project, beam_view, geometry_preflight, Projection, positioner_pose_rotation
 from .irp import verify_irp
 from .patient import SkinSurface, sample_patient
 from .metrics import neighbourhood_psd, dose_area_summary, surface_metrics
@@ -390,6 +390,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         "field_reference": ev.field_reference or equipment.geometry_for(ev.plane)["field_reference"],
                         "field_shape_assumption": ev.quality.get("field_size"),
                         "geometry_samples": [beam_view(piece, equipment) for piece in sliced],
+                        "positioner_angle_frame": positioner_pose_rotation(ev, equipment.geometry_for(ev.plane),
+                                                                     equipment.registered_frames is not None)[1],
                         "performance": {"seconds": time.perf_counter()-event_started,
                                         "rays_traced": event_rays,
                                         "candidate_triangle_pairs": event_pairs if event_pairs_available else None,

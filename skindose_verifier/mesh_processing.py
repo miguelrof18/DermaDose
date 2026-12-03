@@ -6,10 +6,14 @@ See RESEARCH_REVIEW.md: Rana 2012; Trimesh remeshing documentation.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
-import trimesh
 
 from .domain import InputError
+
+if TYPE_CHECKING:
+    import trimesh
 
 
 def refine_mesh(mesh: trimesh.Trimesh, max_edge_mm: float, *,
@@ -79,6 +83,7 @@ share the new vertices. The limit applies before allocation of the new faces.
         faces, parent = np.vstack(blocks), np.concatenate(ancestors)
     else:
         raise InputError("Refinamiento no convergió en 24 iteraciones.")
+    import trimesh
     refined = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
     if not refined.is_watertight or not refined.is_winding_consistent or not refined.is_volume:
         raise InputError("El refinamiento no conservó una superficie cerrada y orientada.")

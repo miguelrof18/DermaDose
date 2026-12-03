@@ -82,6 +82,15 @@ def benmakhlouf_2011():
     return WaterSurfaceDataset(files('skindose_verifier').joinpath('data/benmakhlouf_2011'))
 
 
+# 'error' (default): any coordinate outside the tabulated grid stops the calculation.
+# 'clamp_small_field_conservative': ONLY a local field side below the smallest
+# tabulated side (5 cm in Benmakhlouf 2011) is evaluated at that side. In every
+# bundled clinical table k_BS*k_f increases monotonically with field side
+# (tests/test_surface_factor_domain.py), so the clamp can only overestimate the
+# surface factor of a smaller field. kVp, Cu, Al and large fields still stop.
+OUT_OF_DOMAIN_POLICIES = ('error', 'clamp_small_field_conservative')
+
+
 class EventSurfaceFactors:
     """Explicitly activated paired provider; incompatible legacy factors rejected."""
     def __init__(self, spec, dataset):
@@ -113,8 +122,9 @@ class EventSurfaceFactors:
         self.aluminium_policy = spec.get('aluminium_policy', 'reject_additional')
         if self.aluminium_policy not in ('reject_additional', 'fixed_plus_event'):
             raise InputError('aluminium_policy inválida; usar reject_additional o fixed_plus_event.')
-        if spec.get('out_of_domain', 'error') != 'error':
-            raise InputError('La única política implementada fuera del dominio es error.')
+        self.out_of_domain = spec.get('out_of_domain', 'error')
+        if self.out_of_domain not in OUT_OF_DOMAIN_POLICIES:
+            raise InputError('out_of_domain debe ser error o clamp_small_field_conservative.')
         if spec.get('field_shape_policy', 'square_only') not in ('square_only', 'equal_area'):
             raise InputError('field_shape_policy debe ser square_only o equal_area.')
         if spec.get('incident_kerma_basis') != 'free_in_air_without_backscatter':
@@ -123,6 +133,9 @@ class EventSurfaceFactors:
             raise InputError('Declarar quality_basis y provenance: la calidad del evento es un proxy del espectro incidente superficial.')
         if spec.get('allow_water_phantom_approximation') is not True:
             raise InputError('Declarar allow_water_phantom_approximation=true para trasladar el fantoma al mapa.')
+
+    def _minimum_field_side(self):
+        return min(float(table.nodes['field_side_cm'][0]) for table in self.dataset.tables['clinical'].values())
 
     def _families(self):
         return sorted(k[0] for k in self.dataset.tables.get('clinical', {}))
@@ -186,9 +199,20 @@ class EventSurfaceFactors:
         area = np.asarray(field_area_cm2, dtype=float)
         if area.size == 1:
             area = float(area.reshape(-1)[0])
+        side = np.sqrt(area)
+        clamp_audit = None
+        if self.out_of_domain == 'clamp_small_field_conservative':
+            minimum = self._minimum_field_side()
+            small = np.asarray(side) < minimum
+            if np.any(small):
+                clamp_audit = {'policy': self.out_of_domain, 'clamped_side_cm': minimum,
+                               'clamped_points': int(np.count_nonzero(small)), 'points': int(np.size(side)),
+                               'smallest_requested_side_cm': float(np.min(side)),
+                               'direction': 'overestimate: k_BS*k_f increases with field side in the table'}
+                side = np.maximum(side, minimum)
         try:
             result = self._evaluate_al(selected_al, kvp=event.kvp,
-                added_cu_mm=event.filtration_mm_cu, field_side_cm=np.sqrt(area))
+                added_cu_mm=event.filtration_mm_cu, field_side_cm=side)
         except InputError as exc:
             raise InputError(f'Evento {event.uid}: {exc}') from exc
         return FactorPair(result.k_bs, result.k_f, {**result.audit,
@@ -198,6 +222,7 @@ class EventSurfaceFactors:
                                   'event_added_al_mm': sum(float(p['selected_mm']) for p in added_al),
                                   'selected_table_al_mm': selected_al},
             'field_mapping':'square_side_at_local_axial_depth' if square else 'equal_area_square_at_local_axial_depth',
+            'field_side_clamp': clamp_audit,
             'approximations':[
                 'Water phantom central-axis factors applied locally to patient surface; no anatomical transport.',
                 'Normal-incidence tables reused without an obliquity correction or field-edge scatter model.',

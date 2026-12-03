@@ -48,4 +48,4 @@ El lector obtiene del RDSR el kerma de referencia, la geometría, la colimación
 - `docs/`: configuración y colaboración.
 - `tests/`: regresiones de lectura, geometría y cálculo.
 
-Para contribuir, crea una rama y abre un PR. Ejecuta `python -m pip install -e ".[test]"` y `python -m pytest`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md). Incluye en el PR el caso reproducible y el efecto esperado. Usa casos sintéticos en GitHub y conserva los estudios de pacientes en el almacenamiento autorizado por el centro.
+Para contribuir, crea una rama y abre un PR. Ejecuta `python -m pip install -e ".[test]"` y `python -m pytest`. El motor, la geometría analítica y las tablas no necesitan `pydicom` ni `trimesh`: se importan solo al leer un DICOM o una malla. `python tools/benchmark_visibility.py` mide el núcleo de visibilidad. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md). Incluye en el PR el caso reproducible y el efecto esperado. Usa casos sintéticos en GitHub y conserva los estudios de pacientes en el almacenamiento autorizado por el centro.

@@ -2,6 +2,18 @@
 
 ## Sin publicar
 
+### Auditoría de diciembre de 2026 (rama `auditoria-integral-2026-12`)
+
+Informe completo en [docs/auditoria_2026-12.md](docs/auditoria_2026-12.md).
+
+- **Ángulos del arco con posturas distintas de HFS.** DICOM define los ángulos primario y secundario respecto al paciente, pero el motor los aplicaba siempre en los ejes de la sala. Con la cadena registrada y una postura FFS, HFP o FFP en el RDSR, el haz podía quedar reflejado (izquierda–derecha y cabeza–pies en FFS). Nuevo `geometry.positioner_angle_reference` (`patient` o `equipment`); sin él, esas posturas detienen el cálculo con un mensaje. HFS y RDSR sin postura no cambian. Cada evento registra `positioner_angle_frame`.
+- **Valores por pulso en el RDSR.** DICOM (TID 10003B) admite varios valores de KVP, corriente y Exposure, uno por pulso. El lector detenía todo el RDSR. Ahora toma la media de kVp y corriente y la suma de Exposure (solo si coincide con Number of Pulses), y lo registra en `per_pulse_aggregation`. Los demás conceptos repetidos con valores distintos siguen siendo un error.
+- **Campos pequeños con factores tabulados.** Nueva política opcional `surface_factors.out_of_domain = clamp_small_field_conservative`: un lado local menor que 5 cm se evalúa en 5 cm, lo que sobrestima k_BS·k_f porque crece con el campo en todas las tablas incluidas (prueba automática). Por defecto se sigue deteniendo.
+- **Rendimiento.** El núcleo de visibilidad descarta triángulos con datos baratos antes de reunir coordenadas y omite pares cuya profundidad mínima no queda delante del objetivo (prueba exacta). Máscaras idénticas en 239 configuraciones aleatorias y en el XCAT refinado; 2,3 veces más rápido con 3,1 millones de caras. `project` reutiliza productos ya calculados. Mapas de dosis idénticos bit a bit en las pruebas de rendimiento. Herramienta `tools/benchmark_visibility.py`.
+- **Dependencias.** `pydicom` y `trimesh` se importan solo al leer DICOM o mallas; el motor, las tablas y la geometría analítica funcionan y se prueban sin ellas.
+- `azurion.inspect_azurion` acepta variantes del fabricante y modelo («Philips Medical Systems», «Azurion 7»).
+- Nuevas pruebas: soluciones analíticas (inversa del cuadrado, factores por etapa, suma de eventos, simetría), conversión de unidades del RDSR, valores por pulso, postura y ángulos, dominio de los factores superficiales.
+
 ### Referencia de mesa medida en el Azurion de Hemodinámica 1
 
 - Los perfiles del Azurion (`config/mesa_azurion_hemodinamica_1.json`, `config/azurion_benmakhlouf_spekpy.json` y `examples/ejemplo/equipo_azurion.json`) llevan la referencia tablero–isocentro medida con la calibración de regla de Radimetrics: isocentro a 202,5 mm de la cabecera con la lectura lateral en 694, a 17,5 mm del borde derecho del paciente con la longitudinal en 88 y a 155 mm sobre el tablero con la altura en 887. El lanzador ya no estima `t_0` ni `m_0` en esta sala; la colocación pasa de `estimated_target_at_isocenter` a `measured_marker`.

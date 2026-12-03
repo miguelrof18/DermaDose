@@ -11,12 +11,17 @@ from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 import math
-from typing import Iterable
-
-import pydicom
-from pydicom.dataset import Dataset
+from typing import TYPE_CHECKING, Iterable
 
 from .domain import InputError, IrradiationEvent, RDSRData
+
+if TYPE_CHECKING:  # pydicom is only needed to read files, not to interpret SR trees.
+    from pydicom.dataset import Dataset
+
+
+def _dcmread(path, **kwargs):
+    import pydicom
+    return pydicom.dcmread(path, **kwargs)
 
 XRAY_DOSE_SR_UID = "1.2.840.10008.5.1.4.1.1.88.67"
 EVENT = "113706"
@@ -84,7 +89,32 @@ def numeric(node: Dataset, field: str) -> tuple[float, str]:
     return value, unit
 
 
-def scalar(item: Dataset, field: str) -> tuple[float | None, list[dict]]:
+# TID 10003B rows 11, 12 and 15 (DICOM PS3.16): KVP and X-Ray Tube Current may be
+# "a single mean value or multiple values", Exposure "a single total value or
+# multiple values"; multiple values are per pulse and their count must match
+# Number of Pulses (113768). Every other concept keeps VM 1.
+PER_PULSE_AGGREGATION = {"kvp": "mean", "current_ma": "mean", "exposure_mas": "sum"}
+NUMBER_OF_PULSES = "113768"
+
+
+def number_of_pulses(item: Dataset) -> float | None:
+    values = set()
+    for node in nodes(item, NUMBER_OF_PULSES):
+        seq = getattr(node, "MeasuredValueSequence", None)
+        if getattr(node, "ValueType", None) == "NUM" and seq and len(seq) == 1:
+            try:
+                value = float(seq[0].NumericValue)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value) and value > 0:
+                values.add(value)
+    return values.pop() if len(values) == 1 else None
+
+
+def scalar(item: Dataset, field: str, aggregation: dict | None = None) -> tuple[float | None, list[dict]]:
+    """Value of one NUM concept. Distinct repeated values are an error, except
+    per-pulse KVP/current (mean) and per-pulse Exposure (sum, only when the
+    count equals Number of Pulses). ``aggregation`` receives the audit."""
     readings = []
     for node in nodes(item, CODE[field]):
         value, unit = numeric(node, field)
@@ -93,9 +123,22 @@ def scalar(item: Dataset, field: str) -> tuple[float | None, list[dict]]:
     if not readings:
         return None, []
     vals = [entry["value"] for entry in readings]
-    if not all(math.isclose(vals[0], v, rel_tol=1e-8, abs_tol=1e-12) for v in vals[1:]):
+    if all(math.isclose(vals[0], v, rel_tol=1e-8, abs_tol=1e-12) for v in vals[1:]):
+        return vals[0], readings
+    policy = PER_PULSE_AGGREGATION.get(field)
+    if policy is None:
         raise InputError(f"{field}: medidas múltiples distintas; no se promedian silenciosamente.")
-    return vals[0], readings
+    pulses = number_of_pulses(item)
+    if pulses is not None and not math.isclose(pulses, len(vals), abs_tol=1e-9):
+        raise InputError(f"{field}: {len(vals)} valores por pulso, pero Number of Pulses (113768) = {pulses:g}.")
+    if policy == "sum" and pulses is None:
+        raise InputError(f"{field}: valores múltiples sin Number of Pulses; no se puede comprobar que sean por pulso.")
+    value = math.fsum(vals) if policy == "sum" else math.fsum(vals)/len(vals)
+    if aggregation is not None:
+        aggregation.update(method=f"{policy}_of_per_pulse_values", count=len(vals), minimum=min(vals),
+                           maximum=max(vals), number_of_pulses=pulses,
+                           basis="DICOM PS3.16 TID 10003B: per-pulse values (rows 11, 12, 15)")
+    return value, readings
 
 
 COPPER_FILTERS = {("SCT", "66925006"), ("SRT", "C-12700"), ("SRT", "C-127F9")}
@@ -226,11 +269,14 @@ def parse_event(item: Dataset) -> IrradiationEvent:
     for field in CODE:
         if field not in UNITS:
             continue
-        value, readings = scalar(item, field)
+        aggregation: dict = {}
+        value, readings = scalar(item, field, aggregation)
         values[field] = value
-        quality[field] = "present" if readings else "missing"
+        quality[field] = ("present" if not aggregation else aggregation["method"]) if readings else "missing"
         if readings:
             orig[field] = readings
+        if aggregation:
+            orig.setdefault("per_pulse_aggregation", {})[field] = aggregation
     uid = textual(item, "uid")
     if not uid:
         raise InputError("Irradiation Event UID (113769) ausente.")
@@ -301,7 +347,7 @@ def parse_event(item: Dataset) -> IrradiationEvent:
     if values["exposure_mas"] is None and values["exposure_time"] is not None and values["current_ma"] is not None:
         # Exposure and average current need not multiply in pulsed operation: no substitution.
         quality["exposure_mas"] = "missing_not_inferred_from_current_time"
-    elif values["exposure_mas"] is not None:
+    elif values["exposure_mas"] is not None and quality.get("exposure_mas") == "missing":
         quality["exposure_mas"] = "present"
     return IrradiationEvent(
         uid=uid, plane=plane, mode=textual(item, "mode"),
@@ -318,7 +364,7 @@ def parse_event(item: Dataset) -> IrradiationEvent:
 
 def read_rdsr(path: str | Path) -> RDSRData:
     path = Path(path)
-    dataset = pydicom.dcmread(path, stop_before_pixels=True)
+    dataset = _dcmread(path, stop_before_pixels=True)
     if str(getattr(dataset, "SOPClassUID", "")) != XRAY_DOSE_SR_UID:
         raise InputError("El fichero no tiene la SOP Class X-Ray Radiation Dose SR Storage.")
     event_nodes = [x for x in descendants(dataset) if concept(x) == ("DCM", EVENT)]
@@ -376,7 +422,7 @@ def find_rdsr(root: str | Path) -> dict:
     unreadable = 0
     for path in _dicom_files(root):
         try:
-            ds = pydicom.dcmread(path, stop_before_pixels=True, specific_tags=[
+            ds = _dcmread(path, stop_before_pixels=True, specific_tags=[
                 "SOPClassUID", "Modality", "Manufacturer", "ManufacturerModelName",
                 "StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID"
             ])
@@ -426,7 +472,7 @@ def find_rdsr(root: str | Path) -> dict:
 
 def inventory(path: str | Path) -> dict:
     """Inventory of coded names and units only; no patient identifiers or free-text values."""
-    ds = pydicom.dcmread(path, stop_before_pixels=True)
+    ds = _dcmread(path, stop_before_pixels=True)
     counts = Counter()
     for node in descendants(ds):
         c = concept(node)

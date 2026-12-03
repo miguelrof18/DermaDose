@@ -180,7 +180,8 @@ def prepare_events(events, equipment):
 
 def inspect_azurion(path, fixed_al_mm=None):
     report = read_rdsr(path)
-    if (report.manufacturer.strip().lower(), report.model.strip().lower()) != ('philips', 'azurion'):
+    # Exports differ in the exact strings ("Philips Medical Systems", "Azurion 7 M20"...).
+    if 'philips' not in report.manufacturer.casefold() or 'azurion' not in report.model.casefold():
         raise InputError('El RDSR no identifica Philips/Azurion.')
     filters = Counter()
     missing = Counter()

@@ -57,7 +57,7 @@ La declaración de conformidad DICOM del Azurion lista las tres lecturas en mm, 
 | Lateral (113752) | Cabecera | (0, 0, 1) | Desplazamientos de mesa en haces craneales: la lectura baja cuando el centro del campo se mueve hacia los pies. |
 | Altura (113753) | Arriba | (0, −1, 0) | Radimetrics D61 y una subida de mesa de 11 cm que lee 111 mm más. DICOM define el sentido contrario (hacia el suelo). |
 
-En Philips, la lectura «longitudinal» mueve izquierda–derecha y la «lateral» cabeza–pies, al contrario que sus nombres. La geometría heredada anterior aplicaba el convenio contrario y se ha retirado de los perfiles Azurion.
+En Philips, la lectura «longitudinal» mueve izquierda–derecha y la «lateral» cabeza–pies, al contrario que sus nombres. Coincide con la definición literal de DICOM (PS3.16, CID 10008): 113751 es positiva hacia la izquierda del paciente en decúbito supino con la cabeza primero y 113752 hacia su cabeza; 113753 es positiva hacia abajo, que es lo que el Azurion invierte. La geometría heredada anterior aplicaba el convenio contrario y se ha retirado de los perfiles Azurion.
 
 Las ganancias coinciden con 1 mm/mm dentro de la tolerancia de centrado de la cámara (±1 cm). Una columna `null` sigue siendo posible en otros perfiles: un caso en el que esa lectura cambie se detiene con un mensaje. Para medir los signos y ganancias de otra mesa:
 
@@ -82,6 +82,16 @@ Para sustituir la estimación de `t_0` por una medida, con la mesa nivelada y qu
 Con estos datos, `table_placement` pasa de `estimated_reference` a `marker_reference`.
 
 La calibración de regla de Radimetrics sirve como marcador virtual: cada medida da el isocentro en un eje del tablero junto con la lectura de ese eje, y como cada lectura mueve la mesa en un solo eje, las tres se combinan en un único `marker_table_mm` con `marker_isocenter_mm = (0, 0, 0)`. El perfil del Azurion de Hemodinámica 1 la usa: `marker_table_mm = (−232,5, −155, −202,5)` con las lecturas (88, 694, 887). Con una referencia medida, la posición del mapa en el paciente depende de la distancia cabecera–hombros y del anclaje en la piel; ya no se supone que el punto diana estaba en el isocentro.
+
+## Ángulos del arco y postura del paciente
+
+DICOM define los ángulos primario y secundario del posicionador (DCM 112011 y 112012, como (0018,1510) y (0018,1511)) respecto al paciente: +LAO hacia su izquierda y +CRA hacia su cabeza. Los signos de `table_calibration` se fijan con un paciente HFS, en el que los ejes del paciente y del equipo coinciden. Con otra postura codificada en el RDSR, la malla entra en la sala girada por `R_T←C` y los dos convenios dan haces distintos:
+
+- `geometry.positioner_angle_reference = "patient"`: el haz se construye en los ejes del paciente y se gira con la postura nominal, `Q = ROOM_FROM_I · R_T←C(postura) · ROOM_FROM_Iᵀ`, que es la identidad en HFS. En FFS invierte izquierda–derecha y cabeza–pies; en decúbito prono, 0° sitúa el detector en el lado anterior del paciente.
+- `"equipment"`: los ángulos se aplican en los ejes de la sala, como en versiones anteriores.
+- Sin declarar: con FFS, HFP o FFP el cálculo se detiene. Con HFS o sin postura no hay diferencia.
+
+Cada evento registra el convenio aplicado en `positioner_angle_frame`. El modelo sintético sin registro ya está en ejes del paciente y no se gira.
 
 ## Límites
 

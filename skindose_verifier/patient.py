@@ -1,15 +1,20 @@
 """Mallas de muestreo locales de la piel; z apunta hacia anterior/techo."""
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 from pathlib import Path
 from functools import cached_property
+from typing import TYPE_CHECKING
 
 import numpy as np
-import trimesh
 from scipy.sparse import csr_matrix
 
 from .domain import InputError
 from .mesh_processing import refine_mesh
+
+if TYPE_CHECKING:  # Trimesh is required only for triangular meshes.
+    import trimesh
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,7 @@ def sample_patient(data: dict) -> SkinSurface:
         path = Path(data["mesh_path"])
         if path.suffix.lower() not in (".stl", ".obj", ".ply"):
             raise InputError("Se aceptan mallas triangulares STL, OBJ o PLY.")
+        import trimesh
         try:
             mesh = trimesh.load_mesh(path, process=True)
         except (OSError, ValueError, TypeError) as exc:
