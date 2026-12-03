@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+### Referencia de mesa medida en el Azurion de Hemodinámica 1
+
+- Los perfiles del Azurion (`config/mesa_azurion_hemodinamica_1.json`, `config/azurion_benmakhlouf_spekpy.json` y `examples/ejemplo/equipo_azurion.json`) llevan la referencia tablero–isocentro medida con la calibración de regla de Radimetrics: isocentro a 202,5 mm de la cabecera con la lectura lateral en 694, a 17,5 mm del borde derecho del paciente con la longitudinal en 88 y a 155 mm sobre el tablero con la altura en 887. El lanzador ya no estima `t_0` ni `m_0` en esta sala; la colocación pasa de `estimated_target_at_isocenter` a `measured_marker`.
+- Con la referencia medida, la altura del mapa en el paciente depende del registro TC–tablero: la distancia cabecera–hombros y el anclaje marcado en la piel de la espalda deben corresponder al paciente.
 ### Superficie suavizada en DermaDose Surface (1.9.0)
 
 - Botón **Aplicar suavizado**: tras extraer y reducir la malla, la suaviza con el filtro windowed-sinc que usa Slicer para sus superficies (20 iteraciones, banda de paso 10^(−4·f)). Factor ajustable, 0,5 por defecto. Actúa sobre la malla reducida y ya validada: tarda segundos y no cambia caras ni topología. Parte siempre de la malla sin suavizar, así que se puede repetir con otro factor; 0 la restaura.
