@@ -81,6 +81,8 @@ Para sustituir la estimación de `t_0` por una medida, con la mesa nivelada y qu
 
 Con estos datos, `table_placement` pasa de `estimated_reference` a `marker_reference`.
 
+La calibración de regla de Radimetrics sirve como marcador virtual: cada medida da el isocentro en un eje del tablero junto con la lectura de ese eje, y como cada lectura mueve la mesa en un solo eje, las tres se combinan en un único `marker_table_mm` con `marker_isocenter_mm = (0, 0, 0)`. El perfil del Azurion de Hemodinámica 1 la usa: `marker_table_mm = (−232,5, −155, −202,5)` con las lecturas (88, 694, 887). Con una referencia medida, la posición del mapa en el paciente depende de la distancia cabecera–hombros y del anclaje en la piel; ya no se supone que el punto diana estaba en el isocentro.
+
 ## Límites
 
 La cadena es rígida: no representa la respiración, la deformación por el apoyo ni los cambios de postura entre el TC y el procedimiento. Una referencia estimada sitúa el mapa de forma plausible para un caso isocéntrico, pero no es una calibración. La posición del máximo debe interpretarse como condicionada a las hipótesis que figuran en `placement_chain` y en `ct_registration.room_reference_estimate`.
