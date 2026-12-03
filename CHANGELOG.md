@@ -4,10 +4,10 @@
 
 ### Superficie suavizada en DermaDose Surface (1.9.0)
 
-- El contorno se suaviza al extraerlo con el mismo filtro windowed-sinc que usa Slicer para sus superficies (20 iteraciones, banda de paso 10^(−4·f)). Factor ajustable en **Suavizado de superficie**, 0,5 por defecto; 0 conserva el contorno de vóxeles.
-- Motivo: el contorno sin suavizar tiene escalones de un vóxel (0,9–1 mm). Con haces oblicuos, unos escalones tapan a otros y la dosis se deposita en bandas, con isodosis dentadas.
-- La segmentación usa el mismo factor, así que la superficie regenerada tras editar en Segment Editor se suaviza igual.
-- El informe y el JSON de la malla (`surface_smoothing`, y `windowed_sinc_smoothing` en `processing`) recogen el factor, la desviación máxima respecto a los vóxeles y el cambio de volumen; aviso si la desviación supera 2 mm.
+- Botón **Aplicar suavizado**: tras extraer y reducir la malla, la suaviza con el filtro windowed-sinc que usa Slicer para sus superficies (20 iteraciones, banda de paso 10^(−4·f)). Factor ajustable, 0,5 por defecto. Actúa sobre la malla reducida y ya validada: tarda segundos y no cambia caras ni topología. Parte siempre de la malla sin suavizar, así que se puede repetir con otro factor; 0 la restaura.
+- Motivo: el contorno umbralizado tiene escalones de un vóxel (0,9–1 mm). Con haces oblicuos, unos escalones tapan a otros y la dosis se deposita en bandas, con isodosis dentadas.
+- Suavizar antes de reducir hacía que la reducción no se aceptara y siguiera subiendo de caras (más de un millón); por eso el suavizado va después.
+- El informe y el JSON de la malla (`surface_smoothing`, y `windowed_sinc_smoothing` en `processing`) recogen el factor, la desviación máxima respecto a la malla sin suavizar y el cambio de volumen; aviso si la desviación supera 2 mm.
 
 ### Ejemplo, referencia de mesa y anclaje
 

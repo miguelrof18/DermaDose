@@ -97,18 +97,6 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
         self.threshold.toolTip = "Umbral inicial orientativo; revise el contorno en los cortes."
         form.addRow("Umbral mínimo:", self.threshold)
 
-        self.smoothing = qt.QDoubleSpinBox()
-        self.smoothing.minimum = 0.0
-        self.smoothing.maximum = 1.0
-        self.smoothing.singleStep = 0.1
-        self.smoothing.decimals = 2
-        self.smoothing.value = DEFAULT_SMOOTHING_FACTOR
-        self.smoothing.toolTip = ("Quita los escalones de vóxel del contorno (filtro windowed-sinc, el mismo que usa "
-                                  "Slicer al crear superficies). 0 = sin suavizar. Se aplica al extraer; "
-                                  "la desviación respecto a los vóxeles queda en el informe y en el JSON.")
-        self.smoothing.connect("valueChanged(double)", self.onSmoothingChanged)
-        form.addRow("Suavizado de superficie:", self.smoothing)
-
         self.targetTriangles = qt.QSpinBox()
         self.targetTriangles.minimum = 100000
         self.targetTriangles.maximum = 300000
@@ -149,6 +137,23 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
         self.editButton = qt.QPushButton("Abrir Segment Editor para corregir")
         self.editButton.connect("clicked()", self.onEdit)
         form.addRow(self.editButton)
+
+        self.smoothing = qt.QDoubleSpinBox()
+        self.smoothing.minimum = 0.0
+        self.smoothing.maximum = 1.0
+        self.smoothing.singleStep = 0.1
+        self.smoothing.decimals = 2
+        self.smoothing.value = DEFAULT_SMOOTHING_FACTOR
+        self.smoothing.toolTip = ("Quita los escalones de vóxel del contorno (filtro windowed-sinc, el mismo que usa "
+                                  "Slicer al crear superficies). Aplicar suavizado actúa sobre la malla ya reducida, sin cambiar "
+                                  "sus caras, y parte siempre de la malla sin suavizar; 0 la restaura. La desviación "
+                                  "queda en el informe y en el JSON.")
+        self.smoothing.connect("valueChanged(double)", self.onSmoothingChanged)
+        form.addRow("Suavizado de superficie:", self.smoothing)
+        self.smoothButton = qt.QPushButton("Aplicar suavizado")
+        self.smoothButton.toolTip = "Suaviza la malla reducida con el factor indicado (unos segundos; mismas caras)."
+        self.smoothButton.connect("clicked()", self.onSmooth)
+        form.addRow(self.smoothButton)
 
         self.qaButton = qt.QPushButton("Revisar malla")
         self.qaButton.connect("clicked()", self.onCheck)
@@ -213,6 +218,7 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
         form.addRow(self.pairButton)
         self._pairJob = False
         self._reviewJob = False
+        self._smoothJob = False
         self.poseButton = qt.QPushButton("Leer posición del TC")
         self.poseButton.connect("clicked()", self.onReadPosition)
         form.addRow(self.poseButton)
@@ -290,7 +296,7 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
 
     def _extractionControls(self, running):
         for control in (self.extractButton, self.editButton, self.qaButton, self.exportButton, self.pairButton,
-                        self.poseButton, self.rdsrPoseButton, self.targetTriangles, self.maxDeviation, self.priority, self.volume, self.threshold, self.smoothing, self.acknowledge):
+                        self.poseButton, self.rdsrPoseButton, self.targetTriangles, self.maxDeviation, self.priority, self.volume, self.threshold, self.smoothing, self.smoothButton, self.acknowledge):
             control.setEnabled(not running)
         self.cancelButton.enabled = running
 
@@ -325,7 +331,11 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
                 self.progressLabel.text = "Comparación exportada. La PSD todavía no se ha comparado."
                 slicer.util.infoDisplay("Exportadas mallas 150k y 300k desde el mismo original en " + self._pairDestination)
                 return
-            if self._reviewJob:
+            if self._smoothJob:
+                if self.logic.surfaceKey() != self._smoothSourceKey:
+                    raise ValueError("La segmentación cambió durante el suavizado; vuelva a aplicarlo.")
+                self.logic.installSmoothed(Path(self._job.name))
+            elif self._reviewJob:
                 if self.logic.surfaceKey() != self._reviewSourceKey:
                     raise ValueError("La segmentación cambió durante la optimización; vuelva a revisarla.")
                 reader = vtk.vtkXMLPolyDataReader()
@@ -335,6 +345,7 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
                 self.logic._preparedPoly.DeepCopy(reader.GetOutput())
                 self.logic.decimation = json.loads((Path(self._job.name)/'result.json').read_text(encoding='utf-8'))
                 self.logic._preparedKey = self._reviewSourceKey
+                self.logic._rememberUnsmoothed()
             else:
                 self.logic.installExtraction(Path(self._job.name), volume, self._jobThreshold)
             result = self.logic.inspect()
@@ -342,7 +353,8 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
             self._reviewedKey = self.logic._preparedKey
             self.report.plainText = self._summaryText(result)
             self.onReadPosition()
-            self.progressLabel.text = "Superficie preparada. Revise el contorno y exporte."
+            self.progressLabel.text = ("Suavizado aplicado. Revise la malla y exporte." if self._smoothJob
+                                       else "Superficie preparada. Suavícela si hace falta, revísela y exporte.")
         except Exception as exc:
             self.progressLabel.text = "El proceso no se completó."
             slicer.util.errorDisplay(str(exc))
@@ -351,6 +363,7 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
             self._worker = None
             self._pairJob = False
             self._reviewJob = False
+            self._smoothJob = False
             self._job.cleanup()
             self._job = None
             self._extractionControls(False)
@@ -438,19 +451,65 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
     @staticmethod
     def _smoothingText(smoothing):
         if not smoothing.get("applied"):
-            return "Suavizado: no aplicado (factor 0)."
+            return "Suavizado: no aplicado. Pulse Aplicar suavizado para quitar los escalones de vóxel."
         text = f"Suavizado: factor {smoothing.get('factor', 0):.2f}"
-        if "max_deviation_from_voxel_surface_mm" in smoothing:
-            text += (f"; desviación máxima respecto a los vóxeles {smoothing['max_deviation_from_voxel_surface_mm']:.2f} mm,"
+        if "max_deviation_from_unsmoothed_mm" in smoothing:
+            text += (f"; desviación máxima respecto a la malla sin suavizar {smoothing['max_deviation_from_unsmoothed_mm']:.2f} mm,"
                      f" cambio de volumen {100*smoothing.get('relative_volume_change', 0):.2f}%")
-        else:
-            text += " (misma regla que al extraer; desviación medida en la extracción)"
-        return text + ("\nAVISO: " + smoothing["warning"] if smoothing.get("warning") else "")
+        return text + "."
+
+    def onSmooth(self):
+        if self._worker is not None:
+            return
+        try:
+            factor = float(self.smoothing.value)
+            raw = self.logic.unsmoothedPrepared()
+            executable = Path(slicer.app.applicationDirPath())/'PythonSlicer.exe'
+            if not executable.exists():
+                executable = executable.with_suffix('')
+            if not executable.exists():
+                raise FileNotFoundError("No se encuentra PythonSlicer.")
+            self._job = tempfile.TemporaryDirectory(prefix='dermadose_smooth_')
+            folder = Path(self._job.name)
+            writer = vtk.vtkXMLPolyDataWriter()
+            writer.SetCompressorTypeToNone()
+            writer.EncodeAppendedDataOff()
+            writer.SetFileName(str(folder/'raw_surface.vtp'))
+            writer.SetInputData(raw)
+            if not writer.Write() or writer.GetErrorCode():
+                raise OSError("No se pudo preparar la malla para el suavizado.")
+            (folder/'decimation.json').write_text(json.dumps(self.logic._unsmoothedDecimation), encoding='utf-8')
+            job = dict(mode='smooth', smoothing_factor=factor)
+            (folder/'job.json').write_text(json.dumps(job), encoding='utf-8')
+            self.logic.smoothingFactor = factor
+            self._smoothSourceKey = self.logic.surfaceKey()
+            self._jobVolume = self.logic.volumeNode
+            self._jobVolumeMTime = self._jobVolume.GetMTime()
+            self._jobImageMTime = self._jobVolume.GetImageData().GetMTime()
+            self._smoothJob = True
+            self._cancelled = False
+            self._workerLog = ''
+            self._reviewedKey = None
+            self.acknowledge.checked = False
+            self._extractionControls(True)
+            self._worker = qt.QProcess()
+            self._worker.setProcessChannelMode(qt.QProcess.MergedChannels)
+            self._worker.connect('readyReadStandardOutput()', self._readWorker)
+            self._worker.connect('finished(int,QProcess::ExitStatus)', self._finishWorker)
+            self._worker.connect('errorOccurred(QProcess::ProcessError)', self._workerError)
+            self._worker.start(str(executable), ['-u', str(Path(__file__).with_name('surface_worker.py')), str(folder)])
+        except Exception as exc:
+            self._smoothJob = False
+            self._extractionControls(False)
+            if self._job is not None:
+                self._job.cleanup()
+                self._job = None
+            slicer.util.errorDisplay(str(exc))
 
     def onSmoothingChanged(self, value):
         self.logic.smoothingFactor = float(value)
         self.acknowledge.checked = False
-        self.report.plainText = "Suavizado cambiado. Pulse Extraer superficie para aplicarlo."
+        self.report.plainText = "Factor cambiado. Pulse Aplicar suavizado para aplicarlo a la malla."
 
     def onTargetChanged(self, value):
         self.logic.targetTriangles = int(value)
@@ -489,10 +548,9 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
             matrix = vtk.vtkMatrix4x4()
             volume.GetIJKToRASMatrix(matrix)
             self._jobThreshold = float(self.threshold.value)
-            self.logic.smoothingFactor = float(self.smoothing.value)
             job = dict(threshold_hu=self._jobThreshold, target_triangles=int(self.targetTriangles.value),
                        max_deviation_mm=float(self.maxDeviation.value), optimization_mode=self.logic.optimizationMode,
-                       smoothing_factor=self.logic.smoothingFactor,
+                       smoothing_factor=0.0,
                        ijk_to_ras=[[matrix.GetElement(i,j) for j in range(4)] for i in range(4)])
             (folder/'job.json').write_text(json.dumps(job), encoding='utf-8')
             self._jobVolume = volume
@@ -605,7 +663,7 @@ class DermaDoseSurfaceWidget(ScriptedLoadableModuleWidget):
                 raise OSError("No se pudo preparar el original para revisión.")
             job = dict(mode='review', target_triangles=self.logic.targetTriangles,
                        max_deviation_mm=self.logic.maxDeviationMm, optimization_mode=self.logic.optimizationMode,
-                       smoothing_factor=self.logic.smoothingFactor)
+                       smoothing_factor=0.0)
             (folder/'job.json').write_text(json.dumps(job),encoding='utf-8')
             self._reviewSourceKey = key
             self._jobVolume = self.logic.volumeNode
@@ -693,6 +751,10 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
         self.segmentId = None
         self.thresholdHU = None
         self.smoothingFactor = DEFAULT_SMOOTHING_FACTOR
+        self.appliedSmoothing = 0.0
+        self._unsmoothedPrepared = None
+        self._unsmoothedDecimation = None
+        self._unsmoothedKey = None
         self.targetTriangles = 150000
         self.maxDeviationMm = 1.0
         self.optimizationMode = "fast"
@@ -722,8 +784,8 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
         try:
             seg.CreateDefaultDisplayNodes()
             seg.SetReferenceImageGeometryParameterFromVolumeNode(volume)
-            # Surfaces regenerated after Segment Editor edits use the same smoothing as the worker.
-            seg.GetSegmentation().SetConversionParameter("Smoothing factor", str(self.smoothingFactor))
+            # The segmentation keeps the voxel contour; smoothing is applied to the reduced mesh.
+            seg.GetSegmentation().SetConversionParameter("Smoothing factor", "0")
             segment_id = seg.GetSegmentation().AddEmptySegment('ExternalContour', 'External contour')
             slicer.util.updateSegmentBinaryLabelmapFromArray(body, seg, segment_id, volume)
             segment = seg.GetSegmentation().GetSegment(segment_id)
@@ -740,6 +802,7 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
             self._preparedPoly = poly
             self._preparedKey = (seg.GetID(), original.GetMTime(), original.GetPoints().GetMTime(),
                                  original.GetPolys().GetMTime(), self.targetTriangles, self.maxDeviationMm, self.optimizationMode)
+            self._rememberUnsmoothed()
             if previous is not None and previous.GetScene() is not None:
                 previous.GetDisplayNode().SetVisibility(False)
             slicer.util.resetThreeDViews()
@@ -771,8 +834,8 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
         try:
             seg.CreateDefaultDisplayNodes()
             seg.SetReferenceImageGeometryParameterFromVolumeNode(volume)
-            # Surfaces regenerated after Segment Editor edits use the same smoothing as the worker.
-            seg.GetSegmentation().SetConversionParameter("Smoothing factor", str(self.smoothingFactor))
+            # The segmentation keeps the voxel contour; smoothing is applied to the reduced mesh.
+            seg.GetSegmentation().SetConversionParameter("Smoothing factor", "0")
             segment_id = seg.GetSegmentation().AddEmptySegment("ExternalContour", "External contour")
             slicer.util.updateSegmentBinaryLabelmapFromArray(body, seg, segment_id, volume)
             if not seg.CreateClosedSurfaceRepresentation():
@@ -786,6 +849,7 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
                 self.previewNode.GetDisplayNode().SetVisibility(False)
             self.segmentationNode, self.volumeNode = seg, volume
             self.segmentId, self.thresholdHU = segment_id, float(threshold_hu)
+            self.appliedSmoothing, self._unsmoothedPrepared, self._unsmoothedKey = 0.0, None, None
             slicer.util.resetThreeDViews()
             return seg
         except Exception:
@@ -807,6 +871,32 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
             raise ValueError("No se pudo obtener la superficie del segmento.")
         return poly
 
+    def _rememberUnsmoothed(self):
+        """The reduced, validated mesh before smoothing; smoothing always starts from it."""
+        self._unsmoothedPrepared = self._preparedPoly
+        self._unsmoothedDecimation = dict(self.decimation or {})
+        self._unsmoothedDecimation.pop("surface_smoothing", None)
+        self._unsmoothedKey = self._preparedKey
+        self.appliedSmoothing = 0.0
+
+    def unsmoothedPrepared(self):
+        if self._unsmoothedPrepared is None or self._unsmoothedKey != self.surfaceKey():
+            raise ValueError("Pulse primero Revisar malla para preparar la malla reducida; el suavizado se aplica sobre ella.")
+        return self._unsmoothedPrepared
+
+    def installSmoothed(self, folder):
+        """Use the smoothed reduced mesh; the segmentation keeps the voxel contour."""
+        reader = vtk.vtkXMLPolyDataReader()
+        reader.SetFileName(str(Path(folder)/"surface.vtp"))
+        reader.Update()
+        poly = vtk.vtkPolyData()
+        poly.DeepCopy(reader.GetOutput())
+        if poly.GetNumberOfPolys() < 4:
+            raise ValueError("El suavizado no devolvió una superficie válida.")
+        self.decimation = json.loads((Path(folder)/'result.json').read_text(encoding='utf-8'))
+        self.appliedSmoothing = float(self.decimation["surface_smoothing"]["factor"])
+        self._preparedPoly = poly
+
     def surfaceKey(self):
         representation = self._surface()
         return (self.segmentationNode.GetID(), representation.GetMTime(),
@@ -820,6 +910,7 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
                 self._surface(), self.targetTriangles, max_deviation_mm=self.maxDeviationMm,
                 optimization_mode=self.optimizationMode, fallback_step_triangles=100000)
             self._preparedKey = key
+            self._rememberUnsmoothed()
         return self._preparedPoly
 
     def showPreview(self):
@@ -834,13 +925,13 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
 
     def inspect(self):
         poly = self.preparedSurface()
-        qa_key = (self._preparedKey, self.segmentationNode.GetMTime(),
+        qa_key = (self._preparedKey, self.appliedSmoothing, self.segmentationNode.GetMTime(),
                   self.volumeNode.GetMTime(), self.volumeNode.GetImageData().GetMTime())
         if qa_key == self._qaKey:
             from copy import deepcopy
             return deepcopy(self._qaResult)
         quality = self.decimation.get("surface_quality")
-        if quality is None:
+        if quality is None or self.appliedSmoothing > 0:
             quality = surface_quality(poly)
         mask = slicer.util.arrayFromSegmentBinaryLabelmap(
             self.segmentationNode, self.segmentId, self.volumeNode
@@ -864,6 +955,9 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
         if self.decimation.get("below_range_without_subdivision"):
             warnings.append("El original tiene menos de 100 000 caras; se conserva sin añadir triángulos artificiales.")
         warnings.append("El número de caras no certifica la precisión de la PSD; compare 150 000 y 300 000.")
+        smoothing = self.decimation.get("surface_smoothing") or {}
+        if smoothing.get("warning"):
+            warnings.append(smoothing["warning"])
         result = {
             **quality,
             "original_triangles": self.decimation["input_triangles"],
@@ -911,11 +1005,13 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
                 "coordinate_system": "RAS", "length_unit": "mm",
                 "ijk_to_ras_mm": [[matrix.GetElement(i, j) for j in range(4)] for i in range(4)],
                 "threshold_minimum_hu": self.thresholdHU,
-                "processing": ["threshold", "largest_6_connected_component", "fill_enclosed_holes"]
-                              + (["windowed_sinc_smoothing"] if self.smoothingFactor > 0 else [])
-                              + ["checked_decimation", "STL_readback_validation"],
+                "processing": ["threshold", "largest_6_connected_component", "fill_enclosed_holes",
+                               "checked_decimation"]
+                              + (["windowed_sinc_smoothing"] if self.appliedSmoothing > 0 else [])
+                              + ["STL_readback_validation"],
                 "surface_smoothing": (self.decimation or {}).get("surface_smoothing",
-                                                                 {"factor": self.smoothingFactor}),
+                                                                 {"factor": self.appliedSmoothing,
+                                                                  "applied": self.appliedSmoothing > 0}),
                 "manual_edits": "Manual changes are not automatically recorded",
                 "quality": qa, "stl_quality": disk_quality,
                 "rdsr_registration": "Not established; verify geometry separately before dose calculation",
@@ -1014,7 +1110,7 @@ class DermaDoseSurfaceTest(ScriptedLoadableModuleTest):
         quality = surface_quality(smooth)
         self.assertEqual(quality["boundary_edges"], 0)
         self.assertEqual(quality["components"], 1)
-        self.assertLess(info["max_deviation_from_voxel_surface_mm"], 1.0)
+        self.assertLess(info["max_deviation_from_unsmoothed_mm"], 1.0)
         self.assertLess(abs(info["relative_volume_change"]), 0.02)
         unchanged, info0 = smooth_surface(raw, 0.0)
         self.assertFalse(info0["applied"])

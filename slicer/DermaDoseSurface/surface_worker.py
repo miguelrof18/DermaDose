@@ -69,14 +69,30 @@ def run(folder):
     def progress(message):
         print(message, flush=True)
     start = time.perf_counter()
+    if job.get('mode') == 'smooth':
+        # Smooth the reduced, validated mesh: same faces and topology, no new reduction.
+        reader = vtk.vtkXMLPolyDataReader()
+        reader.SetFileName(str(folder/'raw_surface.vtp'))
+        reader.Update()
+        poly, smoothing = smooth_surface(reader.GetOutput(), job['smoothing_factor'], progress)
+        writer = vtk.vtkXMLPolyDataWriter()
+        writer.SetCompressorTypeToNone()
+        writer.EncodeAppendedDataOff()
+        writer.SetFileName(str(folder/'surface.vtp'))
+        writer.SetInputData(poly)
+        if not writer.Write() or writer.GetErrorCode():
+            raise OSError('No se pudo guardar la superficie suavizada.')
+        result = json.loads((folder/'decimation.json').read_text(encoding='utf-8'))
+        result['surface_smoothing'] = smoothing
+        (folder/'result.json').write_text(json.dumps(result), encoding='utf-8')
+        progress(f"Suavizado terminado en {time.perf_counter() - start:.1f} s")
+        return
     if job.get('mode') == 'review':
         reader = vtk.vtkXMLPolyDataReader()
         reader.SetFileName(str(folder/'original_surface.vtp'))
         reader.Update()
         poly = reader.GetOutput()
-        # The segment's closed surface is the worker's smoothed surface or, after edits, Slicer's conversion with the same factor.
-        smoothing = dict(method="slicer_closed_surface_conversion", factor=job.get('smoothing_factor'),
-                         applied=bool(job.get('smoothing_factor')))
+        smoothing = dict(method="windowed_sinc_slicer_closed_surface_rule", factor=0.0, applied=False)
     else:
         values = np.load(folder/'input.npy', mmap_mode='r')
         body = largest_body(values, job['threshold_hu'], progress)

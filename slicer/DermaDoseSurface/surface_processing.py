@@ -148,7 +148,7 @@ def smooth_surface(poly, factor, progress=None):
     conversion (20 iterations, pass band 10**(-4 f), normalized coordinates), so a
     surface regenerated after editing in Segment Editor is smoothed the same way.
     Vertices move; topology, triangle count and closure do not change. Returns the
-    smoothed copy and an audit with the sampled deviation from the voxel surface.
+    smoothed copy and an audit with the sampled deviation from the input surface.
     """
     factor = float(factor)
     passband = smoothing_passband(factor)
@@ -174,10 +174,10 @@ def smooth_surface(poly, factor, progress=None):
     if not valid_surface(after):
         raise ValueError("El suavizado no produjo una superficie cerrada válida; pruebe un factor menor o 0.")
     if progress:
-        progress("Comprobando la desviación del suavizado respecto a los vóxeles")
+        progress("Comprobando la desviación del suavizado")
     deviation = shape_difference(poly, output)
     volume_change = (abs(after["signed_volume_mm3"]) - abs(before["signed_volume_mm3"])) / abs(before["signed_volume_mm3"])
-    info.update(max_deviation_from_voxel_surface_mm=deviation, relative_volume_change=float(volume_change),
+    info.update(max_deviation_from_unsmoothed_mm=deviation, relative_volume_change=float(volume_change),
                 deviation_measure="sampled vertices and face centers, both directions")
     if deviation > SMOOTHING_WARNING_MM:
         info["warning"] = (f"El suavizado desplaza la superficie hasta {deviation:.1f} mm; "
