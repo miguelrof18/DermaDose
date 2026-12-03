@@ -167,11 +167,12 @@ def _mesh_vertices_lps(mesh_path, metadata):
 
 
 def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad_mm=None,
-                  shoulder_distance_mm=None, reference_event='first', allow_estimates=None):
+                  shoulder_distance_mm=None, reference_event='first', allow_estimates=None, support_check=True):
     """Resolve M_T<-C and the room reference (t_0, m_0) into ``data``; return the placement audit."""
     from .placement import (CHEST_BELOW_SHOULDERS_MM, estimate_ct_registration, estimate_room_reference,
                             pose_rotation, select_target)
-    from .reference_frames import _settings, configure_table, resolve_registration_pose, room_reference_state
+    from .reference_frames import (_settings, configure_table, mesh_arrays_lps, resolve_registration_pose,
+                                   room_reference_state, support_adjustment)
     base = Path(audit['source_config']).parent
     geometry = data['geometry']
     if 'table_calibration' not in geometry:
@@ -255,6 +256,19 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         registration['estimate'].update(mattress_source=pad_source, shoulder_distance_source=distance_source)
         placement_status = registration['status']
         estimates.append('M_T<-C')
+    # 1b. Support: the back, not necessarily the anchor, rests on the mattress -----
+    if 'support_adjustment' not in registration:
+        if support_check:
+            registration['support_adjustment'] = support_adjustment(
+                registration, *mesh_arrays_lps(mesh_path, metadata.get('coordinate_system')))
+        else:
+            registration['support_adjustment'] = {'status': 'disabled_by_user', 'vertical_lift_mm': 0.}
+    adjustment = registration['support_adjustment']
+    if adjustment.get('status') in ('lifted', 'lowered'):
+        lift = float(adjustment['vertical_lift_mm'])
+        print(f"AVISO: la malla se {'elevó' if lift > 0 else 'bajó'} {abs(lift):.0f} mm para que la espalda apoye "
+              f"en la colchoneta (con el anclaje quedaba {abs(lift):.0f} mm "
+              f"{'por debajo' if lift > 0 else 'por encima'}). Use --sin-ajuste-apoyo para no corregirlo.")
     data['patient']['ct_registration'] = registration
     # 2. t_0, m_0 ----------------------------------------------------------------
     state = room_reference_state(table)
@@ -286,6 +300,8 @@ def main(argv=None):
                         help='Admitir estimaciones de colocación aunque el perfil no lo declare')
     parser.add_argument('--mesa', type=Path, help='Perfil JSON de la mesa de la sala')
     parser.add_argument('--registro-tc', type=Path, help='Registro JSON del TC de este caso en el tablero')
+    parser.add_argument('--sin-ajuste-apoyo', action='store_true',
+                        help='No elevar ni bajar la malla para apoyar la espalda en la colchoneta (reproduce cálculos anteriores)')
     for flag in ('interactive','prepare-only','open-viewer'):
         parser.add_argument('--'+flag, action='store_true')
     args = parser.parse_args(argv)
@@ -314,7 +330,8 @@ def main(argv=None):
             placement = place_patient(data, audit, events, interactive=args.interactive,
                                       pad_mm=args.espesor_colchoneta_mm, shoulder_distance_mm=args.distancia_hombros_mm,
                                       reference_event=args.evento_referencia,
-                                      allow_estimates=True if args.permitir_estimaciones else None)
+                                      allow_estimates=True if args.permitir_estimaciones else None,
+                                      support_check=not args.sin_ajuste_apoyo)
         except (ValueError, OSError) as exc:
             audit.update(registration_status='insufficient_information', registration_note=str(exc))
             (destination/'seleccion_entrada.json').write_text(json.dumps(audit, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')

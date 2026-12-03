@@ -3,12 +3,11 @@
 The neighbourhood is a discrete approximation, not an exact 1 cm² dosimeter.
 """
 from __future__ import annotations
-import heapq
 import math
 import numpy as np
 from scipy.spatial import cKDTree
+from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
-from scipy.ndimage import maximum_filter
 from .domain import InputError
 from .patient import SkinSurface
 
@@ -68,62 +67,66 @@ def neighbourhood_psd(surface: SkinSurface, dose: np.ndarray, area_mm2: float = 
 
 
 def _mesh_neighbourhood_psd(surface: SkinSurface, dose: np.ndarray, area_mm2: float) -> dict | None:
-    """Local neighbourhood along adjacent triangles; never jump between limbs."""
+    """Maximum area-weighted mean over a connected Euclidean disc of ``area_mm2``.
+
+    The disc around a face holds the faces whose centroids lie within
+    r = sqrt(area/pi) of its centroid (straight-line distance, so the sampled
+    area does not depend on the triangulation) and that connect to it through
+    faces of the disc: a disc never joins two parts of the body that only touch
+    in space. Discs outside 85-125 % of the target area (mesh borders, faces
+    larger than the target) are not used.
+    """
     assert surface.mesh is not None
     radius = math.sqrt(area_mm2/math.pi)
-    graph = surface.face_graph
+    points = surface.points_mm
+    faces = np.asarray(surface.mesh.faces, dtype=np.int64)
+    peak = float(np.max(dose)) if len(dose) else 0.
+    tree = cKDTree(points)
     best_value, best_idx, best_area = -1., -1, 0.
-    # Every graph path is at least as long as the Euclidean distance. A maximum
-    # over the surrounding spatial cells therefore bounds every reachable dose
-    # and its weighted mean. Skip a Dijkstra search only when it cannot win.
-    cells = np.floor(surface.points_mm / radius).astype(np.int64)
-    cells -= cells.min(axis=0)
-    shape = cells.max(axis=0) + 1
-    if math.prod(int(x) for x in shape) <= 10_000_000:
-        grid = np.full(tuple(shape), -np.inf)
-        np.maximum.at(grid, tuple(cells.T), dose)
-        upper = maximum_filter(grid, size=3, mode='constant', cval=-np.inf)[tuple(cells.T)]
-    else:
-        upper = np.full(len(dose), float(np.max(dose)))
-    del cells
-    # Stable sorting and an explicit index tie-break retain the original result.
-    order = np.argsort(-upper, kind='stable')
-    upper = upper + 32 * np.finfo(float).eps * np.maximum(np.abs(upper), 1.)
-    for origin in order:
-        origin = int(origin)
-        if upper[origin] < best_value:
-            # Candidates are sorted by decreasing upper bound: none can win.
+    done = np.zeros(len(dose), dtype=bool)
+    # A disc mean cannot exceed the largest dose inside it. Discs that hold a face
+    # with at least half the peak are searched first; the rest only if no such
+    # disc reaches half the peak (an isolated spike).
+    for fraction in (.5, 0.):
+        if best_value >= fraction*peak and best_idx >= 0:
             break
-        if upper[origin] <= best_value and origin > best_idx:
-            continue
-        distances = {origin: 0.}
-        queue = [(0., origin)]
-        indices = []
-        while queue:
-            length, node = heapq.heappop(queue)
-            if length > radius:
-                break
-            if length > distances[node]:
+        hot = np.flatnonzero(dose >= fraction*peak)
+        near = cKDTree(points[hot]).query_ball_point(points, radius, return_length=True)
+        candidates = np.flatnonzero((np.asarray(near) > 0) & ~done)
+        done[candidates] = True
+        members = tree.query_ball_point(points[candidates], radius)
+        upper = np.array([float(np.max(dose[m])) for m in members])
+        for k in np.argsort(-upper, kind="stable"):
+            if upper[k] < best_value:
+                break  # sorted by decreasing upper bound: no later disc can win
+            origin = int(candidates[k])
+            ids = np.asarray(members[k], dtype=np.int64)
+            ids = ids[_connected_to(ids, origin, faces)]
+            weights = surface.area_mm2[ids]
+            area = float(weights.sum())
+            if not (.85*area_mm2 <= area <= 1.25*area_mm2):
                 continue
-            indices.append(node)
-            start, stop = graph.indptr[node:node+2]
-            for neighbour, segment in zip(graph.indices[start:stop], graph.data[start:stop]):
-                candidate = length + segment
-                if candidate <= radius and candidate < distances.get(neighbour, float("inf")):
-                    distances[neighbour] = candidate
-                    heapq.heappush(queue, (candidate, neighbour))
-        weights = surface.area_mm2[indices]
-        area = float(weights.sum())
-        if not (.85*area_mm2 <= area <= 1.25*area_mm2):
-            continue
-        mean = float(np.dot(dose[indices], weights)/area)
-        if mean > best_value or (mean == best_value and origin < best_idx):
-            best_value, best_idx, best_area = mean, origin, area
+            mean = float(np.dot(dose[ids], weights)/area)
+            # Ties: the disc closest to the target area (away from mesh borders), then the lowest index.
+            tie = mean == best_value and (abs(area - area_mm2), origin) < (abs(best_area - area_mm2), best_idx)
+            if mean > best_value or tie:
+                best_value, best_idx, best_area = mean, origin, area
     if best_idx < 0 or (best_value <= 0 and np.any(dose > 0)):
         return None
-    return {"dose_gy": best_value, "patient_point_mm": surface.points_mm[best_idx].tolist(),
+    return {"dose_gy": best_value, "patient_point_mm": points[best_idx].tolist(),
             "sampled_area_mm2": best_area, "target_area_mm2": area_mm2,
-            "definition": "media ponderada por cara en disco geodésico aproximado sobre caras adyacentes"}
+            "definition": "media ponderada por área en un disco euclídeo conexo de 1 cm² (centroides a menos de "
+                          "sqrt(A/pi) del centro, unidos por caras del propio disco)"}
+
+
+def _connected_to(ids: np.ndarray, origin: int, faces: np.ndarray) -> np.ndarray:
+    """Mask of ``ids`` connected to ``origin`` through shared vertices of faces in ``ids``."""
+    local = faces[ids]
+    vertices, inverse = np.unique(local.ravel(), return_inverse=True)
+    rows = np.repeat(np.arange(len(ids)), 3)
+    incidence = csr_matrix((np.ones(len(rows)), (rows, inverse)), shape=(len(ids), len(vertices)))
+    _, labels = connected_components(incidence @ incidence.T, directed=False)
+    return labels == labels[int(np.flatnonzero(ids == origin)[0])]
 
 
 def dose_area_summary(surface: SkinSurface, dose: np.ndarray) -> dict:

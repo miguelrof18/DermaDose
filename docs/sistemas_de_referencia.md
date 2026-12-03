@@ -45,7 +45,7 @@ El punto diana se elige en este orden:
 
 El lanzador (`python -m skindose_verifier.example_runner CASO`) aplica esta tabla. Solo estima si el perfil declara `azurion_profile.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
 
-Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia first|max_kerma|N`, `--registro-tc` y `--mesa`.
+Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia first|max_kerma|N`, `--registro-tc`, `--mesa` y `--sin-ajuste-apoyo`.
 
 ## Lecturas de mesa del Azurion
 
@@ -80,6 +80,14 @@ Para sustituir la estimación de `t_0` por una medida, con la mesa nivelada y qu
 3. Localiza el marcador en I con `marker_isocenter_mm` o con `calibrated_views`: dos o más vistas con su matriz de proyección I → píxel y el píxel observado.
 
 Con estos datos, `table_placement` pasa de `estimated_reference` a `marker_reference`.
+
+## Apoyo sobre la colchoneta
+
+El anclaje fija un punto de la espalda a la altura `e` de la colchoneta, pero el paciente apoya por la parte más posterior del tronco, que puede no ser el anclaje (un anclaje marcado unos milímetros dentro de la piel, o una espalda dorsal más saliente que la de los hombros). Tras aplicar `M_T←C`, el programa mide la profundidad de la superficie respecto a la cara superior de la colchoneta (`y_T = −e`), ignorando el centímetro cuadrado más profundo, y si pasa de 5 mm desplaza la malla en vertical para que la espalda apoye:
+
+$$t_{T\leftarrow C} = a_T - R_{T\leftarrow C}\,a_C - (0,\,\Delta,\,0),\qquad \Delta>0\ \text{hacia arriba}$$
+
+`Δ` queda en `registro.support_adjustment.vertical_lift_mm` y en `placement_chain.support_adjustment`, con el área que estaba por debajo de la colchoneta y del tablero y el punto de apoyo en el TC. Un `Δ` mayor de 150 mm detiene el cálculo. `--sin-ajuste-apoyo` (lanzador) o `patient.support_adjustment = false` (configuración) lo desactiva. Las colocaciones por marcas (`fiducials_*`) no se ajustan.
 
 ## Límites
 
