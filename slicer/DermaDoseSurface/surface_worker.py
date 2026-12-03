@@ -34,18 +34,42 @@ def largest_body(values, threshold, progress=print):
     return ndimage.binary_fill_holes(body).astype(np.uint8)
 
 
-def make_surface(body, ijk_to_ras):
+def partial_volume_field(values, body, threshold):
+    """HU volume whose iso-surface at threshold - 0.5 has exactly the sign pattern of ``body``.
+
+    Contouring the binary mask places every vertex half-way between voxel centres and
+    leaves one-voxel terraces on gently curved skin. Contouring the HU values instead
+    interpolates the partial-volume transition at the skin, which removes the terraces.
+    Voxels are clamped only where their HU disagrees with the mask (filled cavities and
+    other components), so the topology is that of the mask.
+    """
+    field = np.clip(values, -32768, 32767).astype(np.int16)
+    inside = body.astype(bool)
+    upper, lower = int(np.ceil(threshold)), int(np.ceil(threshold)) - 1
+    field[inside & (field < upper)] = upper
+    field[~inside & (field >= upper)] = lower
+    return field, upper - 0.5
+
+
+def make_surface(body, ijk_to_ras, values=None, threshold=None):
+    """Closed contour in RAS: from the HU partial volume if ``values`` is given, else from the mask."""
+    if values is not None:
+        scalars, level = partial_volume_field(values, body, threshold)
+        background = int(level - 0.5) - 1
+    else:
+        scalars, level, background = body, 0.5, 0
     image = vtk.vtkImageData()
-    image.SetDimensions(*body.shape[::-1])
-    image.GetPointData().SetScalars(numpy_to_vtk(body.ravel(), deep=False))
+    image.SetDimensions(*scalars.shape[::-1])
+    flat = np.ascontiguousarray(scalars).ravel()   # kept alive until the contour is computed
+    image.GetPointData().SetScalars(numpy_to_vtk(flat, deep=False))
     pad = vtk.vtkImageConstantPad()
     pad.SetInputData(image)
-    nx, ny, nz = body.shape[::-1]
+    nx, ny, nz = scalars.shape[::-1]
     pad.SetOutputWholeExtent(-1, nx, -1, ny, -1, nz)
-    pad.SetConstant(0)
+    pad.SetConstant(background)
     contour = vtk.vtkFlyingEdges3D()
     contour.SetInputConnection(pad.GetOutputPort())
-    contour.SetValue(0, 0.5)
+    contour.SetValue(0, level)
     contour.ComputeNormalsOff()
     contour.Update()
     matrix = vtk.vtkMatrix4x4()
@@ -96,9 +120,9 @@ def run(folder):
     else:
         values = np.load(folder/'input.npy', mmap_mode='r')
         body = largest_body(values, job['threshold_hu'], progress)
+        progress('Construyendo superficie cerrada en coordenadas RAS (volumen parcial en HU)')
+        poly = make_surface(body, job['ijk_to_ras'], values, job['threshold_hu'])
         del values
-        progress('Construyendo superficie cerrada en coordenadas RAS')
-        poly = make_surface(body, job['ijk_to_ras'])
         poly, smoothing = smooth_surface(poly, job.get('smoothing_factor', 0.0), progress)
         original_writer = vtk.vtkXMLPolyDataWriter()
         original_writer.SetCompressorTypeToNone()
@@ -121,6 +145,8 @@ def run(folder):
     if not writer.Write() or writer.GetErrorCode():
         raise OSError('No se pudo guardar la superficie temporal.')
     decimation['surface_smoothing'] = smoothing
+    if job.get('mode') != 'review':
+        decimation['surface_extraction'] = 'hu_partial_volume_isosurface'
     decimation['elapsed_seconds'] = time.perf_counter() - start
     (folder/'result.json').write_text(json.dumps(decimation), encoding='utf-8')
     progress(f"Extracción terminada en {decimation['elapsed_seconds']:.1f} s")

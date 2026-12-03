@@ -1005,8 +1005,10 @@ class DermaDoseSurfaceLogic(ScriptedLoadableModuleLogic):
                 "coordinate_system": "RAS", "length_unit": "mm",
                 "ijk_to_ras_mm": [[matrix.GetElement(i, j) for j in range(4)] for i in range(4)],
                 "threshold_minimum_hu": self.thresholdHU,
-                "processing": ["threshold", "largest_6_connected_component", "fill_enclosed_holes",
-                               "checked_decimation"]
+                "processing": ["threshold", "largest_6_connected_component", "fill_enclosed_holes"]
+                              + ([self.decimation["surface_extraction"]] if (self.decimation or {}).get("surface_extraction")
+                                 else ["binary_mask_contour"])
+                              + ["checked_decimation"]
                               + (["windowed_sinc_smoothing"] if self.appliedSmoothing > 0 else [])
                               + ["STL_readback_validation"],
                 "surface_smoothing": (self.decimation or {}).get("surface_smoothing",
