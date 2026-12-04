@@ -9,6 +9,7 @@
     "source_to_detector_mm": 1044.3,
     "source_to_irp_mm": 660,
     "field_reference": "detector",
+    "collimation_shape": "rectangular",
     "primary_sign": 1,
     "secondary_sign": 1,
     "rotation_order": "primary_then_secondary",

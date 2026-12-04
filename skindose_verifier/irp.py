@@ -31,7 +31,8 @@ def verify_irp(ev: IrradiationEvent, equipment: Equipment) -> dict:
                 "relative_difference_to_reported": None if not ev.ka_r_gy else independent/ev.ka_r_gy-1.}
     if ev.kap_gy_m2 is not None and ev.field_width_mm is not None and ev.field_height_mm is not None:
         field_ref_distance = field_reference_distance(ev, equipment)
-        area_m2 = float(ev.field_width_mm)*float(ev.field_height_mm)*(
+        from .geometry import field_area_factor
+        area_m2 = field_area_factor(ev)*float(ev.field_width_mm)*float(ev.field_height_mm)*(
             srp/field_ref_distance)**2/1e6
         if area_m2 <= 0:
             raise InputError("Área del campo en IRP no positiva.")

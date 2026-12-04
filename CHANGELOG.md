@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.9.1 · diciembre de 2026
+
+### Forma de la colimación
+
+- Nuevo `geometry.collimation_shape` en el perfil: `rectangular` (por defecto, como hasta ahora) o `circular`. Con `circular`, un punto está en el campo si cae dentro de la elipse inscrita en el ancho y el alto declarados (un círculo si son iguales), y el área del campo, que interviene en la elección de B y f y en la comprobación KAP/Ka,r, es π/4·ancho·alto.
+- Si el RDSR solo da el área del campo (113790) y la colimación es circular, el diámetro se toma de esa área, √(4·área/π), en lugar del lado del cuadrado equivalente.
+- El RDSR tradicional (TID 10003) no informa de la forma. Si el RDSR es mejorado y trae el contorno del campo (Radiation Field Outline, 130517, TID 10049), ese contorno manda: ELLIPSE es circular y un POLYGON de cuatro vértices, rectangular.
+- Cada evento registra la forma usada y su origen (`collimation_shape`, `collimation_shape_source`); `assumptions` dice si la forma es supuesta, del perfil o del RDSR. Los perfiles del Azurion declaran `rectangular`.
+
 ## 0.9.0 · diciembre de 2026
 
 ### Transmisión de mesa dependiente de la calidad del haz (modelo de Bayer/Radimetrics)

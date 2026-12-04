@@ -125,6 +125,21 @@ def intersects_tabletop(source, delta, lower, upper):
     return leave - enter > 1e-9
 
 
+COLLIMATION_SHAPES = ("rectangular", "circular")
+
+
+def field_shape(ev: IrradiationEvent) -> str:
+    """Collimation shape of an event after normalize(); rectangular if never declared."""
+    shape = ev.field_shape or "rectangular"
+    if shape not in COLLIMATION_SHAPES:
+        raise InputError(f"Evento {ev.uid}: forma de colimación {shape!r} no admitida.")
+    return shape
+
+
+def field_area_factor(ev: IrradiationEvent) -> float:
+    """Field area / (width x height): 1 for a rectangle, pi/4 for a circle or ellipse."""
+    return math.pi/4 if field_shape(ev) == "circular" else 1.
+
 def beam_view(ev: IrradiationEvent, equipment: Equipment) -> dict:
     """Schematic beam geometry, expressed in the SAME frame as stored dose."""
     b = beam_from_event(ev, equipment)
@@ -207,8 +222,13 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
     inside = (depth > 0) & (depth <= float(ev.sid_mm)) & front
     half_x = float(ev.field_width_mm)*depth/(2*b.reference_distance_mm)
     half_y = float(ev.field_height_mm)*depth/(2*b.reference_distance_mm)
-    inside &= np.abs(delta @ b.transverse_x) <= half_x+1e-9
-    inside &= np.abs(delta @ b.transverse_y) <= half_y+1e-9
+    u, v = delta @ b.transverse_x, delta @ b.transverse_y
+    if field_shape(ev) == "circular":
+        with np.errstate(divide="ignore", invalid="ignore"):
+            inside &= (u/np.maximum(half_x, 1e-12))**2 + (v/np.maximum(half_y, 1e-12))**2 <= 1.+1e-9
+    else:
+        inside &= np.abs(u) <= half_x+1e-9
+        inside &= np.abs(v) <= half_y+1e-9
     if skin.kind == "mesh" and np.any(inside):
         assert skin.mesh is not None
         # Source and triangles are expressed in the unchanged patient frame.
@@ -227,7 +247,7 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
             inside[ids[first != ids]] = False
     # Field area belongs to a plane NORMAL to the beam, at axial depth.
     # Euclidean source-point distance would spuriously enlarge it off axis.
-    area_cm2 = (float(ev.field_width_mm)*float(ev.field_height_mm)*
+    area_cm2 = (field_area_factor(ev)*float(ev.field_width_mm)*float(ev.field_height_mm)*
                  (depth/b.reference_distance_mm)**2/100.)
     if "table_calibration" in g:
         table = g["table_calibration"]

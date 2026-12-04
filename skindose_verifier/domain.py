@@ -24,6 +24,9 @@ class IrradiationEvent:
     srp_mm: float | None = None
     field_width_mm: float | None = None
     field_height_mm: float | None = None
+    # Collimation shape: "rectangular" or "circular" (width = height = diameter for a
+    # circle; unequal sides describe an ellipse). None = take it from the profile.
+    field_shape: str | None = None
     timestamp: str | None = None
     quality: dict[str, str] = field(default_factory=dict)
     original: dict[str, Any] = field(default_factory=dict)
