@@ -386,11 +386,10 @@ def patient_header(dataset) -> dict:
             out[key] = value
     texts = [str(getattr(dataset, a, "") or "") for a in
              ("StudyDescription", "PerformedProcedureStepDescription", "ProtocolName", "RequestedProcedureDescription")]
-    # Procedure Reported (DCM 121058) in the report content, for exports that drop the descriptions.
-    for node in nodes(dataset, "121058"):
-        seq = getattr(node, "ConceptCodeSequence", None)
-        if seq:
-            texts.append(str(getattr(seq[0], "CodeMeaning", "") or ""))
+    # Procedure Code Sequence (0008,1032) of the header, as scheduled in the RIS. The report's
+    # Procedure Reported (DCM 121058) is only "Projection X-Ray" and does not name the procedure.
+    for code in getattr(dataset, "ProcedureCodeSequence", None) or []:
+        texts.append(str(getattr(code, "CodeMeaning", "") or ""))
     text = " ".join(t for t in texts if t.strip())
     if text.strip():
         out["description"] = text.strip()

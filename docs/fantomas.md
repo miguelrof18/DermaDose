@@ -18,8 +18,9 @@ No se usa el TC del paciente ni ninguna otra fuente, y no hay opciones para
 dar los datos a mano. Sexo, edad, altura y peso se leen de la cabecera del
 RDSR (PatientSex, PatientAge, PatientSize, PatientWeight), y el texto del
 procedimiento de StudyDescription, PerformedProcedureStepDescription,
-ProtocolName, RequestedProcedureDescription o, si la exportación los quita,
-del procedimiento informado en el contenido del RDSR (DCM 121058).
+ProtocolName, RequestedProcedureDescription y Procedure Code Sequence. El
+«procedimiento informado» del contenido del RDSR (DCM 121058) no nombra el
+procedimiento clínico (solo «Projection X-Ray») y no se usa.
 
 Si falta un dato, se aplica la regla de respaldo:
 

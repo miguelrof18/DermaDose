@@ -99,17 +99,17 @@ def test_rdsr_is_the_only_input_and_each_value_records_its_source():
         patient_from_rdsr({}, sex="F")   # no manual overrides
 
 
-def test_patient_header_reads_procedure_reported(tmp_path):
+def test_patient_header_reads_procedure_code_sequence(tmp_path):
     import pydicom
     from skindose_verifier.rdsr import patient_header
-    from skindose_verifier.synthetic import coded, item, make_synthetic_rdsr
+    from skindose_verifier.synthetic import coded, make_synthetic_rdsr
     ds = pydicom.dcmread(make_synthetic_rdsr(tmp_path/"r.dcm"))
     for name in ("StudyDescription", "PerformedProcedureStepDescription", "ProtocolName",
                  "RequestedProcedureDescription", "PatientSex", "PatientAge", "PatientSize", "PatientWeight"):
         if name in ds:
             delattr(ds, name)
-    ds.ContentSequence[0].ContentSequence.append(
-        item("CODE", "121058", "Procedure reported", value_code=coded("CHEST-ANGIO", "Chest angiography", "99X")))
+    from pydicom.sequence import Sequence
+    ds.ProcedureCodeSequence = Sequence([coded("CHEST-ANGIO", "Chest angiography", "99X")])
     ds.PatientSex, ds.PatientAge, ds.PatientSize, ds.PatientWeight = "F", "064Y", "1.62", "58"
     header = patient_header(ds)
     assert header["description"] == "Chest angiography"
