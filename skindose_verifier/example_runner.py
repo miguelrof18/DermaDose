@@ -72,20 +72,29 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     entries = [p for p in folder.iterdir() if p.is_file()]
     def local(value):
         return None if value is None else folder/Path(value)
-    configs = []
+    configs, rejected = [], []
     for path in entries:
         if path.suffix.lower() == '.json':
             try:
                 data = read_json(path)
                 if all(k in data for k in ('version','manufacturer','model','geometry','factors')) or is_simple_profile(data):
                     configs.append(path)
-            except (ValueError, OSError):
+                elif path.name.lower().startswith(('equipo', 'perfil')):
+                    rejected.append(f'{path.name}: no es un perfil de equipo (faltan los bloques del formato interno '
+                                    'o del simplificado)')
+            except (ValueError, OSError) as exc:
                 if config and path.resolve() == local(config).resolve():
                     raise
+                rejected.append(f'{path.name}: no se puede leer como JSON ({exc})')
     if config is not None:
         explicit = local(config).resolve()
         if explicit not in configs and explicit.is_file():
             configs.append(explicit)
+    if not configs and config is None:
+        detail = ('; '.join(rejected) if rejected else
+                  'no hay ningún .json de perfil (copie equipo_azurion.json o un perfil como '
+                  'config/perfil_azurion_hemodinamica_1.json)')
+        raise ExampleError(f'No se encuentra configuración de equipo en {folder}: {detail}.')
     config_path = choose(configs, 'configuración de equipo', local(config), interactive, input_fn)
     data = deepcopy(read_json(config_path))
     if is_simple_profile(data):
