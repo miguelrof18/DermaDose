@@ -177,10 +177,11 @@ class EventSurfaceFactors:
         if added_al and self.aluminium_policy == 'reject_additional':
             raise InputError(f'Evento {event.uid}: el RDSR declara filtración adicional de Al; '
                              'no se puede equiparar a la familia de Al inherente de Benmakhlouf.')
-        square = math.isclose(event.field_width_mm, event.field_height_mm, rel_tol=1e-9, abs_tol=1e-9)
+        square = (event.field_shape or 'rectangular') == 'rectangular' and math.isclose(
+            event.field_width_mm, event.field_height_mm, rel_tol=1e-9, abs_tol=1e-9)
         policy = self.spec.get('field_shape_policy', 'square_only')
         if not square and policy == 'square_only':
-            raise InputError(f'Evento {event.uid}: campo no cuadrado; declarar equal_area si se acepta esa aproximación.')
+            raise InputError(f'Evento {event.uid}: campo no cuadrado (rectangular o circular); declarar equal_area si se acepta esa aproximación.')
         # Mantener consultas vectoriales para varios elementos, pero convertir una
         # consulta unitaria a escalar para conservar la API histórica del proveedor.
         area = np.asarray(field_area_cm2, dtype=float)

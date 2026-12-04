@@ -291,6 +291,18 @@ def parse_event(item: Dataset) -> IrradiationEvent:
         quality["table"] = "incomplete_legacy_ignored"
     else:
         table, system = None, None
+    # Enhanced RDSR (TID 10049): the Radiation Field Outline (130517) is a SCOORD3D
+    # POLYGON or ELLIPSE. Traditional RDSR (TID 10003) has no collimation shape.
+    field_shape = None
+    outlines = [n for n in descendants(item) if concept(n) == ("DCM", "130517")]
+    if outlines:
+        kinds = {str(getattr(n, "GraphicType", "")).upper() for n in outlines}
+        if kinds == {"ELLIPSE"}:
+            field_shape = "circular"
+        elif kinds == {"POLYGON"} and all(len(getattr(n, "GraphicData", [])) == 15 for n in outlines):
+            field_shape = "rectangular"     # four corners plus the closing point (5 x 3 coordinates)
+        quality["field_shape"] = f"from_rdsr_radiation_field_outline_{'_'.join(sorted(kinds)).lower()}"
+        orig["radiation_field_outline_graphic_types"] = sorted(kinds)
     if values["field_width_mm"] is None and values["field_height_mm"] is None and values["field_area_m2"] is not None:
         if values["field_area_m2"] <= 0:
             raise InputError(f"Evento {uid}: área de colimación no positiva.")
@@ -298,6 +310,7 @@ def parse_event(item: Dataset) -> IrradiationEvent:
         values["field_width_mm"] = side_mm
         values["field_height_mm"] = side_mm
         quality["field_size"] = "square_equivalent_from_collimated_field_area"
+        orig["collimated_field_area_m2"] = values["field_area_m2"]
     if values["exposure_mas"] is None and values["exposure_time"] is not None and values["current_ma"] is not None:
         # Exposure and average current need not multiply in pulsed operation: no substitution.
         quality["exposure_mas"] = "missing_not_inferred_from_current_time"
@@ -312,7 +325,7 @@ def parse_event(item: Dataset) -> IrradiationEvent:
         secondary_end_deg=values["secondary_end_deg"], table_mm=table,
         table_system=system, sid_mm=values["sid_mm"], sod_mm=values["sod_mm"],
         srp_mm=values["srp_mm"], field_width_mm=values["field_width_mm"],
-        field_height_mm=values["field_height_mm"], timestamp=textual(item, "timestamp"),
+        field_height_mm=values["field_height_mm"], field_shape=field_shape, timestamp=textual(item, "timestamp"),
         quality=quality, original=orig, field_reference="detector")
 
 

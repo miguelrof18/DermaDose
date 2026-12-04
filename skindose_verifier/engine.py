@@ -128,6 +128,19 @@ def normalize(ev: IrradiationEvent, equipment: Equipment) -> IrradiationEvent:
         if getattr(ev, field) is None:
             updates[field] = float(g[cfg])
             q[field] = "defaulted_from_equipment_configuration"
+    if ev.field_shape is None:
+        shape = g.get("collimation_shape", "rectangular")
+        if shape not in ("rectangular", "circular"):
+            raise InputError(f"geometry.collimation_shape {shape!r}: use rectangular o circular.")
+        updates["field_shape"] = shape
+        q["field_shape"] = "from_equipment_configuration" if "collimation_shape" in g else "default_rectangular"
+    else:
+        shape = ev.field_shape
+    area = ev.original.get("collimated_field_area_m2")
+    if shape == "circular" and area is not None and q.get("field_size") == "square_equivalent_from_collimated_field_area":
+        diameter = math.sqrt(4*float(area)/math.pi)*1000.
+        updates["field_width_mm"] = updates["field_height_mm"] = diameter
+        q["field_size"] = "circle_diameter_from_collimated_field_area"
     system = g["table_coordinates"]
     if ev.table_system != system:
         keys = ("table_x_iso", "table_y_iso", "table_z_iso") if system == "isocenter" else (
@@ -167,6 +180,20 @@ def normalize(ev: IrradiationEvent, equipment: Equipment) -> IrradiationEvent:
             q["table_mm"] = "converted_isocenter_to_configured_table_reference"
     updates["quality"] = q
     return replace(ev, **updates)
+
+
+def _collimation_assumption(events) -> str:
+    shapes = {ev.field_shape or "rectangular" for ev in events}
+    sources = {ev.quality.get("field_shape", "default_rectangular") for ev in events}
+    names = {"rectangular": "rectangular", "circular": "circular (elipse si los lados difieren)"}
+    text = "Colimación " + " y ".join(names[s] for s in sorted(shapes))
+    if sources == {"default_rectangular"}:
+        text += " (supuesta: ni el RDSR ni el perfil declaran la forma)"
+    elif any(s.startswith("from_rdsr") for s in sources):
+        text += " (del RDSR en algún evento)"
+    else:
+        text += " (del perfil del equipo)"
+    return text
 
 
 def _factor(factors: dict, name: str, context: dict) -> np.ndarray:
@@ -392,6 +419,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         "sample_count": len(sliced),
                         "field_reference": ev.field_reference or equipment.geometry_for(ev.plane)["field_reference"],
                         "field_shape_assumption": ev.quality.get("field_size"),
+                        "collimation_shape": ev.field_shape or "rectangular",
+                        "collimation_shape_source": ev.quality.get("field_shape", "default_rectangular"),
                         "geometry_samples": [beam_view(piece, equipment) for piece in sliced],
                         "performance": {"seconds": time.perf_counter()-event_started,
                                         "rays_traced": event_rays,
@@ -488,7 +517,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
             if equipment.surface_factor_provider is not None and stage == "skin_dose" else None,
         "configuration_version": equipment.version,
         "configuration_warnings": list(equipment.warnings),
-        "assumptions": ["Colimación rectangular; perfil uniforme salvo beam_profile calibrado",
+        "assumptions": [_collimation_assumption(events) + "; perfil uniforme salvo beam_profile calibrado",
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
                         "Mapa calculado sobre puntos de superficie; sin transporte Monte Carlo"] + (
