@@ -63,3 +63,38 @@ def test_aluminium_with_cu_only_in_filtered_columns():
     i = list(kvp).index(80.)
     assert h[i, 0] == pytest.approx(3.12)                       # no Cu: fixed 3.1 mm Al only
     assert h[i, list(cu).index(0.2)] == pytest.approx(ben.at(80, 0.2, 4.1))
+
+
+def _table_total(path):
+    from skindose_verifier.config import Factor
+    from skindose_verifier.table_attenuation import expand_table_attenuation
+    data = json.loads(path.read_text(encoding="utf8"))
+    expand_table_attenuation(data, path.parent)
+    return Factor.from_dict("table_total", data["factors"]["table_total"]), data
+
+
+@pytest.mark.parametrize("name", ["config/azurion_benmakhlouf_spekpy.json", "config/benmakhlouf_tabulado.json",
+                                  "examples/equipo_benmakhlouf_investigacion.json", "examples/ejemplo/equipo_azurion.json"])
+def test_research_profiles_use_hvl_table_anchored_at_080(name):
+    f, data = _table_total(REPO/name)
+    assert "table_normal" not in data["factors"] and "table_angular" not in data["factors"]
+    assert float(f.evaluate(kvp=70., filtration_mm_cu=0.4, table_angle_deg=0.)) == pytest.approx(0.8, abs=2e-3)
+    t60 = float(f.evaluate(kvp=60., filtration_mm_cu=0.4, table_angle_deg=0.))
+    t110 = float(f.evaluate(kvp=110., filtration_mm_cu=0.4, table_angle_deg=0.))
+    assert t60 < 0.8 < t110
+    t0 = float(f.evaluate(kvp=80., filtration_mm_cu=0.1, table_angle_deg=0.))
+    assert float(f.evaluate(kvp=80., filtration_mm_cu=0.1, table_angle_deg=60.)) == pytest.approx(t0**2, rel=1e-3)
+    assert data["_table_attenuation"]["thickness_mm"] > 0 and "table_attenuation" not in data
+
+
+def test_expanded_configuration_validates_again_and_rejects_double_count():
+    from skindose_verifier.config import Equipment
+    path = REPO/"config"/"benmakhlouf_tabulado.json"
+    data = json.loads(path.read_text(encoding="utf8"))
+    eq = Equipment.from_dict(data, base_directory=path.parent)
+    assert "table_total" in eq.factors
+    again = Equipment.from_dict(eq.raw, base_directory=path.parent)       # as in the uncertainty draws
+    assert again.factors["table_total"].grid == eq.factors["table_total"].grid
+    data["factors"]["table_normal"] = {"value": 0.8, "provenance": "x", "identifier": "x"}
+    with pytest.raises(InputError):
+        Equipment.from_dict(data, base_directory=path.parent)

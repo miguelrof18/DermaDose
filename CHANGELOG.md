@@ -1,13 +1,16 @@
 # Cambios
 
-## Sin publicar
+## 0.9.0 · diciembre de 2026
 
-### Transmisión de mesa a partir de la CHR (modelo de Bayer/Radimetrics)
+### Transmisión de mesa dependiente de la calidad del haz (modelo de Bayer/Radimetrics)
 
-- Nuevo `skindose_verifier/table_attenuation.py`: genera una copia de un perfil cuyo factor `table_total` sigue el modelo del white paper de Radimetrics, T = exp(−μ(CHR)·ρ·t/cos θ) con ρ = 1,78 g/cm³. La CHR de cada (kV, Cu) sale del conjunto de factores de superficie del perfil (espectros SpekPy o tabla 3 de Benmakhlouf 2011); la energía efectiva, de la CHR en aluminio; μ/ρ del carbono y del aluminio, de NIST XCOM.
-- El espesor equivalente de carbono se declara (`--espesor-carbono-mm`) o se obtiene de una transmisión de referencia (`--t0-referencia`, `--kvp-ref`, `--cu-ref`). El motor no cambia: ya usaba `table_total` cuando existe.
-- `--al-con-cu-mm` (por defecto 0; 1,0 en el Azurion) es el aluminio que el equipo añade con cada filtro de Cu. Solo se suma a las columnas con Cu: los haces sin Cu usan el Al fijo del perfil.
-- No sustituye al modelo por defecto (T₀ = 0,80 con lámina): es una alternativa para estudiar la dependencia con la calidad del haz.
+- Los perfiles de investigación (`config/azurion_benmakhlouf_spekpy.json`, `config/benmakhlouf_tabulado.json`, `examples/equipo_benmakhlouf_investigacion.json` y `examples/ejemplo/equipo_azurion.json`) pasan de T₀ = 0,80 constante con corrección de lámina a `table_attenuation`: T = exp(−μ(CHR)·ρ·t/cos θ), el modelo del white paper de Radimetrics, con ρ = 1,78 g/cm³ y μ/ρ del carbono de NIST XCOM a la energía efectiva de la primera CHR. La CHR de cada kV y Cu sale del conjunto de factores de superficie del perfil (espectros SpekPy o tabla 3 de Benmakhlouf 2011).
+- El espesor equivalente de carbono se fija con una transmisión de referencia: T = 0,80 a 70 kV y 0,4 mm Cu a incidencia normal, el mismo valor nominal de antes. La transmisión va de unos 0,79 a 0,81 en las calidades de un procedimiento típico; la ley angular es la misma (T₀^(1/cos θ)).
+- Motivo: la transmisión de las mesas de fibra de carbono sube con el kV y el Cu (DeLorenzo et al. 2018 miden un 6 % entre 60 y 120 kV) y la T₀ constante no lo recoge. En los 27 casos de verificación de RFM 2024, con validación cruzada, la RMS baja de 4,65 % a 4,14 % (un parámetro por mesa).
+- `table_attenuation` se expande al cargar en el factor `table_total`; la especificación y el espesor usado quedan en `_table_attenuation` de `configuracion_efectiva.json`. `table_normal` + `table_angular` siguen disponibles como alternativa.
+- Los errores de la transmisión de mesa (por ejemplo, un kV fuera de la tabla de CHR) nombran el evento.
+- Nuevo `skindose_verifier/table_attenuation.py`; `python -m skindose_verifier.table_attenuation PERFIL SALIDA` escribe la tabla en un perfil. `--al-con-cu-mm` (1,0 en el Azurion) solo se suma a los haces con Cu.
+- Efecto en el caso de demostración del Azurion: PSD +0,6 % (465,3 → 467,9 mGy).
 
 ## 0.8.2 · diciembre de 2026
 

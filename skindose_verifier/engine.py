@@ -210,11 +210,14 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
         if np.any(table):
             table_context = {key: value[table] if isinstance(value, np.ndarray) else value
                              for key, value in context.items()}
-            if "table_total" in factors:
-                transmission = _factor(factors, "table_total", table_context)
-            else:
-                transmission = _factor(factors, "table_normal", table_context)*_factor(
-                    factors, "table_angular", table_context)
+            try:
+                if "table_total" in factors:
+                    transmission = _factor(factors, "table_total", table_context)
+                else:
+                    transmission = _factor(factors, "table_normal", table_context)*_factor(
+                        factors, "table_angular", table_context)
+            except InputError as exc:
+                raise InputError(f"Evento {ev.uid}: transmisión de mesa: {exc}") from exc
             correction[table] *= transmission
             components["table_transmission"] = transmission
         if stage == "skin_dose":

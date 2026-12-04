@@ -188,16 +188,67 @@ def table_total_factor(hvl: HVLTable, fixed_al_mm: float, thickness_mm: float,
     }
 
 
+PACKAGE_DATA = Path(__file__).resolve().parent/"data"
+
+
+def hvl_dataset_directory(surface_factors: dict, base_directory: Path) -> Path:
+    """Directory whose spectra (or Benmakhlouf Table 3) give the HVL of the profile's beams."""
+    sf = surface_factors or {}
+    if sf.get("inherent_al_mm") is None:
+        raise InputError("La transmisión por CHR necesita surface_factors.inherent_al_mm.")
+    if sf.get("dataset_directory"):
+        directory = Path(sf["dataset_directory"])
+        return directory if directory.is_absolute() else (Path(base_directory)/directory).resolve()
+    if sf.get("provider") == "benmakhlouf_2011":
+        return PACKAGE_DATA/"benmakhlouf_2011"
+    raise InputError("La transmisión por CHR necesita surface_factors con un conjunto de CHR "
+                     "(dataset_directory o provider benmakhlouf_2011).")
+
+
+TABLE_ATTENUATION_KEYS = {"model", "t0_reference", "kvp_ref", "cu_ref", "thickness_mm", "al_with_cu_mm",
+                          "density_g_cm3", "provenance", "identifier"}
+
+
+def expand_table_attenuation(data: dict, base_directory: Path) -> None:
+    """Replace ``data["table_attenuation"]`` by the ``table_total`` factor it defines (in place).
+
+    The specification is kept under ``_table_attenuation`` (with the thickness
+    used), so a configuration that has been expanded once validates again
+    unchanged, e.g. in the uncertainty draws.
+    """
+    spec = data.pop("table_attenuation", None)
+    if spec is None:
+        return
+    if not isinstance(spec, dict) or spec.get("model") != "hvl_carbon_fibre":
+        raise InputError("table_attenuation.model debe ser 'hvl_carbon_fibre'.")
+    unknown = set(spec) - TABLE_ATTENUATION_KEYS
+    if unknown:
+        raise InputError(f"table_attenuation: claves desconocidas {sorted(unknown)}.")
+    factors = data.get("factors", {})
+    clash = {"table_total", "table_normal", "table_angular"} & set(factors)
+    if clash:
+        raise InputError(f"table_attenuation excluye {sorted(clash)}: doble conteo de la mesa.")
+    if not spec.get("provenance"):
+        raise InputError("table_attenuation requiere procedencia.")
+    out = profile_with_hvl_table(data, base_directory, thickness_mm=spec.get("thickness_mm"),
+                                 t0_reference=spec.get("t0_reference"), kvp_ref=float(spec.get("kvp_ref", 70.)),
+                                 cu_ref=float(spec.get("cu_ref", .4)), al_with_cu_mm=float(spec.get("al_with_cu_mm", 0.)),
+                                 density_g_cm3=float(spec.get("density_g_cm3", CARBON_FIBRE_DENSITY_G_CM3)))
+    factor = out["factors"]["table_total"]
+    factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
+    if spec.get("identifier"):
+        factor["identifier"] = str(spec["identifier"])
+    factors["table_total"] = factor
+    data["factors"] = factors
+    data["_table_attenuation"] = {**spec, **out["table_attenuation_model"]}
+
+
 def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm: float | None = None,
                            t0_reference: float | None = None, kvp_ref: float = 70., cu_ref: float = .4,
                            al_with_cu_mm: float = 0., density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3) -> dict:
     """Copy of ``profile`` with table_normal/table_angular replaced by the HVL ``table_total`` factor."""
     sf = profile.get("surface_factors") or {}
-    if "dataset_directory" not in sf or "inherent_al_mm" not in sf:
-        raise InputError("El perfil necesita surface_factors.dataset_directory e inherent_al_mm para la CHR.")
-    directory = Path(sf["dataset_directory"])
-    if not directory.is_absolute():
-        directory = (Path(base_directory)/directory).resolve()
+    directory = hvl_dataset_directory(sf, base_directory)
     hvl = HVLTable(directory)
     fixed_al = float(sf["inherent_al_mm"])
     ref_al = fixed_al + (al_with_cu_mm if cu_ref > 0 else 0.)

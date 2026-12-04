@@ -20,6 +20,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "surface_factors", "tube_output", "tube_characterization", "rdsr_relative_standard_uncertainty",
     "allow_uniform_sweep", "sweep_samples", "allow_synthetic_device_override", "allow_historical_factor_fallback",
     "dose_area_thresholds_gy", "validation_status", "azurion_profile", "phantom", "max_neighbourhood_faces",
+    "table_attenuation",
     "description", "notes", "comment"}
 
 
@@ -180,6 +181,9 @@ class Equipment:
         frames = None
         if registered:
             frames = RegisteredFrames.from_inputs(g, data["patient"], base_directory)
+        if "table_attenuation" in data:
+            from .table_attenuation import expand_table_attenuation
+            expand_table_attenuation(data, base_directory)
         factors = {k: Factor.from_dict(k, v) for k, v in data["factors"].items()}
         if "table_total" in factors and ("table_normal" in factors or "table_angular" in factors):
             raise InputError("TAF total excluye TAF normal/angular: doble conteo.")
