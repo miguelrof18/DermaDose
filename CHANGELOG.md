@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+### Transmisión de mesa a partir de la CHR (modelo de Bayer/Radimetrics)
+
+- Nuevo `skindose_verifier/table_attenuation.py`: genera una copia de un perfil cuyo factor `table_total` sigue el modelo del white paper de Radimetrics, T = exp(−μ(CHR)·ρ·t/cos θ) con ρ = 1,78 g/cm³. La CHR de cada (kV, Cu) sale del conjunto de factores de superficie del perfil (espectros SpekPy o tabla 3 de Benmakhlouf 2011); la energía efectiva, de la CHR en aluminio; μ/ρ del carbono y del aluminio, de NIST XCOM.
+- El espesor equivalente de carbono se declara (`--espesor-carbono-mm`) o se obtiene de una transmisión de referencia (`--t0-referencia`, `--kvp-ref`, `--cu-ref`). El motor no cambia: ya usaba `table_total` cuando existe.
+- No sustituye al modelo por defecto (T₀ = 0,80 con lámina): es una alternativa para estudiar la dependencia con la calidad del haz.
+
 ## 0.8.2 · diciembre de 2026
 
 ### Apoyo de la espalda sobre la colchoneta
