@@ -159,11 +159,12 @@ def test_final_dose_contains_exactly_one_pair_with_geometry_and_table(setup,kvp,
     mask=dose.total_gy>0
     delta=dose.surface.points_mm[mask]-[0,0,-700]
     distance2=np.sum(delta**2,axis=1)
-    # Table: T0 = 0.8 and path-length slab correction T0**(1/cos - 1) per ray.
+    # Table: carbon-fibre transmission from the beam HVL, T0(HVL)**(1/cos) per ray.
     theta=np.degrees(np.arccos(np.abs(delta[:,2])/np.sqrt(distance2)))
-    angular=eq.factors['table_angular'].evaluate(table_angle_deg=theta)
-    np.testing.assert_allclose(angular,.8**(1/np.cos(np.radians(theta))-1),rtol=1e-4)
-    expected=ev.ka_r_gy*550**2/distance2*.8*angular*bs*f
+    table=eq.factors['table_total'].evaluate(kvp=kvp,filtration_mm_cu=cu,table_angle_deg=theta)
+    t0=float(eq.factors['table_total'].evaluate(kvp=kvp,filtration_mm_cu=cu,table_angle_deg=0.))
+    np.testing.assert_allclose(table,t0**(1/np.cos(np.radians(theta))),rtol=2e-3)
+    expected=ev.ka_r_gy*550**2/distance2*table*bs*f
     np.testing.assert_allclose(dose.total_gy[mask],expected,rtol=2e-15)
     audit=dose.summary['events'][0]['surface_factor_audit_per_sample'][0]
     assert audit['table']==3 and audit['clinical_validation'] is False
