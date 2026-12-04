@@ -63,7 +63,8 @@ def choose(paths, label, requested=None, interactive=False, input_fn=input):
 
 def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
                     interactive=False, input_fn=input,
-                    data_directory=None, table_calibration=None, ct_registration=None, pad_mm=None):
+                    data_directory=None, table_calibration=None, ct_registration=None, pad_mm=None,
+                    patient=None, phantom_library=None):
     """Select the inputs of a case folder; placement is resolved in ``place_patient``."""
     folder = Path(folder).resolve()
     if not folder.is_dir():
@@ -108,14 +109,29 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     dicom = choose([p for p in entries if p.suffix.lower()=='.dcm'], 'RDSR (.dcm)', local(rdsr), interactive, input_fn)
     candidates = [p for p in entries if p.suffix.lower()=='.stl']
     if interactive and mesh is None:
-        answer = input_fn('Superficie: 1 = maniquí XCAT, 2 = malla propia de la carpeta: ').strip()
-        if answer not in ('1', '2'):
-            raise ExampleError('Seleccione 1 o 2.')
-        mesh = 'xcat' if answer == '1' else 'patient'
-    use_xcat = mesh == 'xcat'
-    if use_xcat:
-        if ct_registration is not None:
-            raise ExampleError('El registro TC pertenece a la malla propia.')
+        answer = input_fn('Superficie: 1 = maniquí XCAT, 2 = malla propia de la carpeta, '
+                          '3 = maniquí de la biblioteca según sexo, edad, estatura y peso del paciente: ').strip()
+        if answer not in ('1', '2', '3'):
+            raise ExampleError('Seleccione 1, 2 o 3.')
+        mesh = {'1': 'xcat', '2': 'patient', '3': 'fantoma'}[answer]
+    use_xcat = mesh in ('xcat', 'fantoma')
+    selection = None
+    if use_xcat and ct_registration is not None:
+        raise ExampleError('El registro TC pertenece a la malla propia.')
+    if mesh == 'fantoma':
+        from .phantoms import describe, load_library, patient_from_rdsr, select_phantom, write_scaled_phantom
+        from .rdsr import read_rdsr
+        header = read_rdsr(dicom).patient
+        chosen_patient = patient_from_rdsr(header, **(patient or {}))
+        selection = select_phantom(chosen_patient, load_library(phantom_library))
+        selected = write_scaled_phantom(selection, folder/'fantoma')
+        print(describe(selection) + '.')
+        for warning in selection['warnings']:
+            print('AVISO: ' + warning)
+        selection = {**{k: v for k, v in selection.items() if k != 'phantom'},
+                     'phantom_id': selection['phantom']['id'], 'patient_used': chosen_patient.__dict__,
+                     'rdsr_patient_header': header}
+    elif use_xcat:
         selected = resources/'xcat_wholebody_body.stl'
     else:
         selected = choose(candidates, 'malla STL del paciente', local(mesh) if mesh not in (None, 'patient') else None, interactive, input_fn)
@@ -124,7 +140,8 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         raise ExampleError(f'No existe la malla: {selected}')
     previous = data.get('patient', {})
     # The registration defines units, axes and origin of the surface (CT LPS, mm).
-    data['patient'] = {'type': 'mesh', 'mesh_path': str(selected), 'phantom_name': 'XCAT50' if use_xcat else selected.stem,
+    data['patient'] = {'type': 'mesh', 'mesh_path': str(selected),
+                       'phantom_name': selection['phantom_id'] if selection else ('XCAT50' if use_xcat else selected.stem),
                        'resolution_mm': previous.get('resolution_mm', 5), 'thickness_mm': previous.get('thickness_mm', 220),
                        **{k: previous[k] for k in ('mesh_max_edge_mm', 'mesh_refinement_roi_mm', 'mesh_max_faces') if k in previous}}
     data.pop('phantom', None)  # legacy blocks must not replace the selected STL
@@ -157,7 +174,8 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         sf['dataset_directory'] = str(directory.resolve())
     audit = dict(source_config=str(config_path), source_config_sha256=sha256(config_path.read_bytes()).hexdigest(),
                  rdsr=str(dicom), mesh=str(selected), mesh_sha256=digest,
-                 mesh_choice='xcat' if use_xcat else 'patient_stl',
+                 mesh_choice='phantom' if selection else ('xcat' if use_xcat else 'patient_stl'),
+                 phantom_selection=selection,
                  registration_file=None if registration_file is None else str(registration_file),
                  pad_mm=None if pad_mm is None else float(pad_mm),
                  dataset_directory=sf.get('dataset_directory'))
@@ -250,8 +268,8 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         registration = _settings(audit['registration_file'], base, 'ct_registration')
         registration = resolve_registration_pose(registration, events, interactive=interactive, input_fn=input_fn)
         placement_status = 'explicit'
-    elif audit['mesh_choice'] == 'xcat':
-        require_estimates('el registro del XCAT en el tablero')
+    elif audit['mesh_choice'] in ('xcat', 'phantom'):
+        require_estimates('el registro del maniquí en el tablero')
         pad, pad_source = mattress()
         distance, distance_source = shoulders()
         anchor = np.asarray(metadata['posterior_shoulder_midline_mm'], dtype=float)
@@ -261,10 +279,13 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
                         'estimate': {'method': 'xcat_posterior_shoulder_anchor', 'mattress_mm': pad,
                                      'mattress_source': pad_source, 'shoulder_distance_mm': distance,
                                      'shoulder_distance_source': distance_source, 'intervention_pose': pose,
-                                     'hypotheses': ['Fantoma XCAT de referencia, no la anatomía del paciente.',
+                                     'phantom_selection': audit.get('phantom_selection'),
+                                     'hypotheses': [('Fantoma de la biblioteca elegido y escalado con los datos del paciente'
+                                                     if audit['mesh_choice'] == 'phantom' else 'Fantoma XCAT de referencia')
+                                                    + ', no la anatomía del paciente.',
                                                     'Línea media centrada en el tablero.']}}
         placement_status = registration['status']
-        estimates.append('M_T<-C (XCAT)')
+        estimates.append('M_T<-C (maniquí)')
     else:
         require_estimates('registro_tc.json')
         pad, pad_source = mattress()
@@ -322,6 +343,12 @@ def main(argv=None):
                         help='Admitir estimaciones de colocación aunque el perfil no lo declare')
     parser.add_argument('--mesa', type=Path, help='Perfil JSON de la mesa de la sala')
     parser.add_argument('--registro-tc', type=Path, help='Registro JSON del TC de este caso en el tablero')
+    parser.add_argument('--sexo', choices=['M', 'F'], help='Sexo del paciente para elegir el maniquí (si el RDSR no lo da)')
+    parser.add_argument('--edad-anios', type=float, help='Edad del paciente en años para elegir el maniquí')
+    parser.add_argument('--estatura-cm', type=float, help='Estatura del paciente para escalar el maniquí')
+    parser.add_argument('--peso-kg', type=float, help='Peso del paciente para elegir el maniquí')
+    parser.add_argument('--diametro-cm', type=float, help='Diámetro efectivo a la altura del ombligo, si no hay peso')
+    parser.add_argument('--biblioteca-fantomas', type=Path, help='Biblioteca JSON de fantomas (por defecto, la incluida)')
     parser.add_argument('--sin-ajuste-apoyo', action='store_true',
                         help='No elevar ni bajar la malla para apoyar la espalda en la colchoneta (reproduce cálculos anteriores)')
     for flag in ('interactive','prepare-only','open-viewer'):
@@ -338,7 +365,10 @@ def main(argv=None):
             folder = args.examples_root/('ejemplo'+number.zfill(2))
         data, audit = prepare_example(folder, config=args.config, rdsr=args.rdsr, mesh=args.mesh,
                                       interactive=args.interactive, table_calibration=args.mesa,
-                                      ct_registration=args.registro_tc, pad_mm=args.espesor_colchoneta_mm)
+                                      ct_registration=args.registro_tc, pad_mm=args.espesor_colchoneta_mm,
+                                      patient=dict(sex=args.sexo, age_years=args.edad_anios, height_cm=args.estatura_cm,
+                                                   weight_kg=args.peso_kg, diameter_cm=args.diametro_cm),
+                                      phantom_library=args.biblioteca_fantomas)
         from .config import Equipment
         from .rdsr import read_rdsr
         from .azurion import prepare_events
