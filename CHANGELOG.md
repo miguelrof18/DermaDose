@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.11.0 · diciembre de 2026
+
+### Maniquí elegido según el paciente (método de Radimetrics)
+
+- Nuevo `skindose_verifier/phantoms.py` y opción `--mesh fantoma` del lanzador (opción 3 en el modo interactivo): sin TC del paciente, se elige un maniquí de una biblioteca por grupo de edad y sexo y se escala en 3D a la estatura del paciente, eligiendo el de masa escalada más próxima al peso (o de diámetro efectivo escalado si no hay peso; el de referencia del grupo si faltan datos). Brazos abajo por defecto y arriba en protocolos de tórax, abdomen y pelvis. Reglas del documento de Bayer G.COM.RI.11.2016.0811; descripción en `docs/fantomas.md`.
+- El RDSR aporta sexo, edad, estatura, peso y descripción del estudio de su cabecera DICOM (`RDSRData.patient`); `--sexo`, `--edad-anios`, `--estatura-cm`, `--peso-kg` y `--diametro-cm` los sustituyen.
+- Biblioteca en `skindose_verifier/data/fantomas/biblioteca.json`; incluye solo el XCAT adulto masculino. `--biblioteca-fantomas` admite una biblioteca propia con más mallas.
+- El maniquí escalado y su elección se guardan en `CARPETA/fantoma/` y en `placement_chain`.
+
 ## 0.10.0 · diciembre de 2026
 
 ### Perfil de equipo en formato simplificado

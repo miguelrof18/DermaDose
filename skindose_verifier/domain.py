@@ -51,6 +51,8 @@ class RDSRData:
     accumulated_ka_r_gy: float | None = None
     accumulated_kap_gy_m2: float | None = None
     warnings: tuple[str, ...] = ()
+    # Patient data of the DICOM header: sex, age_years, height_cm, weight_kg, description.
+    patient: dict = field(default_factory=dict)
 
 
 class InputError(ValueError):

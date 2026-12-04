@@ -1,0 +1,18 @@
+{
+  "description": "Biblioteca de fantomas para elegir la superficie según el paciente (método de Radimetrics). Cada entrada es una malla cerrada en LPS y mm con su JSON de metadatos (posterior_shoulder_midline_mm). Para una biblioteca completa por edad, sexo y complexión, añada las mallas (por ejemplo, UF/NCI o ICRP 145) en un fichero con este formato y páselo con --biblioteca-fantomas.",
+  "phantoms": [
+    {
+      "id": "XCAT50_M",
+      "description": "XCAT adulto masculino, percentil 50",
+      "sex": "M",
+      "age_group": "adult",
+      "reference": true,
+      "height_cm": 176.4,
+      "mass_kg": 73.8,
+      "diameter_cm": null,
+      "arms": "down",
+      "mesh": "../xcat_wholebody_body.stl",
+      "source": "Segars et al. 2010; altura de la extensión de la malla y masa del volumen de la malla con 1,0 kg/L; sin diámetro en el ombligo"
+    }
+  ]
+}

@@ -362,7 +362,33 @@ def read_rdsr(path: str | Path) -> RDSRData:
                 warnings.append(f"Suma por evento de {field} difiere del total acumulado; revisar alcance/planos.")
     return RDSRData(events, str(getattr(dataset, "Manufacturer", "")),
                     str(getattr(dataset, "ManufacturerModelName", "")),
-                    sha256(path.read_bytes()).hexdigest(), totals["ka_r"], totals["kap"], tuple(warnings))
+                    sha256(path.read_bytes()).hexdigest(), totals["ka_r"], totals["kap"], tuple(warnings),
+                    patient=patient_header(dataset))
+
+
+def patient_header(dataset) -> dict:
+    """Sex, age, height and weight of the DICOM header (only values present and plausible)."""
+    from .phantoms import parse_age
+    out = {}
+    sex = str(getattr(dataset, "PatientSex", "") or "").upper()
+    if sex in ("M", "F"):
+        out["sex"] = sex
+    age = parse_age(getattr(dataset, "PatientAge", None))
+    if age is not None:
+        out["age_years"] = age
+    for key, attr, factor, low, high in (("height_cm", "PatientSize", 100., 30., 230.),
+                                         ("weight_kg", "PatientWeight", 1., 1., 300.)):
+        try:
+            value = float(getattr(dataset, attr, None)) * factor
+        except (TypeError, ValueError):
+            continue
+        if low <= value <= high:
+            out[key] = value
+    text = " ".join(str(getattr(dataset, a, "") or "") for a in
+                    ("StudyDescription", "PerformedProcedureStepDescription", "ProtocolName", "RequestedProcedureDescription"))
+    if text.strip():
+        out["description"] = text.strip()
+    return out
 
 
 def _dicom_files(root: Path) -> Iterable[Path]:
