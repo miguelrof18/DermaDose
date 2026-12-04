@@ -115,7 +115,8 @@ class Equipment:
     def from_dict(cls, data: dict, *, base_directory: Path = Path(".")) -> "Equipment":
         """Validate a complete configuration, also used for uncertainty draws."""
         from copy import deepcopy
-        data = deepcopy(data)
+        from .profile import is_simple_profile, to_internal
+        data = to_internal(data, base_directory) if is_simple_profile(data) else deepcopy(data)
         phantom = data.get("phantom")
         if phantom is not None:
             if not isinstance(phantom, dict) or phantom.get("name") not in ("XCAT50", "ICRP_AM", "ICRP_AF"):
@@ -205,6 +206,7 @@ class Equipment:
         warnings = tuple(f"Clave de configuración desconocida, no utilizada: {key!r}. "
                          "Compruebe la ortografía; si es un comentario, empiece el nombre por '_'."
                          for key in unknown_configuration_keys(data))
+        warnings += tuple(data.get("_profile", {}).get("warnings", []))
         return cls(data, factors, str(data["version"]), modes, provider, frames, warnings)
 
     def factors_for(self, ev: IrradiationEvent) -> dict[str, Factor]:

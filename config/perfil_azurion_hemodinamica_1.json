@@ -1,0 +1,52 @@
+{
+  "extends": "generico",
+  "device": {
+    "name": "Azurion Hemodinámica 1",
+    "manufacturer": "Philips",
+    "model": "Azurion 7 M20",
+    "notes": "Tubo MRC 200 0407 en carcasa ROT-GS1004. Datos de Caracterizacion_Azurion.xlsx y del perfil de investigación azurion_benmakhlouf_spekpy.json."
+  },
+  "geometry": {
+    "source_to_isocenter_mm": {"value": 810, "source": "Philips, datos del producto; coincide con DCM 113748 de los RDSR"},
+    "reference_point_from_isocenter_mm": {"value": 150, "source": "IEC 60601-2-43; foco–IRP 660 mm en los RDSR (DCM 113737)"},
+    "field_size_at": "detector",
+    "collimation": "rectangular",
+    "angle_signs": [1, 1],
+    "source_to_detector_mm": {"value": 1044.3, "source": "respaldo; cada evento usa DCM 113750"}
+  },
+  "beam": {
+    "anode_angle_deg": {"value": 11, "source": "MRC 200 0407, documentación de servicio"},
+    "fixed_filtration_mm_al": {"value": 4.270081, "source": "ajuste SpekPy a cinco CHR medidas sin filtro, ánodo de 11°"},
+    "al_with_cu_filter_mm": {"value": 1.0, "source": "RDSR: cada filtro de Cu va con 1 mm de Al (C-120F9)"},
+    "hvl_measured": [
+      {"kvp": 60, "cu_mm": 0, "hvl_mm_al": 2.83}, {"kvp": 80, "cu_mm": 0, "hvl_mm_al": 3.76},
+      {"kvp": 100, "cu_mm": 0, "hvl_mm_al": 4.70}, {"kvp": 120, "cu_mm": 0, "hvl_mm_al": 5.45},
+      {"kvp": 60, "cu_mm": 0.1, "hvl_mm_al": 4.03}, {"kvp": 80, "cu_mm": 0.1, "hvl_mm_al": 5.39},
+      {"kvp": 100, "cu_mm": 0.1, "hvl_mm_al": 6.50}, {"kvp": 120, "cu_mm": 0.1, "hvl_mm_al": 7.35},
+      {"kvp": 60, "cu_mm": 0.4, "hvl_mm_al": 5.49}, {"kvp": 80, "cu_mm": 0.4, "hvl_mm_al": 7.34},
+      {"kvp": 100, "cu_mm": 0.4, "hvl_mm_al": 8.60}, {"kvp": 120, "cu_mm": 0.4, "hvl_mm_al": 9.53},
+      {"kvp": 60, "cu_mm": 0.9, "hvl_mm_al": 6.68}, {"kvp": 80, "cu_mm": 0.9, "hvl_mm_al": 8.88},
+      {"kvp": 100, "cu_mm": 0.9, "hvl_mm_al": 10.3}, {"kvp": 120, "cu_mm": 0.9, "hvl_mm_al": 11.4}
+    ]
+  },
+  "calibration": {
+    "cf": 1.0
+  },
+  "table": {
+    "size_mm": {"value": [3160, 500, 30], "source": "Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics"},
+    "readings_to_motion": {"value": [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+                           "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"},
+    "reference": {"isocenter_on_table_mm": [-232.5, -155.0, -202.5], "readings_mm": [88, 694, 887],
+                  "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"},
+    "transmission": {"t0": 0.80, "kvp": 70, "cu_mm": 0.4},
+    "mattress_mm": {"free": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"},
+                    "loaded": 39}
+  },
+  "patient": {
+    "posture": "supine_head_first",
+    "shoulders_from_head_edge_mm": 400
+  },
+  "dosimetry": {
+    "surface_factors": "spectral"
+  }
+}

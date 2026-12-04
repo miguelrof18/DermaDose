@@ -102,8 +102,8 @@ def prepare_events(events, equipment):
     profile = equipment.raw.get('azurion_profile', {})
     if not profile:
         return tuple(events)
-    if profile.get('name') != 'philips_azurion':
-        raise InputError('azurion_profile.name debe ser philips_azurion.')
+    if profile.get('name') not in ('philips_azurion', 'generic'):
+        raise InputError('azurion_profile.name debe ser philips_azurion o generic.')
     if profile.get('tube_model') == 'MRC 200 0407':
         from .mrc200 import validate_configuration
         validate_configuration(events, equipment)
