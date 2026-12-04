@@ -54,11 +54,14 @@ def rdsr_readings(event) -> np.ndarray | None:
     return None
 
 
-def pose_rotation(events) -> tuple[np.ndarray, dict]:
-    """R_T<-C for the coded intervention pose (HFS, FFS, HFP, FFP)."""
+def pose_rotation(events, default: str | None = None) -> tuple[np.ndarray, dict]:
+    """R_T<-C for the coded intervention pose (HFS, FFS, HFP, FFP); ``default`` from the profile."""
     pose = intervention_pose(events)
     if pose["position"] in POSE_ROTATIONS:
         return POSE_ROTATIONS[pose["position"]].copy(), {**pose, "rotation_source": "rdsr_coded_pose"}
+    if default in POSE_ROTATIONS:
+        return POSE_ROTATIONS[default].copy(), {**pose, "position": default,
+                                                "rotation_source": "equipment_profile_default_rdsr_pose_missing"}
     return np.eye(3), {**pose, "position": "HFS",
                        "rotation_source": "assumed_head_first_supine_rdsr_pose_missing"}
 

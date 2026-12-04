@@ -25,6 +25,8 @@ import sys
 
 import numpy as np
 
+from .profile import is_simple_profile, to_internal
+
 
 class ExampleError(ValueError):
     pass
@@ -75,7 +77,7 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         if path.suffix.lower() == '.json':
             try:
                 data = read_json(path)
-                if all(k in data for k in ('version','manufacturer','model','geometry','factors')):
+                if all(k in data for k in ('version','manufacturer','model','geometry','factors')) or is_simple_profile(data):
                     configs.append(path)
             except (ValueError, OSError):
                 if config and path.resolve() == local(config).resolve():
@@ -86,6 +88,8 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
             configs.append(explicit)
     config_path = choose(configs, 'configuración de equipo', local(config), interactive, input_fn)
     data = deepcopy(read_json(config_path))
+    if is_simple_profile(data):
+        data = to_internal(data, config_path.parent)
     if ('reference_table_from_first_event' in data.get('azurion_profile', {})
             and 'table_calibration' not in data.get('geometry', {}) and table_calibration is None):
         # Azurion profiles before 0.7.0 placed the table from the first event.
@@ -208,6 +212,8 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
             hint = f' [Intro = {0.6*default:g} mm estimados]' if default else ''
             answer = input_fn(f'Espesor de colchoneta bajo carga en mm (0 sin colchoneta){hint}: ').strip()
             pad_mm = answer.replace(',', '.') if answer else None
+        if pad_mm is None and readings.get('colchoneta_bajo_carga') is not None:
+            pad_mm, source = float(readings['colchoneta_bajo_carga']), 'equipment_profile_loaded_mattress'
         if pad_mm is None and readings.get('anchura_del_colchon') is not None:
             pad_mm, source = 0.6*float(readings['anchura_del_colchon']), 'estimated_60_percent_of_unloaded_mattress'
         if pad_mm is None or not math.isfinite(float(pad_mm)) or float(pad_mm) < 0:
@@ -229,7 +235,7 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         return cache['vertices']
 
     regions = _target_regions(audit['rdsr'])
-    rotation, pose = pose_rotation(events)
+    rotation, pose = pose_rotation(events, data.get('_profile', {}).get('default_posture'))
     # 1. M_T<-C ------------------------------------------------------------------
     if audit['mesh_choice'] == 'patient_stl' and audit.get('registration_file'):
         registration = _settings(audit['registration_file'], base, 'ct_registration')
