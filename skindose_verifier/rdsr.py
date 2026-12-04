@@ -384,8 +384,14 @@ def patient_header(dataset) -> dict:
             continue
         if low <= value <= high:
             out[key] = value
-    text = " ".join(str(getattr(dataset, a, "") or "") for a in
-                    ("StudyDescription", "PerformedProcedureStepDescription", "ProtocolName", "RequestedProcedureDescription"))
+    texts = [str(getattr(dataset, a, "") or "") for a in
+             ("StudyDescription", "PerformedProcedureStepDescription", "ProtocolName", "RequestedProcedureDescription")]
+    # Procedure Reported (DCM 121058) in the report content, for exports that drop the descriptions.
+    for node in nodes(dataset, "121058"):
+        seq = getattr(node, "ConceptCodeSequence", None)
+        if seq:
+            texts.append(str(getattr(seq[0], "CodeMeaning", "") or ""))
+    text = " ".join(t for t in texts if t.strip())
     if text.strip():
         out["description"] = text.strip()
     return out

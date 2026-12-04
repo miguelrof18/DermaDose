@@ -64,7 +64,7 @@ def choose(paths, label, requested=None, interactive=False, input_fn=input):
 def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
                     interactive=False, input_fn=input,
                     data_directory=None, table_calibration=None, ct_registration=None, pad_mm=None,
-                    patient=None, phantom_library=None):
+                    phantom_library=None):
     """Select the inputs of a case folder; placement is resolved in ``place_patient``."""
     folder = Path(folder).resolve()
     if not folder.is_dir():
@@ -110,7 +110,7 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     candidates = [p for p in entries if p.suffix.lower()=='.stl']
     if interactive and mesh is None:
         answer = input_fn('Superficie: 1 = maniquí XCAT, 2 = malla propia de la carpeta, '
-                          '3 = maniquí de la biblioteca según sexo, edad, estatura y peso del paciente: ').strip()
+                          '3 = maniquí de la familia según sexo, edad, altura y peso del RDSR: ').strip()
         if answer not in ('1', '2', '3'):
             raise ExampleError('Seleccione 1, 2 o 3.')
         mesh = {'1': 'xcat', '2': 'patient', '3': 'fantoma'}[answer]
@@ -122,11 +122,11 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         from .phantoms import describe, load_library, patient_from_rdsr, select_phantom, write_scaled_phantom
         from .rdsr import read_rdsr
         header = read_rdsr(dicom).patient
-        chosen_patient = patient_from_rdsr(header, **(patient or {}))
+        chosen_patient = patient_from_rdsr(header)
         selection = select_phantom(chosen_patient, load_library(phantom_library))
         selected = write_scaled_phantom(selection, folder/'fantoma')
         print(describe(selection) + '.')
-        for warning in selection['warnings']:
+        for warning in selection['warnings'] + selection['fallbacks']:
             print('AVISO: ' + warning)
         selection = {**{k: v for k, v in selection.items() if k != 'phantom'},
                      'phantom_id': selection['phantom']['id'], 'patient_used': chosen_patient.__dict__,
@@ -280,10 +280,13 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
                                      'mattress_source': pad_source, 'shoulder_distance_mm': distance,
                                      'shoulder_distance_source': distance_source, 'intervention_pose': pose,
                                      'phantom_selection': audit.get('phantom_selection'),
-                                     'hypotheses': [('Fantoma de la biblioteca elegido y escalado con los datos del paciente'
-                                                     if audit['mesh_choice'] == 'phantom' else 'Fantoma XCAT de referencia')
+                                     'hypotheses': [('Fantoma de la biblioteca elegido y escalado con los datos del paciente '
+                                                     'que trae el RDSR' if audit['mesh_choice'] == 'phantom'
+                                                     else 'Fantoma XCAT de referencia')
                                                     + ', no la anatomía del paciente.',
-                                                    'Línea media centrada en el tablero.']}}
+                                                    'Línea media centrada en el tablero.']
+                                                   + [f'{f[0].upper()}{f[1:]}.' for f in
+                                                      (audit.get('phantom_selection') or {}).get('fallbacks', [])]}}
         placement_status = registration['status']
         estimates.append('M_T<-C (maniquí)')
     else:
@@ -343,11 +346,6 @@ def main(argv=None):
                         help='Admitir estimaciones de colocación aunque el perfil no lo declare')
     parser.add_argument('--mesa', type=Path, help='Perfil JSON de la mesa de la sala')
     parser.add_argument('--registro-tc', type=Path, help='Registro JSON del TC de este caso en el tablero')
-    parser.add_argument('--sexo', choices=['M', 'F'], help='Sexo del paciente para elegir el maniquí (si el RDSR no lo da)')
-    parser.add_argument('--edad-anios', type=float, help='Edad del paciente en años para elegir el maniquí')
-    parser.add_argument('--estatura-cm', type=float, help='Estatura del paciente para escalar el maniquí')
-    parser.add_argument('--peso-kg', type=float, help='Peso del paciente para elegir el maniquí')
-    parser.add_argument('--diametro-cm', type=float, help='Diámetro efectivo a la altura del ombligo, si no hay peso')
     parser.add_argument('--biblioteca-fantomas', type=Path, help='Biblioteca JSON de fantomas (por defecto, la incluida)')
     parser.add_argument('--sin-ajuste-apoyo', action='store_true',
                         help='No elevar ni bajar la malla para apoyar la espalda en la colchoneta (reproduce cálculos anteriores)')
@@ -366,8 +364,6 @@ def main(argv=None):
         data, audit = prepare_example(folder, config=args.config, rdsr=args.rdsr, mesh=args.mesh,
                                       interactive=args.interactive, table_calibration=args.mesa,
                                       ct_registration=args.registro_tc, pad_mm=args.espesor_colchoneta_mm,
-                                      patient=dict(sex=args.sexo, age_years=args.edad_anios, height_cm=args.estatura_cm,
-                                                   weight_kg=args.peso_kg, diameter_cm=args.diametro_cm),
                                       phantom_library=args.biblioteca_fantomas)
         from .config import Equipment
         from .rdsr import read_rdsr
