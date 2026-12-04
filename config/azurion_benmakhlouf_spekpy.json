@@ -141,8 +141,7 @@
     "dataset_directory": "../skindose_verifier/data/derived_azurion_hvl",
     "expected_anode_angle_deg": 11
   },
-  "azurion_profile": {
-    "name": "philips_azurion",
+  "research_policy": {
     "allow_research_assumptions": true,
     "fixed_filtration_characterized": false,
     "geometry_characterized": false,

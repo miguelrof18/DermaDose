@@ -1,6 +1,8 @@
 """C -> T -> I chain: the worked example of docs/sistemas_de_referencia.md,
 estimated links and table calibration. NumPy only."""
 from dataclasses import replace
+import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -153,3 +155,33 @@ def test_table_calibration_from_single_axis_moves():
         calibrated_profile(profile, [events[0], replace(events[3], uid="x")], [parse_move("2:arriba")])
     with pytest.raises(InputError, match="Sentido"):
         parse_move("2:atras")
+
+
+def test_table_calibration_reads_equipment_profiles():
+    from skindose_verifier.table_calibration import calibrate_document
+    root = Path(__file__).resolve().parents[1]
+    events = [event([420, -10, 155], "0"), event([520, -10, 155], "1"), event([520, 40, 155], "2"),
+              event([520, 40, 135], "3")]
+    moves = [parse_move("2:izquierda:100"), parse_move("3:pies"), parse_move("4:arriba:20")]
+    expected = [[1, 0, 0], [0, 0, 1], [0, -1, 0]]
+    # Simplified profile: readings_to_motion is replaced and keeps its origin.
+    simple = json.loads((root/"config"/"perfil_azurion_hemodinamica_1.json").read_text(encoding="utf-8"))
+    result, table = calibrate_document(simple, events, moves, root/"config", "serie.dcm")
+    motion = result["table"]["readings_to_motion"]
+    np.testing.assert_allclose(motion["value"], expected)
+    assert "serie.dcm" in motion["source"] and "ganancia unidad supuesta" in motion["source"]
+    assert set(result) == set(simple)
+    from skindose_verifier.profile import to_internal
+    internal_view = to_internal(json.loads(json.dumps(result)), root/"config")
+    np.testing.assert_allclose(internal_view["geometry"]["table_calibration"]["motion_matrix_i_per_mm"], expected)
+    # Internal configuration with the table inline.
+    internal = json.loads((root/"config"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf-8"))
+    result, _ = calibrate_document(internal, events, moves)
+    np.testing.assert_allclose(result["geometry"]["table_calibration"]["motion_matrix_i_per_mm"], expected)
+    assert result["factors"] == internal["factors"]
+    # Table file of the format before 0.10.0.
+    old = json.loads((root/"tests"/"data"/"mesa_formato_antiguo.json").read_text(encoding="utf-8"))
+    result, _ = calibrate_document(old, events, moves)
+    np.testing.assert_allclose(result["motion_matrix_i_per_mm"], expected)
+    with pytest.raises(InputError, match="apunta a"):
+        calibrate_document({"factors": {}, "geometry": {"table_calibration": "mesa.json"}}, events, moves)

@@ -26,6 +26,7 @@ import sys
 import numpy as np
 
 from .profile import is_simple_profile, to_internal
+from .research_policy import research_policy
 
 
 class ExampleError(ValueError):
@@ -92,19 +93,19 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
             configs.append(explicit)
     if not configs and config is None:
         detail = ('; '.join(rejected) if rejected else
-                  'no hay ningún .json de perfil (copie equipo_azurion.json o un perfil como '
-                  'config/perfil_azurion_hemodinamica_1.json)')
+                  'no hay ningún .json de perfil (copie a la carpeta el perfil de su equipo; '
+                  'hay ejemplos en config/)')
         raise ExampleError(f'No se encuentra configuración de equipo en {folder}: {detail}.')
     config_path = choose(configs, 'configuración de equipo', local(config), interactive, input_fn)
     data = deepcopy(read_json(config_path))
     if is_simple_profile(data):
         data = to_internal(data, config_path.parent)
-    if ('reference_table_from_first_event' in data.get('azurion_profile', {})
+    if ('reference_table_from_first_event' in (data.get('research_policy') or data.get('azurion_profile') or {})
             and 'table_calibration' not in data.get('geometry', {}) and table_calibration is None):
-        # Azurion profiles before 0.7.0 placed the table from the first event.
-        raise ExampleError(f'{config_path.name} es un perfil Azurion anterior a DermaDose 0.7.0 (referencia de mesa '
-                           'desde el primer evento). Use equipo_azurion.json o config/azurion_benmakhlouf_spekpy.json '
-                           'del repositorio y retire la copia antigua de la carpeta del caso.')
+        # Profiles before 0.7.0 placed the table from the first event.
+        raise ExampleError(f'{config_path.name} es un perfil anterior a DermaDose 0.7.0 (referencia de mesa '
+                           'desde el primer evento). Use un perfil actual de config/ '
+                           'y retire la copia antigua de la carpeta del caso.')
     dicom = choose([p for p in entries if p.suffix.lower()=='.dcm'], 'RDSR (.dcm)', local(rdsr), interactive, input_fn)
     candidates = [p for p in entries if p.suffix.lower()=='.stl']
     if interactive and mesh is None:
@@ -131,8 +132,6 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     geometry = data['geometry']
     if table_calibration is not None:
         geometry['table_calibration'] = str(Path(table_calibration).resolve())
-    elif 'table_calibration' not in geometry and (folder/'mesa_azurion_hemodinamica_1.json').is_file():
-        geometry['table_calibration'] = str(folder/'mesa_azurion_hemodinamica_1.json')
     registration_file = None
     if not use_xcat:
         if ct_registration is not None:
@@ -202,7 +201,7 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
     table = table_geometry['table_calibration']
     geometry['table_calibration'] = deepcopy(table)
     if allow_estimates is None:
-        allow_estimates = data.get('azurion_profile', {}).get('allow_research_assumptions') is True
+        allow_estimates = research_policy(data).get('allow_research_assumptions') is True
     mesh_path = Path(audit['mesh'])
     metadata = read_json(mesh_path.with_suffix('.json'))
     readings = table.get('radimetrics', {}).get('other_readings_mm', {})
@@ -211,7 +210,7 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
     def require_estimates(what):
         if not allow_estimates:
             raise ExampleError(f'Falta {what} y la configuración no admite estimaciones de investigación '
-                               '(azurion_profile.allow_research_assumptions o --permitir-estimaciones).')
+                               '(research_policy.allow_research_assumptions o --permitir-estimaciones).')
 
     def mattress():
         nonlocal pad_mm
@@ -341,7 +340,8 @@ def main(argv=None):
                                       ct_registration=args.registro_tc, pad_mm=args.espesor_colchoneta_mm)
         from .config import Equipment
         from .rdsr import read_rdsr
-        from .azurion import prepare_events
+        from .research_policy import prepare_events
+        from .missing_data import fill_srp
         from .engine import normalize
         destination = folder.resolve()/'resultados'
         destination.mkdir(parents=True, exist_ok=True)
@@ -375,7 +375,7 @@ def main(argv=None):
         pose = placement['intervention_pose']
         print(f"Postura RDSR: {pose.get('position') or 'no determinada'} ({pose.get('status', 'sin datos')}).")
         print(f"TC → tablero: {placement['ct_to_table_status']}. Tablero → isocentro: {placement['room_reference_status']}.")
-        prepared = prepare_events(events, equipment)
+        prepared = prepare_events(fill_srp(events, equipment), equipment)
         normalized = tuple(normalize(event, equipment) for event in prepared)
         for event in normalized:
             equipment.validate_event(event, 'skin_dose')

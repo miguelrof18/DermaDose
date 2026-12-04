@@ -274,7 +274,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         "table_attenuation": attenuation,
         "surface_factors": surface,
         "rdsr_relative_standard_uncertainty": None, "allow_uniform_sweep": False,
-        "azurion_profile": {"name": "generic", "allow_research_assumptions": True,
+        "research_policy": {"allow_research_assumptions": True,
                             "notes": "Comportamiento genérico de investigación: recupera distancias de eventos vecinos."},
         "_profile": {"format": "dermadose-profile-1", "device": dev, "assumed_fields": assumed,
                      "default_posture": POSTURES[posture], "hvl_check": hvl_rows,

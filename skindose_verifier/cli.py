@@ -18,6 +18,7 @@ from .convergence import compare_resolutions
 from .domain import InputError
 from .engine import calculate
 from .rdsr import find_rdsr, inventory, read_rdsr
+from .research_policy import research_policy
 from .reporting import save_results
 from .sensitivity import position_sensitivity
 from .synthetic import make_synthetic_rdsr
@@ -51,7 +52,7 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
         calculation = calculate(events, equipment, stage, progress_callback=None if quiet else _console,
                                 diagnostic_callback=save_geometry_diagnostic)
     except InputError as exc:
-        if equipment.raw.get("azurion_profile") or equipment.raw.get("allow_historical_factor_fallback") is not True:
+        if research_policy(equipment.raw) or equipment.raw.get("allow_historical_factor_fallback") is not True:
             raise
         if (stage != "skin_dose" or equipment.raw.get("surface_factors", {}).get("provider") != "benmakhlouf_2011"
                 or "fuera del dominio" not in str(exc)):
@@ -76,7 +77,7 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "mesh_sha256": sha256(Path(equipment.patient["mesh_path"]).read_bytes()).hexdigest()
              if equipment.patient["type"] == "mesh" else None,
              "configuration_version": equipment.version,
-             "azurion_profile": equipment.raw.get("azurion_profile"),
+             "research_policy": research_policy(equipment.raw) or None,
              "validation_status": equipment.raw.get("validation_status", "not_reported"),
              "configuration_device_match": device_match,
              "device_selection_policy": "apply_selected_configuration",

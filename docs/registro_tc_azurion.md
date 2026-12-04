@@ -12,7 +12,7 @@ DermaDose puede usar las dimensiones del tablero en cualquier caso de esta sala 
 | Traslación positiva de la mesa | Longitudinal hacia la izquierda, altura hacia arriba, lateral hacia la cabecera | Radimetrics (D57–D61) da los ejes. El signo lateral, que la celda D58 («Cranial/Caudal») dejaba pendiente, procede de desplazamientos de mesa conocidos en RDSR externos del Azurion (detalle en la memoria). Confirmar las ganancias con `python -m skindose_verifier.table_calibration`. |
 | Hombros, colchoneta y altura al suelo | 400, 65 y 895 mm, respectivamente | Se conservan los rótulos originales. El registro de cada paciente requiere su distancia cabecera–hombros y el espesor de la colchoneta bajo su carga, si se usa el anclaje anatómico. |
 
-La hoja «Calibración geométrica» contiene la plantilla de las tomas, sin valores del marcador ni lecturas de referencia. El perfil distribuido permite usar la geometría medida con la colocación previa del caso. La colocación absoluta se activa al completar las medidas de sala y proporcionar el registro del TC. La transmisión dosimétrica se sigue tomando del perfil de factores seleccionado. [Perfil de Hemodinámica 1](../config/mesa_azurion_hemodinamica_1.json)
+La hoja «Calibración geométrica» contiene la plantilla de las tomas, sin valores del marcador ni lecturas de referencia. El perfil distribuido permite usar la geometría medida con la colocación previa del caso. La colocación absoluta se activa al completar las medidas de sala y proporcionar el registro del TC. La transmisión dosimétrica se sigue tomando del perfil de factores seleccionado. [Perfil de Hemodinámica 1](../config/perfil_azurion_hemodinamica_1.json)
 
 Hay un signo que merece comprobarse en la sala. En D61, «Up» describe la configuración de Radimetrics. DICOM define el aumento de 113753 hacia abajo. Para resolver cuál es la relación efectiva en este equipo, compara la lectura del RDSR antes y después de subir físicamente el tablero. [Definición de las lecturas de mesa en DICOM PS3.16](https://dicom.nema.org/medical/dicom/current/output/chtml/part16/chapter_D.html#DCM_113753)
 
@@ -55,8 +55,10 @@ Las matrices actúan sobre vectores columna homogéneos. Un punto tiene cuarta c
 Para usar las dimensiones y los sentidos del detector con la colocación habitual, desde la raíz del repositorio:
 
 ```powershell
-python -m skindose_verifier.example_runner ejemplos/caso --mesa config/mesa_azurion_hemodinamica_1.json
+python -m skindose_verifier.example_runner ejemplos/caso
 ```
+
+con `config/perfil_azurion_hemodinamica_1.json` (o su copia) en la carpeta del caso: el perfil ya contiene la mesa. `--mesa` solo hace falta para un perfil de mesa separado.
 
 Sustituye `ejemplos/caso` por la carpeta del caso, que contiene el JSON de equipo, el RDSR, el STL y su JSON de Slicer. Para activar el registro completo, guarda una copia del perfil con las medidas de referencia y proporciona el registro específico del TC:
 
@@ -64,9 +66,9 @@ Sustituye `ejemplos/caso` por la carpeta del caso, que contiene el JSON de equip
 python -m skindose_verifier.example_runner ejemplos/caso --mesa sala/mesa_medida.json --registro-tc ejemplos/caso/registro_tc.json
 ```
 
-El lanzador de Windows también detecta `mesa_azurion_hemodinamica_1.json` y `registro_tc.json` junto al caso. En un JSON de equipo se pueden definir `geometry.table_calibration` y `patient.ct_registration` como objetos o rutas relativas a ese JSON. El STL y su archivo homónimo deben documentar el sistema RAS o LPS, los milímetros, el nombre del fichero y su SHA-256.
+El lanzador de Windows también detecta `registro_tc.json` junto al caso. Desde 0.12.0 ya no busca un archivo de mesa por su nombre: la mesa va en el perfil del equipo o se indica con `--mesa`. En un JSON de equipo se pueden definir `geometry.table_calibration` y `patient.ct_registration` como objetos o rutas relativas a ese JSON. El STL y su archivo homónimo deben documentar el sistema RAS o LPS, los milímetros, el nombre del fichero y su SHA-256.
 
-Si falta la referencia de sala o el registro del paciente, el lanzador no recurre a otra geometría. Usa la misma cadena y estima solo el eslabón ausente, con una hipótesis declarada: el punto diana en el isocentro durante el evento de referencia, o el apoyo sobre la colchoneta para `M_T←C`. Se requiere `azurion_profile.allow_research_assumptions` o `--permitir-estimaciones`. La estimación queda en `configuracion_efectiva.json` (`table_calibration.reference.status = estimated_…`) y los resultados la identifican como `estimated_reference`. El diagnóstico conservador de intersección con la caja de la malla se exporta a `diagnostico_geometria.json` antes de calcular dosis. Si ningún campo puede cruzarla, el cálculo se detiene. Detalle completo y procedimiento de calibración de `S`: [Sistemas de referencia](sistemas_de_referencia.md).
+Si falta la referencia de sala o el registro del paciente, el lanzador no recurre a otra geometría. Usa la misma cadena y estima solo el eslabón ausente, con una hipótesis declarada: el punto diana en el isocentro durante el evento de referencia, o el apoyo sobre la colchoneta para `M_T←C`. Se requiere `research_policy.allow_research_assumptions` o `--permitir-estimaciones`. La estimación queda en `configuracion_efectiva.json` (`table_calibration.reference.status = estimated_…`) y los resultados la identifican como `estimated_reference`. El diagnóstico conservador de intersección con la caja de la malla se exporta a `diagnostico_geometria.json` antes de calcular dosis. Si ningún campo puede cruzarla, el cálculo se detiene. Detalle completo y procedimiento de calibración de `S`: [Sistemas de referencia](sistemas_de_referencia.md).
 
 Los UID de marco distintos (por ejemplo, tras anonimización) requieren verificar todos los IOP e IPP contra la matriz IJK→LPS, continuidad y ausencia de duplicados, además de PixelSpacing y dimensiones cuando se exportan. Los metadatos antiguos se aceptan si conservan la geometría suficiente; las comprobaciones no disponibles se documentan. La coherencia de la rejilla no acredita la identidad del paciente ni el origen de los UID. Se exige vincular el registro a la malla mediante SHA-256. La postura del intervencionismo se contrasta con el RDSR, sin volver a aplicar PatientPosition del TC. Si difiere del HFS manual, el lanzador permite confirmar una rotación nominal conservando las dos marcas; las posiciones variables se rechazan. La calibración de sala sigue siendo independiente.
 

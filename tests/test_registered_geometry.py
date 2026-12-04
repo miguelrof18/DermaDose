@@ -22,7 +22,7 @@ from skindose_verifier.synthetic import item, make_synthetic_rdsr
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ROOT / "config/mesa_azurion_hemodinamica_1.json"
+TABLE = ROOT / "tests/data/mesa_formato_antiguo.json"  # table file of the format before 0.10.0
 EQUIPMENT = ROOT / "skindose_verifier/data/equipo_sintetico.json"
 # Numerical example in the reference-frame document, not measurements of the Azurion.
 M0 = [420, -10, 155]
@@ -83,7 +83,7 @@ def test_matrices_ray_and_dose_in_ct_coordinates(tmp_path, axes):
     # A registered case needs no zero, plane height or orientation from the older model.
     for key in ("table_matrix", "table_origin_mm", "table_plane_z_mm"):
         del data["geometry"][key]
-    data["azurion_profile"] = {"name": "philips_azurion", "allow_research_assumptions": True,
+    data["research_policy"] = {"allow_research_assumptions": True,
                                 "reference_table_from_first_event": True}
     eq = Equipment.from_dict(data)
     raw = read_rdsr(path).events
@@ -242,7 +242,8 @@ def test_launcher_exports_registered_lps_map(tmp_path):
     write(tmp_path / TABLE.name, data["geometry"].pop("table_calibration"))
     write(tmp_path / "registro_tc.json", data["patient"].pop("ct_registration"))
     write(tmp_path / "equipo.json", data)
-    assert launch([str(tmp_path)]) == 0
+    # A separate table file is given explicitly; the launcher no longer looks for it by name.
+    assert launch([str(tmp_path), "--mesa", str(tmp_path / TABLE.name)]) == 0
     results = tmp_path / "resultados"
     audit = read(results / "seleccion_entrada.json")
     report = read(results / "resultados.json")
@@ -409,7 +410,7 @@ def test_first_event_zero_uses_configured_reading_system(tmp_path):
     data, path = case(tmp_path)
     data["patient"].pop("ct_registration")
     data["geometry"]["table_calibration"]["reference"] = {}
-    data["azurion_profile"] = {"name": "philips_azurion", "allow_research_assumptions": True,
+    data["research_policy"] = {"allow_research_assumptions": True,
                                "reference_table_from_first_event": True}
     eq = Equipment.from_dict(data)
     ev = read_rdsr(path).events[0]

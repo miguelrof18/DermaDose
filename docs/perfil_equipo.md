@@ -27,7 +27,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `spectral_dataset` | Carpeta de tablas espectrales propias (`python -m skindose_verifier.spectral`). | Se busca una del paquete con el mismo ánodo y Al |
 | `calibration` | `cf` | Número, o lista `[{kvp, cf}]`. | 1,0 |
 | `table` | `size_mm` | Largo, ancho y espesor del tablero. | `[2500, 500, 30]` |
-| | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). | Identidad |
+| | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m skindose_verifier.table_calibration` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
 | | `reference` | `{isocenter_on_table_mm, readings_mm}`: el isocentro en el tablero para unas lecturas. | Se estima (técnica isocéntrica) |
 | | `transmission` | `{t0, kvp, cu_mm}`: transmisión de mesa y colchoneta a incidencia normal; el programa calcula kV, Cu y ángulo. | 0,80 a 70 kV y 0,4 mm Cu |
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
@@ -44,3 +44,20 @@ python -m skindose_verifier.profile config/perfil_azurion_hemodinamica_1.json [-
 Al cargarse, el perfil se traduce a la configuración interna (la de
 `docs/configuracion.md`), que se guarda en `configuracion_efectiva.json`. Los
 perfiles en formato interno siguen funcionando.
+
+## Datos que faltan en el RDSR
+
+Si un evento no trae un dato, el programa sigue este orden y deja la sustitución
+en la calidad del evento (`eventos.csv`), en `original` y en `assumptions` del
+resumen:
+
+| Dato | 1.º | 2.º | 3.º |
+|---|---|---|---|
+| Distancia foco–punto de referencia (DCM 113737) | Definición del punto de referencia del propio RDSR (DCM 113780, en el evento o en el bloque acumulado). Códigos de DCID 10025 que fijan una distancia: 113860 (SOD − 150 mm), 113861 (SID − 300 mm), 113941 (SID), 113965 (1000 mm); también el texto equivalente y el de Philips «15cm below BeamIsocenter». | Eventos vecinos con la misma geometría (solo con `research_policy.allow_research_assumptions`). | `geometry.reference_point_from_isocenter_mm` del perfil. |
+| Colimación (113788, 113789 y 113790) | Área en el punto de referencia = KAP/Ka,r (haz uniforme), llevada al plano de `field_size_at` con el inverso del cuadrado; cuadrado o círculo según `collimation`. | — | — |
+
+Un valor presente pero inválido (cero o negativo) no se sustituye. Si falta un
+solo lado de la colimación, o faltan KAP o Ka,r, el cálculo se detiene. En los
+eventos con el campo estimado, el control KAP/área deja de ser independiente y
+se marca así en `irp_verification`.
+

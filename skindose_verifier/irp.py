@@ -37,8 +37,10 @@ def verify_irp(ev: IrradiationEvent, equipment: Equipment) -> dict:
         if area_m2 <= 0:
             raise InputError("Área del campo en IRP no positiva.")
         estimate = ev.kap_gy_m2 / area_m2
+        from_kap = ev.quality.get("field_size") == "estimated_from_kap_over_ka_r"
         out["kap_area"] = {
-            "classification": "consistency_only_assumes_uniform_beam_and_known_kap_plane",
+            "classification": ("not_independent_field_estimated_from_kap_over_ka_r" if from_kap else
+                               "consistency_only_assumes_uniform_beam_and_known_kap_plane"),
             "ka_axis_gy": estimate, "area_at_irp_m2": area_m2,
             "relative_difference_to_reported": None if not ev.ka_r_gy else estimate/ev.ka_r_gy-1.}
     return out
