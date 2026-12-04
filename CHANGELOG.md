@@ -1,6 +1,19 @@
 # Cambios
 
-## Sin publicar
+## 0.8.2 · diciembre de 2026
+
+### Apoyo de la espalda sobre la colchoneta
+
+- El registro TC–tablero con anclaje coloca un punto de la espalda a `a_T = (l, −e, −d)`, pero el paciente apoya por la parte más posterior del tronco, que no tiene por qué ser el anclaje. Tras la colocación se mide cuánto queda la superficie por debajo (o por encima) de la cara superior de la colchoneta y, si pasa de 5 mm, la malla se desplaza en vertical hasta que la espalda apoya en ella. Se ignora el 1 cm² más profundo (caras aisladas o bordes del TC); un desplazamiento de más de 150 mm detiene el cálculo, porque indica un registro erróneo.
+- El desplazamiento forma parte de `M_T←C`, queda en `registro.support_adjustment` y en `placement_chain.support_adjustment` (profundidad, área por debajo de la colchoneta y del tablero, punto de apoyo en el TC) y se avisa en la consola, en `assumptions` y en `RESUMEN.md`.
+- Se aplica a toda colocación con anclaje: registro de DermaDose Surface, XCAT y colocación estimada. `--sin-ajuste-apoyo` en el lanzador, o `patient.support_adjustment = false` en la configuración, reproduce los cálculos anteriores.
+- Motivo: en un caso real con el anclaje marcado unos 30 mm dentro de la piel, la espalda quedaba hasta 41 mm por debajo de la colchoneta y la PSD puntual se sobrestimaba un 12 %.
+
+### PSD media en 1 cm²
+
+- La vecindad de 1 cm² pasa a ser un disco euclídeo conexo: las caras con el centroide a menos de √(A/π) del centro, unidas entre sí por caras del disco. Antes era un radio geodésico medido saltando entre centroides vecinos, que sobrestima la distancia; en mallas finas el disco reunía unos 67 mm², quedaba fuera de la banda 85–125 mm² y se descartaba justo en la zona de máxima dosis (en el caso real, 377 mGy en otra región frente a 515 mGy correctos).
+- La búsqueda empieza por los discos que contienen caras con al menos la mitad del máximo, con cota superior exacta, y ya no necesita el grafo completo de caras: `max_neighbourhood_faces` pasa a 0 (sin límite) por defecto y la PSD en 1 cm² se calcula también en mallas de cientos de miles de caras.
+- Ante empates se prefiere el disco con área más próxima a 1 cm², lejos de los bordes de la malla. `RESUMEN.md` muestra la PSD en 1 cm².
 
 ### Referencia de mesa medida en el Azurion de Hemodinámica 1
 

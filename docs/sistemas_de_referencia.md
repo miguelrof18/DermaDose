@@ -45,7 +45,7 @@ El punto diana se elige en este orden:
 
 El lanzador (`python -m skindose_verifier.example_runner CASO`) aplica esta tabla. Solo estima si el perfil declara `azurion_profile.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
 
-Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia kerma_weighted|first|max_kerma|N` (por defecto `kerma_weighted`: el evento más próximo a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo), `--registro-tc` y `--mesa`.
+Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia kerma_weighted|first|max_kerma|N` (por defecto `kerma_weighted`: el evento más próximo a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo), `--registro-tc`, `--mesa` y `--sin-ajuste-apoyo`.
 
 ## Lecturas de mesa del Azurion
 
@@ -82,6 +82,14 @@ Para sustituir la estimación de `t_0` por una medida, con la mesa nivelada y qu
 Con estos datos, `table_placement` pasa de `estimated_reference` a `marker_reference`.
 
 La calibración de regla de Radimetrics sirve como marcador virtual: cada medida da el isocentro en un eje del tablero junto con la lectura de ese eje, y como cada lectura mueve la mesa en un solo eje, las tres se combinan en un único `marker_table_mm` con `marker_isocenter_mm = (0, 0, 0)`. El perfil del Azurion de Hemodinámica 1 la usa: `marker_table_mm = (−232,5, −155, −202,5)` con las lecturas (88, 694, 887). Con una referencia medida, la posición del mapa en el paciente depende de la distancia cabecera–hombros y del anclaje en la piel; ya no se supone que el punto diana estaba en el isocentro.
+
+## Apoyo sobre la colchoneta
+
+El anclaje fija un punto de la espalda a la altura `e` de la colchoneta, pero el paciente apoya por la parte más posterior del tronco, que puede no ser el anclaje (un anclaje marcado unos milímetros dentro de la piel, o una espalda dorsal más saliente que la de los hombros). Tras aplicar `M_T←C`, el programa mide la profundidad de la superficie respecto a la cara superior de la colchoneta (`y_T = −e`), ignorando el centímetro cuadrado más profundo, y si pasa de 5 mm desplaza la malla en vertical para que la espalda apoye:
+
+$$t_{T\leftarrow C} = a_T - R_{T\leftarrow C}\,a_C - (0,\,\Delta,\,0),\qquad \Delta>0\ \text{hacia arriba}$$
+
+`Δ` queda en `registro.support_adjustment.vertical_lift_mm` y en `placement_chain.support_adjustment`, con el área que estaba por debajo de la colchoneta y del tablero y el punto de apoyo en el TC. Un `Δ` mayor de 150 mm detiene el cálculo. `--sin-ajuste-apoyo` (lanzador) o `patient.support_adjustment = false` (configuración) lo desactiva. Las colocaciones por marcas (`fiducials_*`) no se ajustan.
 
 ## Límites
 

@@ -161,7 +161,11 @@ def test_measured_board_and_missing_references(tmp_path):
     assert eq.geometry["table_calibration"]["radimetrics"]["offsets_mm"] == {
         "lateral": 508, "longitudinal": -70.5, "height": -732}
     data["patient"]["ct_registration"] = registration
-    # A CT registration never falls back to the legacy room model.
+    # A CT registration never falls back to the legacy room model. The Azurion
+    # profile carries a measured reference since PR #13; remove it to test the gap.
+    unreferenced = read(TABLE)
+    unreferenced.pop("reference", None)
+    data["geometry"]["table_calibration"] = unreferenced
     with pytest.raises(InputError, match="referencia tablero–isocentro"):
         Equipment.from_dict(data)
     table = read(TABLE)

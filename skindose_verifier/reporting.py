@@ -23,15 +23,24 @@ def _results_overview(report: dict) -> str:
     )
     if report.get("patient_coordinate_system") == "CT_LPS_mm":
         location += " en el TC (izquierda, posterior, cabeza)"
+    neighbourhood = report.get("psd_neighbourhood_1cm2") or {}
+    support = (report.get("placement_chain") or {}).get("support_adjustment") or {}
+    extra = []
+    if support.get("status") in ("lifted", "lowered"):
+        lift = float(support["vertical_lift_mm"])
+        extra.append(f"- **Apoyo del paciente:** la malla se {'elevó' if lift > 0 else 'bajó'} {abs(lift):.0f} mm: "
+                     "la espalda, no el anclaje marcado, apoya en la colchoneta (placement_chain.support_adjustment).")
     return "\n".join([
         "# Resumen de DermaDose",
         "",
         "- **Dosis pico puntual (PSD):** " + dose(report["psd_point_gy"]),
+        "- **Dosis pico media en 1 cm²:** " + dose(neighbourhood.get("dose_gy")),
         "- **Ubicación del pico en el modelo:** " + location,
         "- **Dosis media de la superficie irradiada:** " + dose(skin["dmean_gy"]),
         f"- **Superficie irradiada:** {skin['area_cm2']:.1f} cm²",
         f"- **Eventos del cálculo:** {report['event_count']}",
         "- **Magnitud calculada:** " + report["quantity"],
+        *extra,
         "",
         "Estimación de investigación sin validación clínica.",
         "",

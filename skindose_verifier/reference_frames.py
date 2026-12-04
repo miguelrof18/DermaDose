@@ -12,6 +12,13 @@ Frames (docs/sistemas_de_referencia.md):
 
 Every link carries its evidence: explicit/measured or estimated. Estimates are
 never silent: they are stored in the configuration with method and hypothesis.
+
+Support: an anchor registration places one point of the back at a_T = (l, -e, -d),
+but the patient rests on the mattress through the most posterior part of the
+trunk, which need not be the anchor. ``support_adjustment`` measures how far the
+surface lies below (or above) the mattress top y_T = -e and shifts the mesh
+vertically so that the back rests on it. The shift is part of M_T<-C and is
+recorded in the registration (``support_adjustment``).
 """
 from dataclasses import dataclass
 from hashlib import sha256
@@ -26,6 +33,10 @@ from .domain import InputError
 # I = (left, down, head); the existing ray engine uses (left, head, up).
 ROOM_FROM_I = np.array([[1., 0., 0.], [0., 0., 1.], [0., -1., 0.]])
 RAS_TO_LPS = np.diag([-1., -1., 1.])
+# Support of the back on the mattress (see module docstring).
+SUPPORT_TOLERANCE_MM = 5.          # soft tissue and mattress also flatten locally
+SUPPORT_OUTLIER_AREA_MM2 = 100.    # deepest 1 cm2 of skin ignored: isolated faces or CT edge artefacts
+MAX_SUPPORT_SHIFT_MM = 150.        # larger shifts mean a wrong registration, not a support correction
 
 
 def _settings(value, directory, name):
@@ -159,7 +170,84 @@ def ct_to_table(registration):
         raise InputError("La orientación TC–tablero debe ser una rotación propia.")
     a_ct = _array(registration.get("anchor_ct_lps_mm"), (3,), "anclaje TC en LPS y mm")
     a_table = _array(registration.get("anchor_table_mm"), (3,), "anclaje del tablero en mm")
-    return rigid(rotation, a_table - rotation @ a_ct), {"method": "anchor_and_rotation"}
+    lift = support_lift_mm(registration)
+    # T: y points down, so raising the patient by ``lift`` lowers y.
+    translation = a_table - rotation @ a_ct - np.array([0., lift, 0.])
+    return rigid(rotation, translation), {"method": "anchor_and_rotation", "support_vertical_lift_mm": lift}
+
+
+def support_lift_mm(registration) -> float:
+    """Recorded vertical shift (mm, positive = up) of the support adjustment, 0 if none."""
+    adjustment = registration.get("support_adjustment")
+    if adjustment is None:
+        return 0.
+    if not isinstance(adjustment, dict) or not isinstance(adjustment.get("status"), str):
+        raise InputError("support_adjustment del registro TC–tablero inválido.")
+    lift = float(adjustment.get("vertical_lift_mm", 0.))
+    if not np.isfinite(lift) or abs(lift) > MAX_SUPPORT_SHIFT_MM:
+        raise InputError("support_adjustment.vertical_lift_mm fuera de rango.")
+    return lift
+
+
+def support_adjustment(registration, vertices_lps, faces) -> dict:
+    """Vertical shift that rests the back of the mesh on the mattress top (y_T = -e).
+
+    The depth below the mattress top is taken over face centroids; the deepest
+    SUPPORT_OUTLIER_AREA_MM2 of surface is ignored so that isolated faces or
+    artefacts at the edge of the CT do not move the patient. Shifts within
+    SUPPORT_TOLERANCE_MM are not applied. Returned as the registration's
+    ``support_adjustment`` record.
+    """
+    if "fiducials_ct_lps_mm" in registration or registration.get("anchor_table_mm") is None:
+        return {"status": "not_applicable_without_anchor", "vertical_lift_mm": 0.}
+    base = {k: v for k, v in registration.items() if k != "support_adjustment"}
+    transform, _ = ct_to_table(base)
+    mattress = -float(base["anchor_table_mm"][1])
+    vertices = np.asarray(vertices_lps, dtype=float)
+    faces = np.asarray(faces, dtype=np.int64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3 or not len(faces):
+        raise InputError("Malla inválida para comprobar el apoyo sobre la colchoneta.")
+    triangles = (vertices @ transform[:3, :3].T + transform[:3, 3])[faces]
+    area = .5*np.linalg.norm(np.cross(triangles[:, 1]-triangles[:, 0], triangles[:, 2]-triangles[:, 0]), axis=1)
+    depth = triangles[:, :, 1].mean(axis=1) + mattress          # > 0: below the mattress top
+    order = np.argsort(-depth, kind="stable")
+    covered = np.cumsum(area[order])
+    k = min(int(np.searchsorted(covered, SUPPORT_OUTLIER_AREA_MM2, side="right")), len(order) - 1)
+    support_face = int(order[k])
+    support_depth = float(depth[support_face])
+    record = {
+        "method": "back_rests_on_mattress_top",
+        "mattress_top_y_table_mm": -mattress,
+        "support_depth_below_mattress_top_mm": support_depth,
+        "max_face_depth_below_mattress_top_mm": float(depth.max()),
+        "area_below_mattress_top_cm2": float(area[depth > 0].sum()/100.),
+        "area_below_tabletop_cm2": float(area[depth > mattress].sum()/100.),
+        "support_point_ct_lps_mm": vertices[faces[support_face]].mean(axis=0).tolist(),
+        "tolerance_mm": SUPPORT_TOLERANCE_MM,
+        "ignored_deepest_area_mm2": SUPPORT_OUTLIER_AREA_MM2,
+    }
+    if abs(support_depth) > MAX_SUPPORT_SHIFT_MM:
+        raise InputError(
+            f"La malla quedaría {abs(support_depth):.0f} mm {'por debajo' if support_depth > 0 else 'por encima'} de la "
+            "colchoneta con el registro TC–tablero: no es un problema de apoyo, sino del registro. Compruebe en "
+            "DermaDose Surface que el anclaje está sobre la piel de la espalda y la altura del apoyo declarada.")
+    if abs(support_depth) <= SUPPORT_TOLERANCE_MM:
+        record.update(status="within_tolerance", vertical_lift_mm=0.)
+    else:
+        record.update(status="lifted" if support_depth > 0 else "lowered", vertical_lift_mm=support_depth)
+    return record
+
+
+def mesh_arrays_lps(mesh_path, coordinate_system):
+    """Vertices (CT LPS, mm) and faces of an STL documented in RAS or LPS."""
+    from trimesh import load_mesh
+    mesh = load_mesh(str(mesh_path), process=False)
+    vertices = np.asarray(mesh.vertices, dtype=float)
+    if coordinate_system == "RAS":
+        vertices = vertices @ RAS_TO_LPS.T
+    elif coordinate_system != "LPS":
+        raise InputError("La malla debe documentar coordinate_system RAS o LPS.")
+    return vertices, np.asarray(mesh.faces, dtype=np.int64)
 
 
 def marker_in_isocenter(reference):
@@ -363,7 +451,7 @@ def resolve_registration_pose(registration, events, *, interactive=False, input_
 def validated_ct_to_table(table, patient, base_directory):
     """Validate the patient registration independently of the room calibration."""
     case = _settings(patient["ct_registration"], base_directory, "ct_registration")
-    transform, evidence = ct_to_table(case)
+    _, evidence = ct_to_table(case)  # validate the registration before reading the mesh
     mesh = Path(patient["mesh_path"])
     meta = _settings(str(mesh.with_suffix(".json")), base_directory, "metadatos de la malla TC")
     mesh_hash = sha256()
@@ -408,13 +496,20 @@ def validated_ct_to_table(table, patient, base_directory):
         raise InputError("La malla TC requiere coordenadas RAS o LPS documentadas en mm.")
     if any(patient.get(k, 0) for k in ("tilt_x_deg", "tilt_y_deg")):
         raise InputError("Declare la orientación completa en el registro TC–tablero.")
+    if "support_adjustment" not in case:
+        if patient.get("support_adjustment", True) is False:
+            case = {**case, "support_adjustment": {"status": "disabled", "vertical_lift_mm": 0.}}
+        else:
+            case = {**case, "support_adjustment": support_adjustment(case, *mesh_arrays_lps(mesh, axes))}
+    transform, link = ct_to_table(case)
+    evidence.update(link)
     patient.update(ct_registration=case, mesh_unit="mm", mesh_origin_mm=[0., 0., 0.],
                    mesh_axes_matrix=(RAS_TO_LPS if axes == "RAS" else np.eye(3)).tolist())
     status = str(case.get("status", "explicit"))
     if status != "explicit" and not status.startswith("estimated"):
         raise InputError("ct_registration.status debe ser 'explicit' o 'estimated_…'.")
     evidence.update(ct_to_table_status=status, ct_to_table_estimate=case.get("estimate"),
-                    M_T_from_C=transform.tolist())
+                    M_T_from_C=transform.tolist(), support_adjustment=case.get("support_adjustment"))
     evidence.update(mesh_input_axes=axes, surface_frame="CT_LPS_mm", mesh_sha256=digest,
                     frame_of_reference_uid=uid, table_calibration_id=table["id"],
                     ct_acquisition_position=ct.get("patient_position"),

@@ -441,7 +441,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         close_worker()
     progress("Calculando PSD y métricas de superficie...")
     metrics_started = time.perf_counter()
-    neighbourhood_limit = equipment.raw.get('max_neighbourhood_faces', 200_000)
+    neighbourhood_limit = equipment.raw.get('max_neighbourhood_faces', 0)  # 0: no limit
     if isinstance(neighbourhood_limit, bool) or not isinstance(neighbourhood_limit, int) or neighbourhood_limit < 0:
         raise InputError('max_neighbourhood_faces debe ser un entero >= 0 (0 permite el cálculo sin límite).')
     compute_neighbourhood = detailed and (surface.mesh is None or neighbourhood_limit == 0
@@ -512,7 +512,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
             "motion_matrix_unknown_readings": evidence.get("motion_matrix_unknown_readings"),
             "M_T_from_C": evidence.get("M_T_from_C"),
             "t0_origin_table_in_isocenter_mm": evidence.get("origin_reference_i_mm"),
-            "m0_readings_long_lat_height_mm": evidence.get("readings_reference_mm")}
+            "m0_readings_long_lat_height_mm": evidence.get("readings_reference_mm"),
+            "support_adjustment": evidence.get("support_adjustment")}
         registration = equipment.patient.get("ct_registration", {})
         if isinstance(registration, dict) and registration.get("anchor_ct_lps_mm") is not None:
             summary["registration_anchor_patient_mm"] = registration["anchor_ct_lps_mm"]
@@ -522,6 +523,12 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
             summary["placement_target_patient_mm"] = room_estimate["target_ct_lps_mm"]
         estimated = [name for name, status in (("TC → tablero", evidence.get("ct_to_table_status")),
                                                ("tablero → isocentro", room)) if str(status).startswith("estimated")]
+        support = evidence.get("support_adjustment") or {}
+        if support.get("status") in ("lifted", "lowered"):
+            lift = float(support["vertical_lift_mm"])
+            summary["assumptions"].append(
+                f"La malla se {'elevó' if lift > 0 else 'bajó'} {abs(lift):.0f} mm respecto al anclaje para que la "
+                "espalda apoye en la colchoneta. Ver placement_chain.support_adjustment.")
         if estimated:
             summary["assumptions"].append("Eslabones de colocación estimados, no medidos: " + ", ".join(estimated)
                                           + ". Ver placement_chain y ct_registration.")
