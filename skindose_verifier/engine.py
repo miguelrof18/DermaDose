@@ -14,6 +14,7 @@ from .config import Equipment
 from .domain import InputError, IrradiationEvent
 from .geometry import event_slices, project, beam_view, geometry_preflight, Projection
 from .irp import verify_irp
+from .missing_data import FIELD_QUALITY, field_from_kap, fill_srp, assumptions as missing_data_assumptions
 from .patient import SkinSurface, sample_patient
 from .metrics import neighbourhood_psd, dose_area_summary, surface_metrics
 from .mesh_processing import mesh_quality
@@ -141,6 +142,14 @@ def normalize(ev: IrradiationEvent, equipment: Equipment) -> IrradiationEvent:
         diameter = math.sqrt(4*float(area)/math.pi)*1000.
         updates["field_width_mm"] = updates["field_height_mm"] = diameter
         q["field_size"] = "circle_diameter_from_collimated_field_area"
+    reference = ev.field_reference or g["field_reference"]
+    distance = updates.get("sid_mm", ev.sid_mm) if reference == "detector" else updates.get("sod_mm", ev.sod_mm)
+    estimated = field_from_kap(ev, shape, distance, updates.get("srp_mm", ev.srp_mm))
+    if estimated is not None:
+        size, audit = estimated
+        updates["field_width_mm"] = updates["field_height_mm"] = size
+        updates["original"] = {**ev.original, "field_from_kap": audit}
+        q["field_size"] = FIELD_QUALITY
     system = g["table_coordinates"]
     if ev.table_system != system:
         keys = ("table_x_iso", "table_y_iso", "table_z_iso") if system == "isocenter" else (
@@ -172,7 +181,7 @@ def normalize(ev: IrradiationEvent, equipment: Equipment) -> IrradiationEvent:
                 raise InputError("table_matrix no permite transformar las coordenadas de mesa.") from exc
             updates["table_mm"] = tuple(converted.tolist())
             updates["table_system"] = system
-            updates["original"] = {**ev.original, "table_coordinate_conversion": {
+            updates["original"] = {**updates.get("original", ev.original), "table_coordinate_conversion": {
                 "source_system": "isocenter", "source_mm": position.tolist(),
                 "target_system": system, "target_mm": converted.tolist(),
                 "room_position_mm": room_position.tolist(),
@@ -319,8 +328,10 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
     uids = [event.uid for event in events]
     if len(set(uids)) != len(uids):
         raise InputError("UID de evento repetido; no se duplicará su dosis.")
-    if equipment.raw.get("azurion_profile"):
-        from .azurion import prepare_events
+    # Reference-point definition (113780) first: it is the device's own statement.
+    events = fill_srp(events, equipment)
+    from .research_policy import research_policy, prepare_events
+    if research_policy(equipment.raw):
         # Enforce the same profile policy for Python callers and the CLI.
         # Research table registration must not mutate the caller's configuration.
         equipment = replace(equipment, raw=deepcopy(equipment.raw))
@@ -524,7 +535,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                             [("Malla de caras de resolución desigual. La precisión física del registro requiere verificación independiente."
                               if equipment.registered_frames else
                               "Malla suministrada: procedencia anatómica y registro no verificados; resolución desigual de caras")]
-                            if surface.kind == "mesh" else []),
+                            if surface.kind == "mesh" else []) + missing_data_assumptions(events),
     }
     if preflight is not None:
         summary["geometry_preflight"] = {k: v for k, v in preflight.items() if k != "events"}

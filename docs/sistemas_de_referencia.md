@@ -43,7 +43,7 @@ El punto diana se elige en este orden:
 3. Un punto al nivel cardiaco, 180 mm caudal al anclaje posterior de hombros y a media profundidad.
 4. El centro geométrico de la malla, marcado como tal.
 
-El lanzador (`python -m skindose_verifier.example_runner CASO`) aplica esta tabla. Solo estima si el perfil declara `azurion_profile.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
+El lanzador (`python -m skindose_verifier.example_runner CASO`) aplica esta tabla. Solo estima si el perfil declara `research_policy.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
 
 Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia kerma_weighted|first|max_kerma|N` (por defecto `kerma_weighted`: el evento más próximo a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo), `--registro-tc`, `--mesa` y `--sin-ajuste-apoyo`.
 
@@ -65,11 +65,13 @@ Las ganancias coinciden con 1 mm/mm dentro de la tolerancia de centrado de la c�
 2. Ejecuta:
 
 ```powershell
-python -m skindose_verifier.table_calibration serie.dcm --perfil config/mesa_azurion_hemodinamica_1.json `
-    --movimiento 4:izquierda:100 --movimiento 5:arriba --movimiento 6:cabecera:150 --out mesa_medida.json
+python -m skindose_verifier.table_calibration serie.dcm --perfil config/perfil_azurion_hemodinamica_1.json `
+    --movimiento 4:izquierda:100 --movimiento 5:arriba --movimiento 6:cabecera:150 --out perfil_medido.json
 ```
 
 `EVENTO` es el número del evento en el RDSR; se compara con el anterior, o con `BASE>EVENTO`. Sin recorrido medido se supone ganancia unitaria y queda registrado. El perfil nuevo no sobrescribe el anterior.
+
+`--perfil` admite el perfil del equipo en formato simplificado (se sustituye `table.readings_to_motion` y su `source` describe las tomas), una configuración interna con `geometry.table_calibration` escrita dentro, o un perfil de mesa separado del formato anterior a 0.10.0. La salida conserva el formato de la entrada. Las columnas no medidas quedan como estaban.
 
 ## Referencia de sala medida
 

@@ -29,7 +29,7 @@ def test_azurion_profile_matches_internal_profile():
     for key in ("source_to_isocenter_mm", "source_to_irp_mm", "field_reference", "collimation_shape"):
         assert new["geometry"][key] == old["geometry"][key]
     tc = new["geometry"]["table_calibration"]
-    old_tc = json.loads((ROOT/"config"/"mesa_azurion_hemodinamica_1.json").read_text(encoding="utf8"))
+    old_tc = json.loads((ROOT/"tests"/"data"/"mesa_formato_antiguo.json").read_text(encoding="utf8"))
     assert tc["motion_matrix_i_per_mm"] == old_tc["motion_matrix_i_per_mm"]
     assert tc["reference"]["marker_table_mm"] == old_tc["reference"]["marker_table_mm"]
     assert (tc["positive_primary_detector"], tc["positive_secondary_detector"]) == \

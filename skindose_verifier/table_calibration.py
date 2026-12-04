@@ -6,9 +6,14 @@ move only one table axis, note where the board moved (seen from the supine
 patient) and, if measured with a fixed room mark, how far.
 
     python -m skindose_verifier.table_calibration serie.dcm \\
-        --perfil config/mesa_azurion_hemodinamica_1.json \\
+        --perfil config/perfil_azurion_hemodinamica_1.json \\
         --movimiento 4:izquierda:100 --movimiento 5:arriba --movimiento 6:cabecera:150 \\
-        --out mesa_medida.json
+        --out perfil_medido.json
+
+--perfil accepts the equipment profile (simplified format: table.readings_to_motion
+is replaced and its "source" records the moves), an internal configuration with
+geometry.table_calibration written inline, or a separate table file of the format
+before 0.10.0. The output has the same format as the input.
 
 EVENT is the 1-based event number in the RDSR. Each move is compared with the
 previous event unless written BASE>EVENT (e.g. 3>4). Without a measured travel,
@@ -25,6 +30,7 @@ import numpy as np
 
 from .domain import InputError
 from .placement import rdsr_readings
+from .profile import is_simple_profile, load_with_parents
 from .reference_frames import READING_NAMES, _matrix_with_unknown
 
 # Directions of the board in I (x left, y down, z head) for a supine, head-first patient.
@@ -102,24 +108,68 @@ def calibrated_profile(profile: dict, events, moves) -> dict:
     return result
 
 
+def _moves_source(result: dict, rdsr_name: str) -> str:
+    parts = []
+    for entry in result["motion_matrix_evidence"]:
+        a, b = entry["events"]
+        travel = (f"recorrido {entry['travel_mm']:g} mm medido" if entry["travel_source"] == "measured"
+                  else "ganancia unidad supuesta")
+        parts.append(f"{entry['reading']}: eventos {a}→{b}, hacia {entry['observed_direction']}, {travel}")
+    return (f"Medida con python -m skindose_verifier.table_calibration sobre {rdsr_name}. "
+            + "; ".join(parts) + ". Columnas no medidas: las del perfil de partida.")
+
+
+def calibrate_document(data: dict, events, moves, base_directory: Path = Path("."),
+                       rdsr_name: str = "RDSR") -> tuple[dict, dict]:
+    """Return (updated document in its own format, calibrated table profile)."""
+    if is_simple_profile(data):
+        effective = load_with_parents(data, Path(base_directory))
+        motion = effective.get("table", {}).get("readings_to_motion")
+        start = motion["value"] if isinstance(motion, dict) and "value" in motion else motion
+        if start is None:
+            raise InputError("El perfil no tiene table.readings_to_motion (ni lo hereda).")
+        table = calibrated_profile({"motion_matrix_i_per_mm": start}, events, moves)
+        if any(v is None for row in table["motion_matrix_i_per_mm"] for v in row):
+            raise InputError("Quedan columnas de table.readings_to_motion sin valor.")
+        result = deepcopy(data)
+        result.setdefault("table", {})["readings_to_motion"] = {
+            "value": table["motion_matrix_i_per_mm"], "source": _moves_source(table, rdsr_name)}
+        return result, table
+    geometry = data.get("geometry")
+    if isinstance(geometry, dict) and "table_calibration" in geometry:
+        inline = geometry["table_calibration"]
+        if not isinstance(inline, dict):
+            raise InputError(f"geometry.table_calibration apunta a {inline}; calibre ese archivo con --perfil.")
+        table = calibrated_profile(inline, events, moves)
+        result = deepcopy(data)
+        result["geometry"]["table_calibration"] = table
+        return result, table
+    if "motion_matrix_i_per_mm" in data or "reference" in data:
+        table = calibrated_profile(data, events, moves)
+        return table, table
+    raise InputError("--perfil no es un perfil de equipo ni un perfil de mesa reconocible.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("rdsr", type=Path)
-    parser.add_argument("--perfil", type=Path, required=True, help="Perfil JSON de la mesa de partida")
+    parser.add_argument("--perfil", type=Path, required=True, help="Perfil del equipo (o configuración interna o perfil de mesa antiguo) de partida")
     parser.add_argument("--movimiento", action="append", required=True, help="[BASE>]EVENTO:SENTIDO[:RECORRIDO_MM]")
     parser.add_argument("--out", type=Path, help="Nuevo perfil de mesa; no se sobrescribe un archivo existente")
     args = parser.parse_args(argv)
     try:
         from .rdsr import read_rdsr
         events = read_rdsr(args.rdsr).events
-        profile = json.loads(args.perfil.read_text(encoding="utf-8"))
-        result = calibrated_profile(profile, events, [parse_move(m) for m in args.movimiento])
+        profile = json.loads(args.perfil.read_text(encoding="utf-8-sig"))
+        result, table = calibrate_document(profile, events, [parse_move(m) for m in args.movimiento],
+                                           args.perfil.resolve().parent, args.rdsr.name)
         text = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
         if args.out:
             with args.out.open("x", encoding="utf-8") as handle:
                 handle.write(text)
-        print(json.dumps({"motion_matrix_i_per_mm": result["motion_matrix_i_per_mm"],
-                          "motion_matrix_status": result["motion_matrix_status"]}, indent=2, ensure_ascii=False))
+        print(json.dumps({"motion_matrix_i_per_mm": table["motion_matrix_i_per_mm"],
+                          "motion_matrix_status": table["motion_matrix_status"],
+                          "motion_matrix_evidence": table["motion_matrix_evidence"]}, indent=2, ensure_ascii=False))
     except (InputError, OSError, ValueError) as exc:
         parser.exit(2, f"ERROR CONTROLADO: {exc}\n")
     return 0

@@ -219,8 +219,36 @@ def intervention_patient_position(item: Dataset):
     return entrance + posture if entrance and posture else None
 
 
+REFERENCE_POINT_DEFINITION = "113780"
+
+
+def reference_point_definitions(item: Dataset, exclude: set[int] = frozenset()) -> list[dict]:
+    """Reference Point Definition (113780): CODE from DCID 10025, or free TEXT."""
+    found = []
+    for node in nodes(item, REFERENCE_POINT_DEFINITION):
+        if id(node) in exclude:
+            continue
+        vt = str(getattr(node, "ValueType", ""))
+        if vt == "CODE" and getattr(node, "ConceptCodeSequence", None):
+            seq = node.ConceptCodeSequence[0]
+            found.append({"value_type": "CODE", "scheme": str(seq.CodingSchemeDesignator),
+                          "code": str(seq.CodeValue), "meaning": str(getattr(seq, "CodeMeaning", ""))})
+        elif vt == "TEXT":
+            found.append({"value_type": "TEXT", "text": str(getattr(node, "TextValue", ""))})
+    unique = []
+    for entry in found:
+        if entry not in unique:
+            unique.append(entry)
+    return unique
+
+
 def parse_event(item: Dataset) -> IrradiationEvent:
     orig: dict = {"intervention_patient_position": intervention_patient_position(item)}
+    definitions = reference_point_definitions(item)
+    if len(definitions) == 1:
+        orig["reference_point_definition"] = {**definitions[0], "level": "event"}
+    elif definitions:
+        orig["reference_point_definition_conflict"] = definitions
     quality: dict[str, str] = {}
     values = {}
     for field in CODE:
@@ -341,6 +369,16 @@ def read_rdsr(path: str | Path) -> RDSRData:
     seen = [e.uid for e in events]
     if len(seen) != len(set(seen)):
         raise InputError("UID de evento repetido; no se duplicará su dosis.")
+    # Accumulated X-Ray Dose (TID 10002) may declare the reference point once for
+    # the study; an event-level definition always takes precedence.
+    inside = {id(n) for event in event_nodes for n in descendants(event)}
+    study_definitions = reference_point_definitions(dataset, inside)
+    if len(study_definitions) == 1:
+        events = tuple(ev if "reference_point_definition" in ev.original or
+                       "reference_point_definition_conflict" in ev.original else
+                       replace(ev, original={**ev.original, "reference_point_definition":
+                                             {**study_definitions[0], "level": "accumulated"}})
+                       for ev in events)
     totals = {}
     for k, codes, unit_field in (
         ("ka_r", ("113728", "113729"), "ka_r_gy"),

@@ -19,7 +19,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "version", "manufacturer", "model", "geometry", "patient", "factors", "factors_by_mode", "dose_medium",
     "surface_factors", "tube_output", "tube_characterization", "rdsr_relative_standard_uncertainty",
     "allow_uniform_sweep", "sweep_samples", "allow_synthetic_device_override", "allow_historical_factor_fallback",
-    "dose_area_thresholds_gy", "validation_status", "azurion_profile", "phantom", "max_neighbourhood_faces",
+    "dose_area_thresholds_gy", "validation_status", "research_policy", "azurion_profile", "phantom", "max_neighbourhood_faces",
     "table_attenuation",
     "description", "notes", "comment"}
 

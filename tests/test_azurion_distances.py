@@ -19,7 +19,7 @@ def event(**kwargs):
 
 
 def test_strict_error_identifies_event_and_keeps_nonzero_dose():
-    with pytest.raises(InputError, match=r'evento 2/2 .*sid_mm=0.*sod_mm=0.*srp_mm=0.*0.00480598'):
+    with pytest.raises(InputError, match=r'(?i)evento 2/2 .*sid_mm=0.*sod_mm=0.*srp_mm=0.*0.00480598'):
         prepare_events([event(), event(sid_mm=0, sod_mm=0, srp_mm=0)], equipment())
 
 

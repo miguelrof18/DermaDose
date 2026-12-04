@@ -1,5 +1,23 @@
 # Cambios
 
+## 0.12.0 · diciembre de 2026
+
+### Datos que faltan en el RDSR
+
+- Si falta la distancia foco–punto de referencia (113737), se toma de la definición del punto de referencia que declara el propio RDSR (113780, en el evento o en el bloque acumulado): 113860 → SOD − 150 mm, 113861 → SID − 300 mm, 113941 → SID, 113965 → 1000 mm. Se reconoce también el texto equivalente y el que escribe Philips («15cm below BeamIsocenter»; en el RDSR del caso de demostración da 660 mm en los 99 eventos, igual que 113737). Sin definición utilizable se recurre, como antes, a eventos vecinos con la misma geometría y, ahora también con la política de investigación activa, al punto de referencia del perfil, en lugar de detener el cálculo.
+- Si faltan los dos lados y el área de la colimación (113788, 113789, 113790), el área en el punto de referencia se estima como KAP/Ka,r (haz uniforme) y se lleva al plano del campo con el inverso del cuadrado: cuadrado o círculo según el perfil. En el RDSR del caso de demostración, esta estimación da una mediana del 93,5 % del área registrada (5–95 %: 76–95 %).
+- Cada sustitución queda en la calidad del evento, en `original` y en `assumptions`. El control KAP/área de los eventos con campo estimado se marca como no independiente. Un valor presente pero inválido (cero o negativo), un solo lado de colimación o la falta de KAP o Ka,r siguen deteniendo el cálculo.
+
+### Calibración de la mesa con el perfil nuevo
+
+- `python -m skindose_verifier.table_calibration --perfil` acepta el perfil del equipo en formato simplificado (sustituye `table.readings_to_motion`, con las tomas en su `source`), una configuración interna con la mesa escrita dentro o un perfil de mesa antiguo. La salida conserva el formato de la entrada y la pantalla muestra la evidencia de cada columna.
+- Se retira `config/mesa_azurion_hemodinamica_1.json`: su contenido está en `config/perfil_azurion_hemodinamica_1.json` y en las configuraciones internas. Se conserva como dato de prueba del formato antiguo (`tests/data/mesa_formato_antiguo.json`). El lanzador ya no busca ese archivo por su nombre en la carpeta del caso; una mesa separada se indica con `--mesa`.
+
+### Motor sin referencias a una marca
+
+- El bloque interno `azurion_profile` pasa a llamarse `research_policy`, sin `name`. El nombre anterior se sigue leyendo (no ambos a la vez). La recuperación de distancias desde eventos vecinos vive en `skindose_verifier/research_policy.py`; `skindose_verifier.azurion` conserva la especificación publicada del Azurion y su inspección de compatibilidad, y sigue exportando `prepare_events`.
+- Mensajes de error y del lanzador sin la marca: «Evento i/n … distancias inválidas», «Política de investigación desactivada…», «perfil anterior a DermaDose 0.7.0». Los perfiles internos distribuidos usan `research_policy`; `audit.research_policy` sustituye a `audit.azurion_profile` en los resultados.
+
 ## 0.10.0 · diciembre de 2026
 
 ### Perfil de equipo en formato simplificado
