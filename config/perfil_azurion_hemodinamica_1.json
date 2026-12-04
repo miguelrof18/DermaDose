@@ -47,7 +47,6 @@
     "shoulders_from_head_edge_mm": 400
   },
   "dosimetry": {
-    "medium": "water",
     "surface_factors": "spectral"
   }
 }

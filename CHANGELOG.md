@@ -4,7 +4,7 @@
 
 ### Perfil de equipo en formato simplificado
 
-- Nuevo formato de perfil, independiente del fabricante: siete bloques (`device`, `geometry`, `beam`, `calibration`, `table`, `patient`, `dosimetry`) y 23 campos, todos opcionales. Lo que falta se hereda (`extends`) del perfil genérico sintético `skindose_verifier/data/perfil_generico.json`. Descripción en `docs/perfil_equipo.md`.
+- Nuevo formato de perfil, independiente del fabricante: siete bloques (`device`, `geometry`, `beam`, `calibration`, `table`, `patient`, `dosimetry`) y 22 campos, todos opcionales. Lo que falta se hereda (`extends`) del perfil genérico sintético `skindose_verifier/data/perfil_generico.json`. Descripción en `docs/perfil_equipo.md`.
 - Un valor puede llevar su origen (`{"value": …, "source": …}`); los que no lo llevan se avisan como supuestos en `configuration_warnings`. El estado del perfil queda en `validation_status`.
 - Las CHR medidas (`beam.hvl_measured`) se comparan con las tablas espectrales o de Benmakhlouf usadas; una diferencia mayor del 5 % da un aviso.
 - El perfil reúne en un fichero lo que antes estaba en el perfil del equipo y en el de la mesa: dimensiones, matriz de lecturas, referencia, transmisión y colchoneta (incluido el espesor bajo carga, que el lanzador usa en lugar del 60 % del libre).

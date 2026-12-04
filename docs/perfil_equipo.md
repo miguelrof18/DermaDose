@@ -33,8 +33,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
-| `dosimetry` | `medium` | `water` (por ahora el único). | `water` |
-| | `surface_factors` | `spectral` o `benmakhlouf_2011`. | `benmakhlouf_2011` |
+| `dosimetry` | `surface_factors` | `spectral` o `benmakhlouf_2011`. | `benmakhlouf_2011` |
 
 Comprobar un perfil y ver la configuración interna que genera:
 

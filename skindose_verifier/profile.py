@@ -34,7 +34,7 @@ FIELDS = {
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
     "patient": {"posture", "shoulders_from_head_edge_mm"},
-    "dosimetry": {"medium", "surface_factors"},
+    "dosimetry": {"surface_factors"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
 HVL_TOLERANCE = 0.05
@@ -233,8 +233,6 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
               "incident_kerma_basis": "free_in_air_without_backscatter",
               "quality_basis": "event_kvp_filtration_proxy_at_surface",
               "allow_water_phantom_approximation": True, "aluminium_policy": "fixed_plus_event"}
-    if dos["medium"] != "water":
-        raise InputError("Perfil: esta versión calcula dosis en agua (dosimetry.medium = 'water').")
     kind = dos["surface_factors"]
     if kind == "spectral":
         directory = _spectral_dataset(beam, Path(base_directory))

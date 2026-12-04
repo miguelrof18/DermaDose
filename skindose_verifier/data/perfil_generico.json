@@ -22,5 +22,5 @@
     "mattress_mm": {"free": 50, "loaded": 30}
   },
   "patient": {"posture": "supine_head_first", "shoulders_from_head_edge_mm": 400},
-  "dosimetry": {"medium": "water", "surface_factors": "benmakhlouf_2011"}
+  "dosimetry": {"surface_factors": "benmakhlouf_2011"}
 }
