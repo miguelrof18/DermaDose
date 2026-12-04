@@ -6,11 +6,41 @@ Bayer para Radimetrics (documento G.COM.RI.11.2016.0811, «Selección del fantom
 para dosis en piel», 2016).
 
 ```
-python -m skindose_verifier.example_runner CARPETA --mesh fantoma [--sexo M|F] [--edad-anios 45]
-    [--estatura-cm 170] [--peso-kg 82] [--diametro-cm 30] [--biblioteca-fantomas biblioteca.json]
+python -m skindose_verifier.example_runner CARPETA --mesh fantoma [--biblioteca-fantomas biblioteca.json]
+python -m skindose_verifier.batch_runner CARPETA_DE_CASOS --config PERFIL.json      (fantoma por defecto)
 ```
 
 En el lanzador interactivo es la opción 3 de la superficie.
+
+## El RDSR es la única entrada
+
+No se usa el TC del paciente ni ninguna otra fuente, y no hay opciones para
+dar los datos a mano. Sexo, edad, altura y peso se leen de la cabecera del
+RDSR (PatientSex, PatientAge, PatientSize, PatientWeight), y el texto del
+procedimiento de StudyDescription, PerformedProcedureStepDescription,
+ProtocolName, RequestedProcedureDescription o, si la exportación los quita,
+del procedimiento informado en el contenido del RDSR (DCM 121058).
+
+Si falta un dato, se aplica la regla de respaldo:
+
+| Dato ausente | Regla |
+|---|---|
+| Edad | Maniquí adulto |
+| Sexo | Maniquí masculino (en niños no se usa: sus maniquís no tienen sexo) |
+| Altura | Maniquí de referencia del grupo, sin escalar |
+| Peso | Maniquí de referencia del grupo, sin escalar |
+
+Cada caso anota de dónde sale cada dato en `phantom_selection.patient_data`
+(`fuente`: `rdsr` o `respaldo`, con la regla aplicada), el resumen en
+`phantom_selection.patient_data_source` (`rdsr`, `rdsr_y_respaldo` o
+`respaldo`) y las reglas usadas en `phantom_selection.fallbacks`. Se guarda en
+`resultados/seleccion_entrada.json`, en las hipótesis de la colocación de
+`resultados.json`, en la pantalla (una línea AVISO por regla) y, en lote, en
+`dermadose_lote.json`.
+
+Un RDSR anonimizado suele perder estos datos: la exportación para calcular
+debe conservarlos (y sustituir el identificador del paciente por un
+seudónimo estable).
 
 ## Reglas
 
@@ -24,17 +54,12 @@ En el lanzador interactivo es la opción 3 de la superficie.
    estatura del paciente (factor s = estatura del paciente / estatura del
    fantoma; la masa escala con s³) y se elige el de masa escalada más próxima
    al peso. En un empate, el más pequeño.
-4. **Estatura y diámetro, sin peso:** igual, con el diámetro efectivo
+4. **Estatura y diámetro, sin peso** (solo con una biblioteca y datos que lo den; el RDSR no trae diámetro): igual, con el diámetro efectivo
    escalado (diámetro del círculo con el área de la sección a la altura del
    ombligo; escala con s).
 5. **Sin datos suficientes:** el fantoma de referencia del grupo, sin escalar.
 6. **Brazos:** abajo por defecto; arriba si la descripción del estudio lo dice
    o en protocolos CHEST, ABD, THOR y PEL; abajo en HEAD, NECK y ORBIT.
-
-Sexo, edad, estatura, peso y descripción del estudio se leen de la cabecera
-DICOM del RDSR (PatientSex, PatientAge, PatientSize, PatientWeight,
-StudyDescription…). Un RDSR anonimizado no suele traerlos: se dan con las
-opciones de la línea de comandos, que tienen prioridad.
 
 El maniquí escalado se escribe en `CARPETA/fantoma/` (STL y JSON con la
 elección completa) y se coloca en el tablero igual que el XCAT: anclaje en la

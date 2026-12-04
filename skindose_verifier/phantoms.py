@@ -15,6 +15,11 @@ Follows Bayer's document "Selección del fantoma para dosis en piel"
 5. Arms down by default; arms up for CHEST, ABD, THOR and PEL protocols or when
    the study description says so; arms down for HEAD, NECK and ORBIT.
 
+The RDSR is the only input: sex, age, height, weight and the procedure text are
+read from it, and every value records whether it came from the RDSR or from a
+fallback rule (no age: adult; no sex: male; no height or weight: the reference
+phantom of the group, unscaled).
+
 The age limits between groups are not given in Bayer's document; DermaDose uses
 the midpoints between the group ages (0, 1, 4, 8, 12 and 15 years).
 
@@ -145,16 +150,41 @@ def select_phantom(patient: Patient, library: list[dict]) -> dict:
         report = {"method": "fantoma de referencia del grupo (faltan " + " y ".join(missing) + ")"}
         if key is not None:
             warnings.append(f"Ningún fantoma del grupo declara {key}; se usa el de referencia.")
+    sources = patient_data_sources(patient)
     return {"phantom": chosen, "scale": scale, "age_group": group, "sex": sex, "arms": arms,
-            "arms_reason": arms_reason, "candidates": len(candidates), **report, "warnings": warnings}
+            "arms_reason": arms_reason, "candidates": len(candidates), **report, "warnings": warnings,
+            "patient_data": sources["datos"], "patient_data_source": sources["fuente"],
+            "fallbacks": sources["respaldos"]}
 
 
-def patient_from_rdsr(header: dict, **overrides) -> Patient:
-    """Patient data from the RDSR header, replaced by any explicit value."""
-    values = dict(sex=header.get("sex"), age_years=header.get("age_years"), height_cm=header.get("height_cm"),
-                  weight_kg=header.get("weight_kg"), diameter_cm=None, description=header.get("description", ""))
-    values.update({k: v for k, v in overrides.items() if v is not None})
-    return Patient(**values)
+def patient_from_rdsr(header: dict) -> Patient:
+    """Patient data from the RDSR header only: the RDSR is the single input.
+
+    There is no other source and no manual override; a value that the RDSR does
+    not give is left empty and the selection applies its fallback rule.
+    """
+    return Patient(sex=header.get("sex"), age_years=header.get("age_years"), height_cm=header.get("height_cm"),
+                   weight_kg=header.get("weight_kg"), diameter_cm=None, description=header.get("description", ""))
+
+
+def patient_data_sources(patient: Patient) -> dict:
+    """Where each value used for the selection comes from: the RDSR or a fallback rule."""
+    group = age_group(patient.age_years)
+    rows = {}
+
+    def put(name, value, rule):
+        rows[name] = ({"valor": value, "fuente": "rdsr"} if value is not None
+                      else {"valor": None, "fuente": "respaldo", "regla": rule})
+
+    put("edad_anios", patient.age_years, "sin edad: maniquí adulto")
+    put("sexo", patient.sex, "sin sexo: maniquí masculino" if group == "adult"
+        else "sin sexo: no se usa (maniquí pediátrico sin sexo)")
+    put("altura_cm", patient.height_cm, "sin altura: maniquí de referencia del grupo, sin escalar")
+    put("peso_kg", patient.weight_kg, "sin peso: maniquí de referencia del grupo, sin escalar")
+    sources = {r["fuente"] for r in rows.values()}
+    overall = "rdsr" if sources == {"rdsr"} else ("respaldo" if sources == {"respaldo"} else "rdsr_y_respaldo")
+    return {"datos": rows, "fuente": overall,
+            "respaldos": [r["regla"].replace(":", " en el RDSR:", 1) for r in rows.values() if r["fuente"] == "respaldo"]}
 
 
 def parse_age(value: str | None) -> float | None:
@@ -215,4 +245,8 @@ def describe(selection: dict) -> str:
             f"{selection['method']}")
     if selection["scale"] != 1.0:
         text += f"; escalado ×{selection['scale']:.3f} en 3D"
+    source = {"rdsr": "todos del RDSR", "respaldo": "ninguno en el RDSR, reglas de respaldo",
+              "rdsr_y_respaldo": "parte del RDSR, parte de reglas de respaldo"}.get(selection.get("patient_data_source"))
+    if source:
+        text += f"; datos del paciente: {source}"
     return text

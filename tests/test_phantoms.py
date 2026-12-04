@@ -70,3 +70,48 @@ def test_bundled_library_and_scaled_mesh(tmp_path):
     assert np.allclose(meta["posterior_shoulder_midline_mm"],
                        np.asarray(src_meta["posterior_shoulder_midline_mm"])*sel["scale"])
     assert meta["phantom_selection"]["phantom_id"] == "XCAT50_M"
+
+
+def test_rdsr_is_the_only_input_and_each_value_records_its_source():
+    from skindose_verifier.phantoms import patient_data_sources, patient_from_rdsr
+    full = patient_from_rdsr({"sex": "F", "age_years": 60., "height_cm": 160., "weight_kg": 70.})
+    sel = select_phantom(full, LIB)
+    assert sel["patient_data_source"] == "rdsr" and sel["fallbacks"] == []
+    assert all(row["fuente"] == "rdsr" for row in sel["patient_data"].values())
+    # Nothing in the RDSR: adult, male, reference phantom unscaled, and every fallback is written down.
+    empty = select_phantom(patient_from_rdsr({}), LIB)
+    assert empty["phantom"]["id"] == "M73" and empty["scale"] == 1.0 and empty["patient_data_source"] == "respaldo"
+    assert empty["patient_data"]["edad_anios"]["regla"] == "sin edad: maniquí adulto"
+    assert empty["patient_data"]["sexo"]["regla"] == "sin sexo: maniquí masculino"
+    assert empty["patient_data"]["altura_cm"]["regla"].startswith("sin altura: maniquí de referencia")
+    assert len(empty["fallbacks"]) == 4
+    # Height and weight but no sex: male of the right build, sex recorded as a fallback.
+    partial = select_phantom(patient_from_rdsr({"age_years": 50., "height_cm": 176., "weight_kg": 86.}), LIB)
+    assert partial["phantom"]["id"] == "M86" and partial["patient_data_source"] == "rdsr_y_respaldo"
+    assert partial["fallbacks"] == ["sin sexo en el RDSR: maniquí masculino"]
+    # Height without weight: reference phantom, and the rule says why.
+    no_weight = patient_data_sources(patient_from_rdsr({"height_cm": 170.}))
+    assert no_weight["datos"]["peso_kg"]["regla"].startswith("sin peso")
+    # Children: sex is not used.
+    child = patient_data_sources(patient_from_rdsr({"age_years": 8.}))
+    assert "no se usa" in child["datos"]["sexo"]["regla"]
+    with pytest.raises(TypeError):
+        patient_from_rdsr({}, sex="F")   # no manual overrides
+
+
+def test_patient_header_reads_procedure_reported(tmp_path):
+    import pydicom
+    from skindose_verifier.rdsr import patient_header
+    from skindose_verifier.synthetic import coded, item, make_synthetic_rdsr
+    ds = pydicom.dcmread(make_synthetic_rdsr(tmp_path/"r.dcm"))
+    for name in ("StudyDescription", "PerformedProcedureStepDescription", "ProtocolName",
+                 "RequestedProcedureDescription", "PatientSex", "PatientAge", "PatientSize", "PatientWeight"):
+        if name in ds:
+            delattr(ds, name)
+    ds.ContentSequence[0].ContentSequence.append(
+        item("CODE", "121058", "Procedure reported", value_code=coded("CHEST-ANGIO", "Chest angiography", "99X")))
+    ds.PatientSex, ds.PatientAge, ds.PatientSize, ds.PatientWeight = "F", "064Y", "1.62", "58"
+    header = patient_header(ds)
+    assert header["description"] == "Chest angiography"
+    assert header == {"sex": "F", "age_years": 64., "height_cm": pytest.approx(162.), "weight_kg": 58.,
+                      "description": "Chest angiography"}

@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.11.1 · diciembre de 2026
+
+### El RDSR es la única entrada
+
+- Sexo, edad, altura y peso para elegir el maniquí de la familia se leen solo de la cabecera del RDSR. Se retiran `--sexo`, `--edad-anios`, `--estatura-cm`, `--peso-kg` y `--diametro-cm` del lanzador y el parámetro `patient` de `prepare_example`; `patient_from_rdsr` ya no admite valores que sustituyan a los del RDSR.
+- Si falta un dato se aplica la regla de respaldo: sin edad, maniquí adulto; sin sexo, masculino; sin altura o sin peso, el maniquí de referencia del grupo sin escalar.
+- Cada caso anota de dónde sale cada dato (`phantom_selection.patient_data`, `patient_data_source` y `fallbacks`): en `seleccion_entrada.json`, en las hipótesis de la colocación, en pantalla y en el resumen del lote.
+- El texto del procedimiento (para la posición de los brazos) se toma también del procedimiento informado del contenido del RDSR (DCM 121058) cuando la exportación quita las descripciones de la cabecera.
+- `batch_runner` calcula por defecto sobre el maniquí de la familia (`--malla fantoma`) y su resumen incluye el maniquí y la fuente de los datos.
+
 ## 0.11.0 · diciembre de 2026
 
 ### Maniquí elegido según el paciente (método de Radimetrics)

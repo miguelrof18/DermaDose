@@ -1,4 +1,10 @@
-"""Run DermaDose on one folder per patient, without interactive prompts."""
+"""Run DermaDose on one folder per patient, without interactive prompts.
+
+By default each case is calculated on the phantom of the family chosen from the
+sex, age, height and weight in its RDSR (the RDSR is the only input). The summary
+records, per case, the phantom and whether its data came from the RDSR or from
+fallback rules.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -11,6 +17,8 @@ def main(argv=None):
     parser.add_argument("root", type=Path)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--malla", choices=("fantoma", "patient", "xcat"), default="fantoma",
+                        help="Superficie: maniquí de la familia según el RDSR (por defecto), malla propia o XCAT")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     config = args.config.resolve()
@@ -20,7 +28,7 @@ def main(argv=None):
     summary = []
     for case in cases:
         command = [sys.executable, "-m", "skindose_verifier.example_runner", str(case),
-                   "--mesh", "patient", "--config", str(config)]
+                   "--mesh", args.malla, "--config", str(config)]
         if args.prepare_only:
             command.append("--prepare-only")
         audit_file = case / "resultados" / "seleccion_entrada.json"
@@ -38,6 +46,9 @@ def main(argv=None):
                              == "insufficient_information" else "error"),
                             placement=audit.get("registration_status"),
                             reason=audit.get("registration_note"),
+                            phantom=(audit.get("phantom_selection") or {}).get("phantom_id"),
+                            patient_data_source=(audit.get("phantom_selection") or {}).get("patient_data_source"),
+                            fallbacks=(audit.get("phantom_selection") or {}).get("fallbacks"),
                             log=str(case / "dermadose_lote.log")))
         (root / "dermadose_lote.json").write_text(
             json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
