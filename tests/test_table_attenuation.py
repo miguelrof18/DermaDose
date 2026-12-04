@@ -47,7 +47,7 @@ def test_hvl_tables_from_both_dataset_formats():
 def test_profile_copy_uses_table_total_and_loads():
     path = REPO/"config"/"azurion_benmakhlouf_spekpy.json"
     profile = json.loads(path.read_text(encoding="utf8"))
-    out = profile_with_hvl_table(profile, path.parent, t0_reference=0.8, kvp_ref=70, cu_ref=0.4)
+    out = profile_with_hvl_table(profile, path.parent, t0_reference=0.8, kvp_ref=70, cu_ref=0.4, al_with_cu_mm=1.0)
     assert "table_total" in out["factors"] and "table_normal" not in out["factors"]
     from skindose_verifier.config import Factor
     f = Factor.from_dict("table_total", out["factors"]["table_total"])
@@ -55,3 +55,11 @@ def test_profile_copy_uses_table_total_and_loads():
     assert float(f.evaluate(kvp=110., filtration_mm_cu=0.4, table_angle_deg=0.)) > 0.8
     with pytest.raises(InputError):
         profile_with_hvl_table(profile, path.parent, thickness_mm=3., t0_reference=0.8)
+
+
+def test_aluminium_with_cu_only_in_filtered_columns():
+    ben = HVLTable(DATA/"benmakhlouf_2011")
+    kvp, cu, h = ben.grid(3.1, 1.0)
+    i = list(kvp).index(80.)
+    assert h[i, 0] == pytest.approx(3.12)                       # no Cu: fixed 3.1 mm Al only
+    assert h[i, list(cu).index(0.2)] == pytest.approx(ben.at(80, 0.2, 4.1))

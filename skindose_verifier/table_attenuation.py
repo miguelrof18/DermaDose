@@ -17,7 +17,10 @@ Usage (writes a profile copy whose table factor is the HVL model):
 
     python -m skindose_verifier.table_attenuation PERFIL.json SALIDA.json
         [--espesor-carbono-mm T | --t0-referencia 0.8 --kvp-ref 70 --cu-ref 0.4]
-        [--al-anadido-mm 1.0] [--densidad-g-cm3 1.78]
+        [--al-con-cu-mm 1.0] [--densidad-g-cm3 1.78]
+
+--al-con-cu-mm is the aluminium that the equipment adds together with each Cu
+filter (Philips Azurion: 1.0 mm); beams without Cu use the profile's fixed Al.
 """
 from __future__ import annotations
 
@@ -142,15 +145,19 @@ class HVLTable:
                              f"({al.min()}–{al.max()}); no se extrapola.")
         return float(np.interp(total_al_mm, al, [covered[a] for a in al]))
 
-    def grid(self, total_al_mm: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """(kvp, cu, hvl[kvp, cu]) on the largest grid covered at this total Al."""
+    def grid(self, fixed_al_mm: float, al_with_cu_mm: float = 0.) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(kvp, cu, hvl[kvp, cu]) on the largest covered grid.
+
+        Total Al = fixed_al_mm, plus al_with_cu_mm in the columns with Cu > 0.
+        """
+        al = lambda c: fixed_al_mm + (al_with_cu_mm if c > 0 else 0.)
         kvp = sorted({k for fam in self.families.values() for k in fam})
         cu = sorted({c for fam in self.families.values() for k in fam.values() for c in k[0]})
-        ok_k = [k for k in kvp if all(self._safe(k, c, total_al_mm) for c in [0.])]
-        ok_c = [c for c in cu if all(self._safe(k, c, total_al_mm) for k in ok_k)]
-        if len(ok_k) < 2 or len(ok_c) < 2:
-            raise InputError(f"No hay una rejilla de CHR con {total_al_mm} mm de Al total.")
-        h = np.array([[self.at(k, c, total_al_mm) for c in ok_c] for k in ok_k])
+        ok_k = [k for k in kvp if self._safe(k, 0., al(0.))]
+        ok_c = [c for c in cu if all(self._safe(k, c, al(c)) for k in ok_k)]
+        if len(ok_k) < 2 or len(ok_c) < 2 or ok_c[0] != 0.:
+            raise InputError(f"No hay una rejilla de CHR con {fixed_al_mm} mm de Al fijo.")
+        h = np.array([[self.at(k, c, al(c)) for c in ok_c] for k in ok_k])
         return np.array(ok_k), np.array(ok_c), h
 
     def _safe(self, kvp, cu, al) -> bool:
@@ -161,11 +168,11 @@ class HVLTable:
             return False
 
 
-def table_total_factor(hvl: HVLTable, total_al_mm: float, thickness_mm: float,
+def table_total_factor(hvl: HVLTable, fixed_al_mm: float, thickness_mm: float,
                        density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3, angle_step_deg: float = 1.,
-                       note: str = "") -> dict:
-    """``table_total`` factor over (kvp, filtration_mm_cu, table_angle_deg) at one total Al."""
-    kvp, cu, h = hvl.grid(total_al_mm)
+                       note: str = "", al_with_cu_mm: float = 0.) -> dict:
+    """``table_total`` factor over (kvp, filtration_mm_cu, table_angle_deg)."""
+    kvp, cu, h = hvl.grid(fixed_al_mm, al_with_cu_mm)
     angles = np.arange(0., 90. + angle_step_deg/2, angle_step_deg)
     grid = transmission(h[:, :, None], thickness_mm, angles[None, None, :], density_g_cm3)
     return {
@@ -174,7 +181,8 @@ def table_total_factor(hvl: HVLTable, total_al_mm: float, thickness_mm: float,
         "identifier": f"HVL-CARBON-{thickness_mm:.2f}MM",
         "provenance": (f"hvl_attenuation_model: T = exp(-mu/rho_C(E_eff(HVL1)) * {density_g_cm3} g/cm3 * "
                        f"{thickness_mm:.3f} mm / cos(theta)), theta held at {ANGLE_LIMIT_DEG:.0f} deg beyond it; "
-                       f"E_eff from HVL1 in Al; HVL1 from {hvl.dataset} with {total_al_mm} mm Al total. "
+                       f"E_eff from HVL1 in Al; HVL1 from {hvl.dataset} with {fixed_al_mm} mm Al fixed "
+                       f"+ {al_with_cu_mm} mm Al with each Cu filter. "
                        f"{SOURCE}. Narrow-beam: no scatter build-up. {note}").strip(),
         "relative_standard_uncertainty": None,
     }
@@ -182,7 +190,7 @@ def table_total_factor(hvl: HVLTable, total_al_mm: float, thickness_mm: float,
 
 def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm: float | None = None,
                            t0_reference: float | None = None, kvp_ref: float = 70., cu_ref: float = .4,
-                           added_al_mm: float = 1., density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3) -> dict:
+                           al_with_cu_mm: float = 0., density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3) -> dict:
     """Copy of ``profile`` with table_normal/table_angular replaced by the HVL ``table_total`` factor."""
     sf = profile.get("surface_factors") or {}
     if "dataset_directory" not in sf or "inherent_al_mm" not in sf:
@@ -191,12 +199,13 @@ def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm:
     if not directory.is_absolute():
         directory = (Path(base_directory)/directory).resolve()
     hvl = HVLTable(directory)
-    total_al = round(float(sf["inherent_al_mm"]) + added_al_mm, 6)
+    fixed_al = float(sf["inherent_al_mm"])
+    ref_al = fixed_al + (al_with_cu_mm if cu_ref > 0 else 0.)
     if (thickness_mm is None) == (t0_reference is None):
         raise InputError("Indique el espesor de carbono o la transmisión de referencia, no ambos.")
     note = ""
     if thickness_mm is None:
-        hvl_ref = hvl.at(kvp_ref, cu_ref, total_al)
+        hvl_ref = hvl.at(kvp_ref, cu_ref, ref_al)
         thickness_mm = equivalent_thickness_mm(t0_reference, hvl_ref, density_g_cm3)
         note = (f"Thickness chosen so that T = {t0_reference} at {kvp_ref} kV, {cu_ref} mm Cu "
                 f"(HVL1 {hvl_ref:.2f} mm Al) at normal incidence.")
@@ -204,9 +213,10 @@ def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm:
     factors = out["factors"]
     for key in ("table_normal", "table_angular"):
         factors.pop(key, None)
-    factors["table_total"] = table_total_factor(hvl, total_al, thickness_mm, density_g_cm3, note=note)
+    factors["table_total"] = table_total_factor(hvl, fixed_al, thickness_mm, density_g_cm3, note=note,
+                                                  al_with_cu_mm=al_with_cu_mm)
     out["table_attenuation_model"] = {"model": "hvl_carbon_fibre", "thickness_mm": thickness_mm,
-                                      "density_g_cm3": density_g_cm3, "added_al_mm_assumed": added_al_mm,
+                                      "density_g_cm3": density_g_cm3, "al_with_cu_mm": al_with_cu_mm,
                                       "reference": note or "explicit thickness"}
     return out
 
@@ -220,13 +230,14 @@ def main(argv=None) -> int:
     g.add_argument("--t0-referencia", type=float)
     p.add_argument("--kvp-ref", type=float, default=70.)
     p.add_argument("--cu-ref", type=float, default=.4)
-    p.add_argument("--al-anadido-mm", type=float, default=1.)
+    p.add_argument("--al-con-cu-mm", type=float, default=0.,
+                   help="Al que el equipo añade con cada filtro de Cu (Azurion: 1.0)")
     p.add_argument("--densidad-g-cm3", type=float, default=CARBON_FIBRE_DENSITY_G_CM3)
     a = p.parse_args(argv)
     profile = json.loads(a.perfil.read_text(encoding="utf8"))
     out = profile_with_hvl_table(profile, a.perfil.parent, thickness_mm=a.espesor_carbono_mm,
                                  t0_reference=a.t0_referencia, kvp_ref=a.kvp_ref, cu_ref=a.cu_ref,
-                                 added_al_mm=a.al_anadido_mm, density_g_cm3=a.densidad_g_cm3)
+                                 al_with_cu_mm=a.al_con_cu_mm, density_g_cm3=a.densidad_g_cm3)
     # Relative paths in the copy keep pointing at the same files.
     if a.salida.parent.resolve() != a.perfil.parent.resolve():
         sf = out.get("surface_factors", {})
