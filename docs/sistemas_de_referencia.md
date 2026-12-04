@@ -45,7 +45,7 @@ El punto diana se elige en este orden:
 
 El lanzador (`python -m skindose_verifier.example_runner CASO`) aplica esta tabla. Solo estima si el perfil declara `azurion_profile.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
 
-Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia first|max_kerma|N`, `--registro-tc`, `--mesa` y `--sin-ajuste-apoyo`.
+Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia kerma_weighted|first|max_kerma|N` (por defecto `kerma_weighted`: el evento más próximo a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo), `--registro-tc`, `--mesa` y `--sin-ajuste-apoyo`.
 
 ## Lecturas de mesa del Azurion
 
@@ -80,6 +80,8 @@ Para sustituir la estimación de `t_0` por una medida, con la mesa nivelada y qu
 3. Localiza el marcador en I con `marker_isocenter_mm` o con `calibrated_views`: dos o más vistas con su matriz de proyección I → píxel y el píxel observado.
 
 Con estos datos, `table_placement` pasa de `estimated_reference` a `marker_reference`.
+
+La calibración de regla de Radimetrics sirve como marcador virtual: cada medida da el isocentro en un eje del tablero junto con la lectura de ese eje, y como cada lectura mueve la mesa en un solo eje, las tres se combinan en un único `marker_table_mm` con `marker_isocenter_mm = (0, 0, 0)`. El perfil del Azurion de Hemodinámica 1 la usa: `marker_table_mm = (−232,5, −155, −202,5)` con las lecturas (88, 694, 887). Con una referencia medida, la posición del mapa en el paciente depende de la distancia cabecera–hombros y del anclaje en la piel; ya no se supone que el punto diana estaba en el isocentro.
 
 ## Apoyo sobre la colchoneta
 

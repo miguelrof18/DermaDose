@@ -72,9 +72,11 @@
       ],
       "motion_note": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Filas: desplazamiento en I (x izquierda, y abajo, z cabecera) por mm de lectura. Longitudinal y altura: valores nominales de Radimetrics (D59, D61). Lateral: +1 hacia la cabecera, establecido con desplazamientos de mesa conocidos en RDSR externos del Azurion (ganancia unitaria dentro de ±1 cm; detalle en la memoria). Las tres columnas coinciden con la definición DICOM salvo la altura, que en el Azurion crece hacia arriba. Confirmar la ganancia con python -m skindose_verifier.table_calibration y las tomas 4–6 de «Calibración geométrica».",
       "reference": {
-        "readings_long_lat_height_mm": null,
-        "marker_table_mm": null,
-        "marker_isocenter_mm": null
+        "readings_long_lat_height_mm": [88.0, 694.0, 887.0],
+        "marker_table_mm": [-232.5, -155.0, -202.5],
+        "marker_isocenter_mm": [0.0, 0.0, 0.0],
+        "status": "measured_radimetrics_ruler_calibration",
+        "provenance": "Calibración Radimetrics de la sala (hoja «Calibración Radimetrics»). Marcador virtual: el isocentro expresado en el tablero, eje por eje. Cabeza–pies: regla con el 0 en el borde de cabecera, arco a 0/0 grados, centro de imagen en 202,5 mm con la lectura lateral (113752) en 694. Izquierda–derecha: regla con el 0 en el borde derecho del paciente (lado del médico) y valores hacia dentro, centro de imagen en 17,5 mm con la lectura longitudinal (113751) en 88: x = -(250 - 17,5) = -232,5 mm. Altura: regla vertical con el 0 en la cara superior del tablero, vista lateral (90 grados), centro de imagen en 155 mm con la altura (113753) en 887. Las tres lecturas se combinan porque cada una mueve la mesa en un solo eje (motion_matrix_i_per_mm). Supone fija la posición longitudinal del arco (Beam = 1000 mm en la medida)."
       },
       "motion_matrix_status": {
         "longitudinal (DCM 113751)": "nominal_radimetrics_D59_left_unit_gain_sign_verified_external_rdsr",

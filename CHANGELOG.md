@@ -15,6 +15,26 @@
 - La búsqueda empieza por los discos que contienen caras con al menos la mitad del máximo, con cota superior exacta, y ya no necesita el grafo completo de caras: `max_neighbourhood_faces` pasa a 0 (sin límite) por defecto y la PSD en 1 cm² se calcula también en mallas de cientos de miles de caras.
 - Ante empates se prefiere el disco con área más próxima a 1 cm², lejos de los bordes de la malla. `RESUMEN.md` muestra la PSD en 1 cm².
 
+### Referencia de mesa medida en el Azurion de Hemodinámica 1
+
+- Los perfiles del Azurion (`config/mesa_azurion_hemodinamica_1.json`, `config/azurion_benmakhlouf_spekpy.json` y `examples/ejemplo/equipo_azurion.json`) llevan la referencia tablero–isocentro medida con la calibración de regla de Radimetrics: isocentro a 202,5 mm de la cabecera con la lectura lateral en 694, a 17,5 mm del borde derecho del paciente con la longitudinal en 88 y a 155 mm sobre el tablero con la altura en 887. El lanzador ya no estima `t_0` ni `m_0` en esta sala; la colocación pasa de `estimated_target_at_isocenter` a `measured_marker`.
+- Con la referencia medida, la altura del mapa en el paciente depende del registro TC–tablero: la distancia cabecera–hombros y el anclaje marcado en la piel de la espalda deben corresponder al paciente.
+
+### Ejemplo, referencia de mesa y anclaje
+
+- El evento de referencia de la mesa pasa a ser `kerma_weighted`: el evento más cercano a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo. Antes era el primer evento. `--evento-referencia first|max_kerma|N` sigue disponible.
+- Errores claros cuando:
+  - el perfil Azurion es anterior a 0.7.0;
+  - el anclaje de hombros no es coherente con la malla;
+  - la distancia hombros–cabecera es menor de 150 mm (por ejemplo, 40 escrito en cm); en este caso también se rechaza al exportar desde DermaDose Surface.
+- El visor 3D distingue el punto diana del anclaje del registro.
+
+### Isodosis visibles sobre la malla
+
+- `mapa_3d.png` con malla: vistas ortogonales posterior, anterior y laterales con oclusión real (z-buffer) e isodosis del 25, 50 y 75 % del máximo. Antes, con más de 200 000 caras, era una nube de puntos muestreados sin oclusión y la piel anterior tapaba los campos de la espalda.
+- Visor interactivo: las curvas de isodosis se separan de la piel 1–2 mm a lo largo de la normal, para que la superficie no las tape a trozos. Cada curva lleva además un contorno de contraste para leerse sobre toda la paleta.
+- Solo cambia la representación: la dosis calculada es la misma.
+
 ## 0.8.1 · noviembre de 2026
 
 ### Corrección angular de la transmisión de mesa
