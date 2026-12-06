@@ -34,6 +34,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
 | `dosimetry` | `surface_factors` | `spectral` o `benmakhlouf_2011`. | `benmakhlouf_2011` |
+| | `scatter_kernel` | `true` o `{margin_mm, grid_mm, length_cm}`: reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
 
 Comprobar un perfil y ver la configuración interna que genera:
 

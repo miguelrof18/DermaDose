@@ -323,6 +323,9 @@ def main(argv=None):
     parser.add_argument('--registro-tc', type=Path, help='Registro JSON del TC de este caso en el tablero')
     parser.add_argument('--sin-ajuste-apoyo', action='store_true',
                         help='No elevar ni bajar la malla para apoyar la espalda en la colchoneta (reproduce cálculos anteriores)')
+    parser.add_argument('--dispersion-fuera-campo', action='store_true',
+                        help='Repartir la retrodispersión con el núcleo calibrado con las tablas k_BS '
+                             '(bordes del campo y piel vecina; docs/dispersion_fuera_campo.md)')
     for flag in ('interactive','prepare-only','open-viewer'):
         parser.add_argument('--'+flag, action='store_true')
     args = parser.parse_args(argv)
@@ -364,6 +367,8 @@ def main(argv=None):
                                       else 'Eslabones estimados: ' + ', '.join(placement['estimated_links'])
                                       + '. Resultado de investigación; la colocación no está calibrada.')
         base = Path(audit['source_config']).parent
+        if args.dispersion_fuera_campo and not data.get('scatter_kernel'):
+            data['scatter_kernel'] = {'enabled': True}
         equipment = Equipment.from_dict(data, base_directory=base)
         evidence = equipment.registered_frames.evidence
         geometry_check = evidence.get('ct_slice_geometry')

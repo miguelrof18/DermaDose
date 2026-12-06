@@ -34,7 +34,7 @@ FIELDS = {
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
     "patient": {"posture", "shoulders_from_head_edge_mm"},
-    "dosimetry": {"surface_factors"},
+    "dosimetry": {"surface_factors", "scatter_kernel"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
 HVL_TOLERANCE = 0.05
@@ -247,6 +247,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     else:
         raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral' o 'benmakhlouf_2011'.")
     hvl_rows, hvl_warnings = _hvl_report(beam, directory)
+    kernel = dos.get("scatter_kernel", False)
 
     tr = tab["transmission"]
     attenuation = {"model": "hvl_carbon_fibre", "t0_reference": float(_value(tr["t0"])),
@@ -273,6 +274,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         "factors": {"cf": _cf_factor(cal["cf"])},
         "table_attenuation": attenuation,
         "surface_factors": surface,
+        **({"scatter_kernel": kernel} if kernel not in (None, False) else {}),
         "rdsr_relative_standard_uncertainty": None, "allow_uniform_sweep": False,
         "research_policy": {"allow_research_assumptions": True,
                             "notes": "Comportamiento genérico de investigación: recupera distancias de eventos vecinos."},

@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.13.0 · diciembre de 2026
+
+### Retrodispersión en los bordes y fuera del campo (opcional)
+
+- Nueva opción `scatter_kernel` (configuración interna) y `dosimetry.scatter_kernel` (perfil), desactivada por defecto. Con ella la dosis en piel es k_f·(P + S), donde S convoluciona el kerma incidente con un núcleo exp(−r/λ)/r. Baja la dosis hacia los bordes y esquinas del campo, la extiende a la piel vecina y la suma donde los campos se tocan.
+- El núcleo se calibra con las tablas que ya se usan: λ se ajusta, para cada calidad de haz, a la curva k_BS(lado) de Benmakhlouf 2011 o de las tablas derivadas con SpekPy, y la amplitud se fija para que el centro del campo del evento reciba el k_BS de la tabla. k_f se aplica igual que antes. Esta forma reproduce las 991 curvas del paquete con un error máximo del 0,44 %.
+- Sobre agua plana (10 × 10 cm, 80 kV, 0,3 mm Cu): el centro queda a 0,15 % del cálculo sin núcleo, el borde baja un 12–14 %, y fuera del campo quedan un 6 % a 2 cm y un 1,4 % a 6 cm de la dosis central. La forma en el borde y fuera del campo está pendiente de verificar con Monte Carlo o película.
+- Resultados: `summary.scatter_kernel`, `events[i].scatter_kernel_per_sample`, `scatter_over_primary` en los intervalos de factores, una hipótesis más en `assumptions` y una componente sin cuantificar en `uncertainty`.
+- `--dispersion-fuera-campo` en el lanzador del ejemplo y en el lote. Documentación: `docs/dispersion_fuera_campo.md`.
+
 ## 0.12.0 · diciembre de 2026
 
 ### Datos que faltan en el RDSR

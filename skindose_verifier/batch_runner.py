@@ -11,6 +11,8 @@ def main(argv=None):
     parser.add_argument("root", type=Path)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--dispersion-fuera-campo", action="store_true",
+                        help="Activar el núcleo de retrodispersión en todos los casos")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     config = args.config.resolve()
@@ -23,6 +25,8 @@ def main(argv=None):
                    "--mesh", "patient", "--config", str(config)]
         if args.prepare_only:
             command.append("--prepare-only")
+        if args.dispersion_fuera_campo:
+            command.append("--dispersion-fuera-campo")
         audit_file = case / "resultados" / "seleccion_entrada.json"
         previous = audit_file.stat().st_mtime_ns if audit_file.exists() else None
         print(f"Procesando {case.name}", flush=True)

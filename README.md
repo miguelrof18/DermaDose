@@ -32,6 +32,8 @@ En Slicer, añade `slicer/DermaDoseSurface` a las rutas de módulos adicionales 
 
 La malla se sitúa con una sola cadena: TC (LPS) → tablero (origen en el borde de cabecera) → isocentro, con las lecturas de mesa de cada evento. Los eslabones que no se han medido (registro del TC en el tablero, referencia tablero–isocentro) los estima el lanzador con hipótesis explícitas que quedan en los resultados. Consulta [Sistemas de referencia](docs/sistemas_de_referencia.md) y la herramienta `python -m skindose_verifier.table_calibration` para caracterizar los movimientos de la mesa.
 
+La retrodispersión puede repartirse con un núcleo calibrado con las mismas tablas de k_BS, que baja la dosis en los bordes del campo y la extiende a la piel vecina (opción `scatter_kernel`, desactivada por defecto; ver [Retrodispersión fuera del campo](docs/dispersion_fuera_campo.md)).
+
 ## Cómo calcula
 
 El lector obtiene del RDSR el kerma de referencia, la geometría, la colimación y la calidad del haz por evento. El motor sitúa los haces y la superficie en un sistema común, busca la primera intersección con la piel, aplica las correcciones dosimétricas configuradas y acumula los eventos. El visor muestra el mapa acumulado y la ubicación del máximo. La colocación estimada mediante TC y RDSR depende de las hipótesis de anclaje y mesa.
