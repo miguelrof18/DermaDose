@@ -20,7 +20,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "surface_factors", "tube_output", "tube_characterization", "rdsr_relative_standard_uncertainty",
     "allow_uniform_sweep", "sweep_samples", "allow_synthetic_device_override", "allow_historical_factor_fallback",
     "dose_area_thresholds_gy", "validation_status", "research_policy", "azurion_profile", "phantom", "max_neighbourhood_faces",
-    "table_attenuation",
+    "table_attenuation", "scatter_kernel",
     "description", "notes", "comment"}
 
 
@@ -203,11 +203,19 @@ class Equipment:
                 if {"bsf", "f_skin"} & block.keys():
                     raise InputError("surface_factors excluye bsf/f_skin heredados: doble conteo o sustitución ambigua.")
             provider = make_event_provider(data["surface_factors"], base_directory=base_directory)
+        from .scatter_kernel import parse_settings
+        parse_settings(data)  # reject invalid kernel options before any calculation
         warnings = tuple(f"Clave de configuración desconocida, no utilizada: {key!r}. "
                          "Compruebe la ortografía; si es un comentario, empiece el nombre por '_'."
                          for key in unknown_configuration_keys(data))
         warnings += tuple(data.get("_profile", {}).get("warnings", []))
         return cls(data, factors, str(data["version"]), modes, provider, frames, warnings)
+
+    @property
+    def scatter_kernel(self):
+        """Backscatter kernel settings (docs/dispersion_fuera_campo.md), or None when off."""
+        from .scatter_kernel import parse_settings
+        return parse_settings(self.raw)
 
     def factors_for(self, ev: IrradiationEvent) -> dict[str, Factor]:
         if not self.factors_by_mode:

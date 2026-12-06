@@ -64,6 +64,7 @@ Para usar las dimensiones medidas del tablero de Hemodinámica 1 y completar la 
 | `surface_factors.field_shape_policy`, `out_of_domain` | Regla para representar la forma del campo y comportamiento si los parámetros quedan fuera del dominio tabulado. `equal_area` usa un cuadrado de área equivalente. |
 | `surface_factors.incident_kerma_basis`, `quality_basis` | Definición del kerma incidente y aproximación de calidad de haz usada para consultar la tabla. |
 | `surface_factors.provenance`, `allow_water_phantom_approximation` | Origen e hipótesis del modelo y permiso explícito para usar la aproximación de fantoma de agua. |
+| `scatter_kernel` | `true`, `false` u objeto `{enabled, shape, margin_mm, grid_mm, length_cm}`. Con él, la dosis es k_f·(P + S): la retrodispersión S sale de convolucionar el primario con un núcleo exp(−r/λ)/r cuya λ se ajusta a la curva k_BS(lado) de las tablas activas y cuya amplitud reproduce su k_BS en el centro del campo. Solo afecta a `skin_dose`. Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). |
 | `research_policy` | Política de investigación, genérica para cualquier equipo. Hasta 0.11 se llamaba `azurion_profile` (con `name`); ese nombre se sigue leyendo, pero no ambos a la vez. |
 | `research_policy.tube_model` | Tubo con validaciones propias (hoy, `MRC 200 0407`). |
 | `research_policy.allow_research_assumptions` | Permite las hipótesis de investigación: recuperar SID, SOD o SRP de eventos vecinos que coinciden y estimar eslabones de colocación. |

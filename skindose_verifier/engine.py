@@ -210,8 +210,11 @@ def _factor(factors: dict, name: str, context: dict) -> np.ndarray:
 
 
 def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
-          stage: str, geo: Projection | None = None) -> tuple[np.ndarray, dict]:
+          stage: str, geo: Projection | None = None, scatter_cache: dict | None = None) -> tuple[np.ndarray, dict]:
     geo = project(ev, equipment, surface) if geo is None else geo
+    kernel = equipment.scatter_kernel if stage == "skin_dose" else None
+    scatter_cache = {} if scatter_cache is None else scatter_cache
+    scatter_audit = None
     count = len(surface.points_mm)
     dose = np.zeros(count)
     if not np.any(geo.visible_mask):
@@ -266,10 +269,19 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
             else:
                 bsf = _factor(factors, "bsf", context)
                 fskin = _factor(factors, "f_skin", context)
-            correction *= bsf*fskin
             components["bsf"] = bsf
             components["f_skin"] = fskin
-    dose[mask] = kerma * correction
+            if kernel is not None:
+                # Tables give the amount (k_BS) and k_f; the kernel only places
+                # the backscatter: k_f·(P + S) instead of k_f·k_BS·P.
+                scatter_audit = _kernel_dose(ev, equipment, surface, geo, factors, context,
+                                             kerma*correction, fskin, kernel, scatter_cache)
+                dose = scatter_audit.pop("dose")
+                components["scatter_over_primary"] = scatter_audit.pop("scatter_over_primary")
+            else:
+                correction *= bsf*fskin
+    if scatter_audit is None:
+        dose[mask] = kerma * correction
     idx = int(np.argmax(dose))
     return dose, {
         "irradiated_cells": int(np.sum(mask)),
@@ -278,9 +290,72 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
         "maximum_gy": float(dose[idx]),
         "maximum_location_mm": surface.points_mm[idx].tolist(),
         "surface_factor_audit": surface_factor_audit,
+        "scatter_kernel": scatter_audit,
         "component_ranges": {name: [float(np.min(values)), float(np.max(values))]
                              for name, values in components.items()},
     }
+
+
+def _kernel_dose(ev, equipment, surface, geo, factors, context, primary_in_field, fskin, kernel, cache) -> dict:
+    """Dose with the backscatter kernel; see docs/dispersion_fuera_campo.md."""
+    from .scatter_kernel import receivers, scatter
+    mask = geo.visible_mask
+    calibration = cache.setdefault("calibration", None)
+    if calibration is None:
+        from .scatter_kernel import Calibration
+        calibration = cache["calibration"] = Calibration(kernel)
+    fit = calibration.length_for(ev, equipment, factors)
+    # Reference field: the event's field at the median depth of the irradiated skin.
+    reference_area = float(np.median(geo.field_area_cm2[mask]))
+    if equipment.surface_factor_provider is not None:
+        pair = equipment.surface_factor_provider.evaluate_event(ev, reference_area)
+        k_bs_reference, k_f_reference = float(pair.k_bs), float(pair.k_f)
+    else:
+        scalar = {key: (np.median(value) if isinstance(value, np.ndarray) else value) for key, value in context.items()}
+        scalar["field_area_cm2"] = reference_area
+        k_bs_reference = float(_factor(factors, "bsf", scalar))
+        k_f_reference = float(_factor(factors, "f_skin", scalar))
+    key = cache.get("geometry_key")
+    receiver_cache = cache.setdefault("receivers", {})
+    if len(receiver_cache) > 512:  # bounded like the projection cache
+        receiver_cache.clear()
+    if key is None or key not in receiver_cache:
+        ids = receivers(ev, equipment, surface, geo, kernel.margin_mm)
+        if key is not None:
+            receiver_cache[key] = ids
+    else:
+        ids = receiver_cache[key]
+    primary = np.zeros(len(surface.points_mm))
+    primary[mask] = primary_in_field
+    scattered, audit = scatter(ev, equipment, surface, geo, primary, k_bs_reference, fit["length_cm"], kernel, ids)
+    dose = scattered*k_f_reference
+    dose[mask] += primary_in_field*np.asarray(fskin)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = scattered[mask]/primary_in_field
+    return {**audit, "dose": dose, "scatter_over_primary": np.where(np.isfinite(ratio), ratio, 0.),
+            "k_f_reference": k_f_reference, "reference_field_area_cm2": reference_area,
+            "length_fit": {k: v for k, v in fit.items() if k not in ("sides_cm", "k_bs")}}
+
+
+KERNEL_ASSUMPTION = ("Retrodispersión repartida con un núcleo exp(−r/λ)/r calibrado con las tablas k_BS activas: "
+                     "distancias en el plano perpendicular al haz, agua semiinfinita, receptores visibles desde el foco "
+                     "dentro del margen; forma no verificada con Monte Carlo ni película")
+
+
+def _kernel_summary(equipment: Equipment, stage: str, reports: list) -> dict | None:
+    """Kernel settings and the fitted λ of every event (docs/dispersion_fuera_campo.md)."""
+    settings = equipment.scatter_kernel
+    if stage != "skin_dose" or settings is None:
+        return None
+    samples = [sample for report in reports for sample in (report.get("scatter_kernel_per_sample") or []) if sample]
+    lengths = [sample["length_cm"] for sample in samples]
+    residuals = [sample["length_fit"].get("max_relative_residual") for sample in samples]
+    residuals = [r for r in residuals if r is not None]
+    return {**settings.describe(),
+            "formalism": "D = k_f·(P + S); S = a·(P ⊛ exp(−r/λ)/(2πλr)); a fixes the field-centre value to the k_BS table",
+            "length_cm_range": [min(lengths), max(lengths)] if lengths else None,
+            "max_fit_relative_residual": max(residuals) if residuals else None,
+            "scatter_only_cells_max_per_sample": max((s["scatter_only_cells"] for s in samples), default=0)}
 
 
 def uncertainty(equipment: Equipment, stage: str, events: Sequence[IrradiationEvent]) -> dict:
@@ -295,6 +370,8 @@ def uncertainty(equipment: Equipment, stage: str, events: Sequence[IrradiationEv
             missing.append("incertidumbre de factores superficiales tabulados (k_BS·k_f) y de su interpolación")
         else:
             names += ["bsf", "f_skin"]
+        if equipment.scatter_kernel is not None:
+            missing.append("forma del núcleo de retrodispersión (bordes y fuera del campo) sin verificación independiente")
     for name in names:
         uncertainties = [equipment.factors_for(ev)[name].relative_standard_uncertainty
                          for ev in events if name in equipment.factors_for(ev)]
@@ -369,6 +446,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                              "Revise la referencia tablero–angiógrafo; consulte diagnostico_geometria.json si usa el lanzador.")
     surface_seconds = time.perf_counter()-started
     cache: OrderedDict[tuple, Projection] = OrderedDict()
+    scatter_cache: dict = {}  # kernel calibration per beam quality and out-of-field receivers per geometry
     cache_bytes = 0
     cache_hits = 0
     projection_seconds = dosimetry_seconds = 0.
@@ -414,7 +492,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                 cache_hits += 1
                 cache.move_to_end(key)
             phase = time.perf_counter()
-            piece_map, sub = _dose(piece, equipment, surface, stage, geo)
+            scatter_cache["geometry_key"] = key if cache_geometry else None
+            piece_map, sub = _dose(piece, equipment, surface, stage, geo, scatter_cache)
             dosimetry_seconds += time.perf_counter()-phase
             event_map += piece_map
             subreports.append(sub)
@@ -448,6 +527,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         "factor_versions": {name: f.identifier for name, f in equipment.factors_for(ev).items()}
                         if stage != "free_air" else {},
                         "surface_factor_audit_per_sample": [x.get("surface_factor_audit") for x in subreports],
+                        "scatter_kernel_per_sample": [x.get("scatter_kernel") for x in subreports]
+                        if stage == "skin_dose" and equipment.scatter_kernel is not None else None,
                         "factor_ranges_per_sample": [x.get("component_ranges", {}) for x in subreports]})
         # Accumulate in event order (same summation order as before) and keep
         # each event map sparsely: no events-by-surface matrix is allocated.
@@ -526,6 +607,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         "factor_metadata": _factor_metadata(equipment),
         "surface_factor_dataset": equipment.surface_factor_provider.dataset.metadata
             if equipment.surface_factor_provider is not None and stage == "skin_dose" else None,
+        "scatter_kernel": _kernel_summary(equipment, stage, reports),
         "configuration_version": equipment.version,
         "configuration_warnings": list(equipment.warnings),
         "assumptions": [_collimation_assumption(events) + "; perfil uniforme salvo beam_profile calibrado",
@@ -535,7 +617,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                             [("Malla de caras de resolución desigual. La precisión física del registro requiere verificación independiente."
                               if equipment.registered_frames else
                               "Malla suministrada: procedencia anatómica y registro no verificados; resolución desigual de caras")]
-                            if surface.kind == "mesh" else []) + missing_data_assumptions(events),
+                            if surface.kind == "mesh" else []) + missing_data_assumptions(events) + (
+                            [KERNEL_ASSUMPTION] if stage == "skin_dose" and equipment.scatter_kernel is not None else []),
     }
     if preflight is not None:
         summary["geometry_preflight"] = {k: v for k, v in preflight.items() if k != "events"}

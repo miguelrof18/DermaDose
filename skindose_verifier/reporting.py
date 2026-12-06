@@ -30,6 +30,14 @@ def _results_overview(report: dict) -> str:
         lift = float(support["vertical_lift_mm"])
         extra.append(f"- **Apoyo del paciente:** la malla se {'elevó' if lift > 0 else 'bajó'} {abs(lift):.0f} mm: "
                      "la espalda, no el anclaje marcado, apoya en la colchoneta (placement_chain.support_adjustment).")
+    kernel = report.get("scatter_kernel")
+    if kernel:
+        span = kernel.get("length_cm_range") or [None, None]
+        lengths = (f"λ = {span[0]:.1f}–{span[1]:.1f} cm" if span[0] is not None and span[1] - span[0] > 0.05
+                   else f"λ = {span[0]:.1f} cm" if span[0] is not None else "sin eventos irradiados")
+        extra.append("- **Retrodispersión:** repartida con el núcleo calibrado con las tablas k_BS "
+                     f"({lengths}): baja en los bordes y llega a la piel vecina. La superficie irradiada "
+                     "incluye la que solo recibe dispersión (scatter_kernel; docs/dispersion_fuera_campo.md).")
     return "\n".join([
         "# Resumen de DermaDose",
         "",
