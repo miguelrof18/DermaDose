@@ -605,7 +605,7 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
     h.y += 0.14
     h.texto(A4[0]/2, "INFORME DOSIMÉTRICO DE PROCEDIMIENTO INTERVENCIONISTA", size=12.5, peso="bold", ha="center",
             alto=0.24)
-    h.texto(A4[0]/2, subtitulo, size=10, estilo="italic", color=GRIS, ha="center", alto=0.16)
+    h.texto(A4[0]/2, subtitulo.upper(), size=8.5, color=GRIS, ha="center", alto=0.16)
 
 
 def _pie(fig, caso, pagina, n_paginas=3):
@@ -769,7 +769,7 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "Hoja resumen", 1, informe_id, centro)
+    _cabecera(h, caso, "I. Resumen del procedimiento", 1, informe_id, centro)
     h.seccion("1. Identificación del procedimiento")
     h.campos(_identificacion(caso, datos))
     h.seccion("2. Información del equipo")
@@ -872,7 +872,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "Informe dosimétrico", 2, informe_id, centro)
+    _cabecera(h, caso, "II. Informe dosimétrico", 2, informe_id, centro)
     vmax = caso["psd"] if caso["psd"] > 0 else 1.0
     # 1. Distribución espacial
     h.seccion("1. Distribución espacial de la dosis en la piel")
@@ -940,7 +940,7 @@ def _hoja_efectos(pdf, caso, informe_id, centro):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "Efectos tisulares", 3, informe_id, centro)
+    _cabecera(h, caso, "III. Anexo", 3, informe_id, centro)
     h.seccion("Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
     # Referencias: bloque discreto al pie de la hoja.
