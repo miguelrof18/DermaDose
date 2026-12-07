@@ -3,7 +3,6 @@ from copy import deepcopy
 from dataclasses import replace
 from importlib.resources import files
 import json
-import math
 
 import numpy as np
 import pydicom
@@ -13,7 +12,7 @@ from skindose_verifier.cli import compatibility_report, main, run
 from skindose_verifier.config import Equipment, Factor
 from skindose_verifier.convergence import compare_resolutions
 from skindose_verifier.domain import InputError
-from skindose_verifier.engine import calculate, normalize
+from skindose_verifier.engine import calculate
 from skindose_verifier.geometry import beam_from_event, event_slices, project
 from skindose_verifier.patient import sample_patient
 from skindose_verifier.rdsr import find_rdsr, read_rdsr
@@ -84,11 +83,9 @@ def test_aluminium_only_is_not_treated_as_copper(case):
     assert parsed.quality["filtration_mm_cu"] == "no_copper_filter"
 
 
-@pytest.mark.parametrize("legacy_override", [False, True])
-def test_run_applies_selected_profile_on_mismatch_without_changing_events(case, tmp_path, legacy_override):
+def test_run_applies_selected_profile_on_mismatch_without_changing_events(case, tmp_path):
     data = deepcopy(case[2].raw)
     data["manufacturer"], data["model"] = "Other", "One profile"
-    data["allow_synthetic_device_override"] = legacy_override
     config = tmp_path / "one_profile.json"
     config.write_text(json.dumps(data), encoding="utf-8")
     baseline = calculate(case[3].events, case[2], "free_air")

@@ -5,13 +5,10 @@ No patient identifiers are included in the report. The original DICOM is never e
 from collections import Counter
 import argparse
 import json
-import math
 from pathlib import Path
 
 from .domain import InputError
 from .rdsr import read_rdsr, ALUMINIUM_FILTERS
-# The event recovery is generic; kept importable from here for compatibility.
-from .research_policy import prepare_events  # noqa: F401
 
 SOURCES = {
     'ifu': 'https://www.documents.philips.com/assets/Instruction%20for%20Use/20201222/c122581e1172411b8c0eac9900949a77.pdf',

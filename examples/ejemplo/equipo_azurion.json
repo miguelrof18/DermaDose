@@ -146,7 +146,6 @@
     "fixed_filtration_characterized": false,
     "geometry_characterized": false,
     "calibration_characterized": false,
-    "invalid_distance_policy": "error",
     "notes": "Research profile. Patient placement follows C -> T -> I (docs/sistemas_de_referencia.md); unmeasured links are estimated by the launcher and recorded in the effective configuration.",
     "tube_model": "MRC 200 0407"
   },

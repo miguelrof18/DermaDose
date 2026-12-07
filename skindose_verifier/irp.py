@@ -8,7 +8,6 @@ from .domain import IrradiationEvent, InputError
 
 def verify_irp(ev: IrradiationEvent, equipment: Equipment) -> dict:
     """Tube yield is independent of reported Ka,r; KAP/area is only a crosscheck."""
-    g = equipment.geometry_for(ev.plane)
     srp = float(ev.srp_mm)
     out: dict = {"reported_ka_r_gy": ev.ka_r_gy, "tube_output": None, "kap_area": None}
     model = equipment.raw.get("tube_output")

@@ -19,7 +19,6 @@ class SkinSurface:
     area_mm2: np.ndarray   # representative element areas (N,)
     shape: tuple[int, ...]
     axes: tuple[np.ndarray, np.ndarray]  # rows, columns
-    axis_labels: tuple[str, str]
     kind: str
     mesh: trimesh.Trimesh | None = None
 
@@ -82,7 +81,7 @@ def sample_patient(data: dict) -> SkinSurface:
             raise InputError("La malla contiene caras degeneradas.")
         # One centroid quadrature point per face, including real refined faces.
         return SkinSurface(points, normals, areas, (len(points),),
-                           (np.array([]), np.array([])), ("", ""), kind, mesh)
+                           (np.array([]), np.array([])), kind, mesh)
     length = float(data["length_mm"])
     if not np.isfinite(length) or length <= 0:
         raise InputError("Longitud del modelo inválida.")
@@ -107,7 +106,7 @@ def sample_patient(data: dict) -> SkinSurface:
         if not np.allclose(np.abs(normal/norm), [0., 0., 1.]):
             raise InputError("El plano discreto requiere normal vertical +/-z.")
         return SkinSurface(points, normals, np.full(points.shape[0], dx*dy),
-                           (ny, nx), (yy, xx), ("y longitudinal [mm]", "x lateral [mm]"), kind)
+                           (ny, nx), (yy, xx), kind)
     if kind == "ellipse":
         a, b = float(data["semi_axis_x_mm"]), float(data["semi_axis_z_mm"])
         if not np.isfinite(a+b) or a <= 0 or b <= 0:
@@ -122,5 +121,5 @@ def sample_patient(data: dict) -> SkinSurface:
         normals /= np.linalg.norm(normals, axis=1)[:, None]
         d_arc = np.sqrt((a*np.sin(th))**2 + (b*np.cos(th))**2)*dt
         return SkinSurface(points, normals, (d_arc*dy).ravel(), (ny, nt),
-                           (yy, theta), ("y longitudinal [mm]", "theta circunferencial [rad]"), kind)
+                           (yy, theta), kind)
     raise InputError(f"Modelo de piel desconocido: {kind}.")

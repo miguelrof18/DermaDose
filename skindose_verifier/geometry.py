@@ -48,7 +48,6 @@ class Projection:
     field_area_cm2: np.ndarray
     room_points_mm: np.ndarray
     beam: Beam
-    patient_translation_mm: np.ndarray
     skin_angle_deg: np.ndarray
     field_fraction_xy: np.ndarray
     statistics: dict
@@ -278,7 +277,7 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
     skin_angle = np.degrees(np.arccos(np.clip(cosine, -1., 1.)))
     xy = np.column_stack(((delta @ b.transverse_x)/np.maximum(half_x, 1e-12),
                           (delta @ b.transverse_y)/np.maximum(half_y, 1e-12)))
-    return Projection(inside, distance, crossing, table_angle, area_cm2, points, b, translation,
+    return Projection(inside, distance, crossing, table_angle, area_cm2, points, b,
                       skin_angle, xy, stats)
 
 
