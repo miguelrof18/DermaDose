@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.16.2 · diciembre de 2026
+
+- Anexo del informe: comparación con los niveles de referencia para diagnóstico (NRD) españoles de cardiología intervencionista de adultos (Sánchez et al., Phys Med 2020): PKA, Ka,r, tiempo de fluoroscopia e imágenes adquiridas frente al NRD de coronariografía (39 Gy·cm², 530 mGy, 6,7 min, 760 imágenes) o de ICP (78 Gy·cm², 1300 mGy, 15 min, 1300 imágenes). Solo aparece cuando el tipo de procedimiento se reconoce (`procedimiento` o `nrd` en `datos_informe.json`, `--procedimiento`, o la descripción del estudio en el RDSR); la referencia se añade entonces a la lista.
+
 ## 0.16.1 · diciembre de 2026
 
 - Informe PDF con maniquí: los mapas de la piel salían moteados porque cada cara de la malla se dibujaba con un solo punto, y las caras del maniquí miden unos 120 mm² de mediana. Ahora cada cara se rellena con varios puntos según su área. En las mallas finas del TC no cambia nada.

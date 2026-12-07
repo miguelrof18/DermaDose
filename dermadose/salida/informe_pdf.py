@@ -939,20 +939,84 @@ REFERENCIAS = [
 ]
 
 
-def _hoja_efectos(pdf, caso, informe_id, centro):
+# Niveles de referencia para diagnóstico (NRD) nacionales en cardiología intervencionista de adultos:
+# Sánchez RM, Fernández D, Vano E, Fernández JM. Updating national diagnostic reference levels for
+# interventional cardiology and methodological aspects. Phys Med. 2020;70:169-175 (programa DOCCACI).
+NRD_ESPANA = {
+    "coronariografia": {"nombre": "Coronariografía", "kap_gy_cm2": 39.0, "ka_r_mgy": 530.0, "escopia_min": 6.7,
+                        "imagenes": 760},
+    "icp": {"nombre": "Intervencionismo coronario percutáneo (ICP)", "kap_gy_cm2": 78.0, "ka_r_mgy": 1300.0,
+            "escopia_min": 15.0, "imagenes": 1300},
+}
+REFERENCIA_NRD = ("Sánchez RM, et al. Updating national diagnostic reference levels for interventional cardiology "
+                  "and methodological aspects. Phys Med. 2020;70:169-75.")
+
+
+def _tipo_nrd(texto: str | None) -> str | None:
+    """Procedimiento con NRD español a partir del texto del tipo de procedimiento; None si no se reconoce."""
+    import unicodedata
+    if not texto:
+        return None
+    t = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode().lower()
+    palabras = set(t.replace(",", " ").replace(";", " ").replace("(", " ").replace(")", " ").split())
+    if (palabras & {"icp", "pci", "ptca", "actp", "stent", "angioplastia"} or "intervencionismo coronario" in t
+            or "intervencion coronaria" in t or "angioplastia" in t):
+        return "icp"
+    if "coronariograf" in t or "angiografia coronaria" in t or "cateterismo diagnostico" in t:
+        return "coronariografia"
+    return None
+
+
+def _tabla_nrd(h, caso, clave):
+    nrd = NRD_ESPANA[clave]
+    r = caso["rdsr"]
+    filas = [("Producto kerma-área (PKA)", caso["kap"], nrd["kap_gy_cm2"], 1, "Gy·cm²"),
+             ("Kerma en el punto de referencia (Ka,r)", None if caso["ka_r"] is None else caso["ka_r"]*1000,
+              nrd["ka_r_mgy"], 0, "mGy"),
+             ("Tiempo de fluoroscopia", caso["escopia_min"], nrd["escopia_min"], 1, "min"),
+             ("Imágenes adquiridas", caso["imagenes"], nrd["imagenes"], 0, "")]
+    cols = [(MARGEN, "left"), (MARGEN + 3.6, "right"), (MARGEN + 4.9, "right"), (A4[0] - MARGEN, "right")]
+    tabla, negritas = [], set()
+    for i, (nombre, valor, ref, nd, unidad) in enumerate(filas):
+        if valor is None:
+            estado = "—"
+        else:
+            estado = "Superior al NRD" if valor > ref else "Inferior al NRD"
+            if valor > ref:
+                negritas |= {(i, 1), (i, 3)}
+        tabla.append([nombre, _num(valor, nd, unidad) if valor is not None else NO_CONSTA,
+                      _num(ref, nd, unidad) if nd else f"{_entero(ref)} {unidad}".strip(), estado])
+    h.texto(MARGEN, "Procedimiento comparado: ", size=9, color=GRIS, y=h.y)
+    h.texto(MARGEN + 1.55, nrd["nombre"], size=9, peso="bold")
+    h.y += 0.04
+    h.tabla(tabla, cols, cabecera=["Indicador", "Este procedimiento", "NRD", ""], negritas=negritas, alto=0.2)
+    h.parrafo("Los NRD se refieren a la mediana de grupos de "
+              "pacientes de talla estándar y no son límites de dosis: superarlos en un paciente concreto no indica "
+              "una mala práctica, pero un exceso sistemático en la sala debe revisarse. NRD nacionales de "
+              "cardiología intervencionista de adultos (ref. 4).", size=7.2, color=GRIS, interlinea=1.3)
+
+
+def _hoja_efectos(pdf, caso, informe_id, centro, datos=None):
     import matplotlib.pyplot as plt
+    datos = datos or {}
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
     _cabecera(h, caso, "III. Anexo", 3, informe_id, centro)
     h.seccion("Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
+    referencias = list(REFERENCIAS)
+    clave = _tipo_nrd(datos.get("nrd")) or _tipo_nrd(datos.get("procedimiento") or caso["rdsr"].get("estudio"))
+    if clave in NRD_ESPANA:
+        h.seccion("Comparación con los niveles de referencia para diagnóstico (NRD) españoles")
+        _tabla_nrd(h, caso, clave)
+        referencias.append(REFERENCIA_NRD)
     # Referencias: bloque discreto al pie de la hoja.
-    lineas = sum(len(textwrap.wrap(r, int((ANCHO - 0.2)*72/(7*0.47)))) for r in REFERENCIAS)
+    lineas = sum(len(textwrap.wrap(r, int((ANCHO - 0.2)*72/(7*0.47)))) for r in referencias)
     h.y = A4[1] - 0.75 - 0.18 - lineas*0.13
     h.fig.add_artist(_linea(h.fig, MARGEN, MARGEN + 1.6, h.y, 0.4, GRIS_CLARO))
     h.y += 0.06
     h.texto(MARGEN, "Referencias", size=7, peso="bold", color=GRIS, alto=0.14)
-    for n, ref in enumerate(REFERENCIAS, 1):
+    for n, ref in enumerate(referencias, 1):
         h.texto(MARGEN, f"{n}.", size=7, color=GRIS, y=h.y)
         h.parrafo(ref, size=7, color=GRIS, x=MARGEN + 0.18, ancho=ANCHO - 0.2, interlinea=1.3)
     _pie(fig, caso, 3)
@@ -983,7 +1047,7 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
     return _escribir(caso, resultados, salida, centro or completos.get("centro"), completos)
 
 
-CAMPOS_DATOS = ("paciente", "sexo", "edad", "procedimiento", "region", "medico", "sala", "centro")
+CAMPOS_DATOS = ("paciente", "sexo", "edad", "procedimiento", "nrd", "region", "medico", "sala", "centro")
 
 
 def leer_datos_informe(resultados) -> dict:
@@ -1018,7 +1082,7 @@ def _escribir(caso, resultados, salida, centro, datos):
     with plt.rc_context(estilo), PdfPages(salida) as pdf:
         _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos)
         _hoja_informe(pdf, caso, vistas, informe_id, centro)
-        _hoja_efectos(pdf, caso, informe_id, centro)
+        _hoja_efectos(pdf, caso, informe_id, centro, datos)
         info = pdf.infodict()
         info["Title"] = f"Informe dosimétrico {informe_id}"
         info["Creator"] = f"DermaDose {caso['audit'].get('software_version', '')}"

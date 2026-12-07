@@ -96,3 +96,16 @@ def test_boton_del_visor_lleva_el_informe(tmp_path):
     assert 'href="data:application/pdf;base64,' in visor.read_text(encoding="utf-8")
     assert ip.incrustar_en_visor(visor, pdf)               # rehacer el informe sustituye el anterior
     assert visor.read_text(encoding="utf-8").count("data:application/pdf") == 1
+
+
+@pytest.mark.parametrize("texto, clave", [
+    ("Coronariografía e intervencionismo coronario percutáneo", "icp"),
+    ("ICP primaria", "icp"),
+    ("Angioplastia coronaria con stent", "icp"),
+    ("Coronariografía diagnóstica", "coronariografia"),
+    ("CORONARIOGRAFIA", "coronariografia"),
+    ("TAVI", None),
+    (None, None),
+])
+def test_procedimiento_con_nrd(texto, clave):
+    assert ip._tipo_nrd(texto) == clave
