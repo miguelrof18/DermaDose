@@ -866,7 +866,7 @@ def _tabla_efectos(h, psd):
         h.y += alto
         h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y - 0.02, 0.3, "#c4c4c4"))
     h.y += 0.04
-    h.parrafo("Paciente medio, irradiación única. Sombreada: fila de la Peak Skin Dose estimada. La respuesta varía "
+    h.parrafo("Paciente medio, irradiación única. La respuesta varía "
               "entre pacientes y es mayor si la zona ya se había irradiado. Adaptada de Balter et al. (ref. 3).", size=7.2, color=GRIS, interlinea=1.3)
 
 
