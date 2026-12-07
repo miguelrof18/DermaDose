@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.16.1 · diciembre de 2026
+
+- Informe PDF con maniquí: los mapas de la piel salían moteados porque cada cara de la malla se dibujaba con un solo punto, y las caras del maniquí miden unos 120 mm² de mediana. Ahora cada cara se rellena con varios puntos según su área. En las mallas finas del TC no cambia nada.
+- Con una malla de cuerpo entero, las vistas se recortan en altura alrededor de la piel irradiada, para que el tronco no quede pequeño.
+
 ## 0.16.0 · diciembre de 2026
 
 ### Informe dosimétrico en PDF de cada caso

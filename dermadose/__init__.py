@@ -21,6 +21,6 @@ Organización del paquete:
 """
 from pathlib import Path
 
-__version__ = "0.16.0"
+__version__ = "0.16.1"
 
 DATA_DIR = Path(__file__).resolve().parent/"data"
