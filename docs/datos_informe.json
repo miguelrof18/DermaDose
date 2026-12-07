@@ -1,0 +1,12 @@
+{
+  "_ayuda": "Copie este archivo en la carpeta del caso (junto al RDSR) como datos_informe.json y rellene lo que el RDSR no trae. Los campos vacíos o que falten se toman del RDSR o del perfil; si tampoco están, el informe pone «no consta».",
+  "paciente": "",
+  "sexo": "",
+  "edad": "",
+  "procedimiento": "",
+  "region": "",
+  "servicio": "",
+  "medico": "",
+  "sala": "",
+  "centro": ""
+}
