@@ -24,6 +24,8 @@ Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [los 
 
 Los resultados se guardan en la subcarpeta `resultados` del caso. Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
 
+Para una sala nueva basta con un perfil que declare el ángulo del ánodo y unas CHR medidas: el programa ajusta la filtración del tubo y calcula sus factores de retrodispersión (ver [Caracterizar el haz de una sala](docs/perfil_equipo.md#caracterizar-el-haz-de-una-sala)).
+
 ## DermaDose Surface para 3D Slicer
 
 En Slicer, añade `slicer/DermaDoseSurface` a las rutas de módulos adicionales en **Edit → Application Settings → Modules** y reinicia. Abre **DermaDose → DermaDose Surface**, selecciona el volumen de TC, extrae y revisa el contorno y exporta el STL con su JSON. Conserva ambos juntos. La superficie exportada describe el contorno externo del TC.

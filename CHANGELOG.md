@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.14.0 · diciembre de 2026
+
+### Caracterización del haz de una sala a partir del ángulo del ánodo y de CHR medidas
+
+- `beam.fixed_filtration_mm_al` pasa a ser opcional. Si el perfil trae `beam.hvl_measured` y no declara el aluminio fijo, el programa lo ajusta: busca el aluminio con el que SpekPy, con el ángulo declarado, reproduce las CHR medidas sin Cu, con el mismo peso para cada tensión. Las CHR con Cu no entran en el ajuste y lo comprueban: más del 5 % de diferencia da un aviso y más del 10 % detiene el cálculo. El ángulo no se ajusta y debe declararse.
+- Si ninguna tabla del paquete tiene ese ángulo y ese aluminio, se calculan las tablas de B y f del tubo (ec. 13 de Benmakhlouf, la misma rejilla que las del Azurion) y se guardan en `~/.dermadose/tablas_espectrales` (o `DERMADOSE_CACHE`), identificadas por un resumen del ángulo, el aluminio, la rejilla y la versión de SpekPy. Solo se calculan la primera vez. Un perfil con CHR y sin aluminio usa por defecto estas tablas (`dosimetry.surface_factors = "spectral"`).
+- `resultados.json` añade `beam_characterization`: origen del aluminio, ángulo y su fuente, cada CHR con su papel y su residuo, carpeta y huella de las tablas. `beam.anode_angle_deg` sin `source` aparece entre los datos supuestos.
+- `python -m skindose_verifier.profile PERFIL --caracterizar [--salida] [--tablas]`: ajusta, genera las tablas, muestra la comparación con cada CHR y escribe una copia del perfil con el aluminio ajustado y su procedencia; con `--tablas`, copia las tablas junto al perfil y las declara en `beam.spectral_dataset`. Sin SpekPy explica las alternativas.
+- Lo que falte nunca detiene el cálculo: sin ángulo del ánodo, sin SpekPy, con `surface_factors = "benmakhlouf_2011"` o con CHR que no se reproducen, los factores son los de la tabla 3 de Benmakhlouf y el aluminio fijo se estima con las CHR de esa misma tabla (2,5–5,1 mm, interpolando entre familias); si tampoco se puede, se usa 2,5 mm supuesto. Un aviso dice por qué y anticipa los filtros de Cu que la tabla 3 no cubre con ese aluminio. `--caracterizar` sigue exigiendo el ángulo y SpekPy.
+- El perfil del Azurion de Hemodinámica 1 no cambia: declara su aluminio y usa las tablas del paquete.
+- Documentación: «Caracterizar el haz de una sala» y «Qué medir» en `docs/perfil_equipo.md`.
+
 ## 0.13.2 · diciembre de 2026
 
 Auditoría y limpieza. Los mapas de dosis no cambian: el caso TC da los mismos arrays bit a bit que 0.13.1.

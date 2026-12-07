@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -63,8 +64,12 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-def load_with_parents(data: dict, base_directory: Path, _depth: int = 0) -> dict:
-    """Resolve ``extends`` (a path relative to the profile, or 'generico')."""
+def load_with_parents(data: dict, base_directory: Path, _depth: int = 0, *, include_generic: bool = True) -> dict:
+    """Resolve ``extends`` (a path relative to the profile, or 'generico').
+
+    ``include_generic=False`` stops before the generic profile: it gives what the
+    user's own profiles declare.
+    """
     if _depth > 5:
         raise InputError("Perfil: cadena de 'extends' demasiado larga o circular.")
     parent = data.get("extends", "generico" if _depth == 0 else None)
@@ -72,6 +77,8 @@ def load_with_parents(data: dict, base_directory: Path, _depth: int = 0) -> dict
     if parent in (None, "", "none"):
         return own
     path = GENERIC if parent in ("generico", "generic") else Path(parent)
+    if not include_generic and path == GENERIC:
+        return own
     if not path.is_absolute():
         path = Path(base_directory)/path
     if not path.is_file():
@@ -79,8 +86,8 @@ def load_with_parents(data: dict, base_directory: Path, _depth: int = 0) -> dict
     base = json.loads(path.read_text(encoding="utf-8-sig"))
     if path.resolve() == GENERIC.resolve():
         base.pop("extends", None)
-        return _merge(base, own)
-    return _merge(load_with_parents(base, path.parent, _depth + 1), own)
+        return _merge(base, own) if include_generic else own
+    return _merge(load_with_parents(base, path.parent, _depth + 1, include_generic=include_generic), own)
 
 
 def _check_fields(profile: dict) -> None:
@@ -104,8 +111,12 @@ def _positive(x, name):
     return v
 
 
-def _spectral_dataset(beam: dict, base_directory: Path) -> Path:
-    """Package dataset whose anode angle and aluminium families match the beam block."""
+def _spectral_dataset(beam: dict, base_directory: Path, characterization: dict | None = None) -> Path:
+    """Tables of B and f for the beam block: declared, shipped with the package, or built for this tube.
+
+    Tables are built (once, then cached) only when no shipped dataset has this anode
+    angle and these aluminium families; that needs SpekPy.
+    """
     if beam.get("spectral_dataset"):
         path = Path(beam["spectral_dataset"])
         return path if path.is_absolute() else (Path(base_directory)/path).resolve()
@@ -124,11 +135,13 @@ def _spectral_dataset(beam: dict, base_directory: Path) -> Path:
         if (any(abs(a - angle) <= 0.5 for a in angles) and round(fixed, 2) in families
                 and (with_cu == 0 or round(fixed + with_cu, 2) in families)):
             return directory
-    raise InputError(
-        f"Perfil: no hay tablas espectrales con ánodo de {angle:g}° y {fixed:g} mm de Al fijo"
-        + (f" (y {fixed + with_cu:g} mm con Cu)" if with_cu else "")
-        + ". Genérelas con python -m skindose_verifier.spectral (requiere SpekPy) y declare beam.spectral_dataset, "
-          "o use dosimetry.surface_factors = \"benmakhlouf_2011\".")
+    from .beam_characterization import ensure_dataset
+    try:
+        return ensure_dataset(angle, fixed, with_cu, characterization=characterization)
+    except InputError as exc:
+        raise InputError(
+            f"Perfil: no hay tablas espectrales con ánodo de {angle:g}° y {fixed:g} mm de Al fijo"
+            + (f" (y {fixed + with_cu:g} mm con Cu)" if with_cu else "") + f" y no se pueden generar: {exc}") from exc
 
 
 def _hvl_report(beam: dict, directory: Path) -> tuple[list[dict], list[str]]:
@@ -157,6 +170,80 @@ def _hvl_report(beam: dict, directory: Path) -> tuple[list[dict], list[str]]:
     return rows, warnings
 
 
+def _csv_sha256(directory: Path) -> str | None:
+    from .beam_characterization import csv_sha256
+    return csv_sha256(directory)
+
+
+def _characterize_beam(profile: dict, own: dict) -> dict:
+    """Fit the fixed aluminium when the user's profile gives HVL but not the aluminium.
+
+    Changes ``profile`` in place: the fitted value enters beam.fixed_filtration_mm_al
+    with its origin, and, unless the user chose otherwise, the B and f tables become
+    the spectral ones of this tube. Returns the record kept in the results.
+    """
+    beam, own_beam = profile["beam"], own.get("beam", {})
+    angle = beam.get("anode_angle_deg")
+    record = {"anode_angle_deg": _value(angle), "anode_angle_source": _source(angle) or "supuesto",
+              "al_with_cu_filter_mm": _value(beam.get("al_with_cu_filter_mm", 0.))}
+    if "fixed_filtration_mm_al" in own_beam or not own_beam.get("hvl_measured"):
+        record.update(origin="declarado en el perfil" if "fixed_filtration_mm_al" in own_beam
+                      else "valor del perfil genérico (supuesto)",
+                      fixed_filtration_mm_al=_value(beam["fixed_filtration_mm_al"]),
+                      fixed_filtration_source=_source(beam["fixed_filtration_mm_al"]) or "supuesto")
+        return record
+    from .beam_characterization import fit_with_benmakhlouf_table3, fitted_filtration
+    # Never stops the run: whatever is missing or does not fit, the factors fall
+    # back to table 3 of Benmakhlouf et al., with a warning that says why.
+    chosen = own.get("dosimetry", {}).get("surface_factors")
+    with_cu = float(_value(beam.get("al_with_cu_filter_mm", 0.)))
+    reason = None
+    if chosen == "benmakhlouf_2011":
+        reason = "el perfil pide los factores de Benmakhlouf (dosimetry.surface_factors)"
+    elif "anode_angle_deg" not in own_beam:
+        reason = "el perfil no declara el ángulo del ánodo"
+    else:
+        try:
+            fit = fitted_filtration(beam["hvl_measured"], float(_value(angle)), with_cu)
+        except InputError as exc:
+            reason = f"no se pudo caracterizar el haz con SpekPy ({exc})"
+    if reason:
+        record["reason"] = reason
+        profile["dosimetry"] = {**profile["dosimetry"], "surface_factors": "benmakhlouf_2011"}
+        warning = (f"Factores de Benmakhlouf (tabla 3) porque {reason}; con el ángulo del ánodo y SpekPy "
+                   "se calcularían los del espectro de este tubo.")
+        try:
+            fit = fit_with_benmakhlouf_table3(beam["hvl_measured"], with_cu)
+        except InputError as exc:
+            record.update(origin="valor del perfil genérico (supuesto)",
+                          fixed_filtration_mm_al=_value(beam["fixed_filtration_mm_al"]),
+                          fixed_filtration_source=_source(beam["fixed_filtration_mm_al"]) or "supuesto",
+                          warnings=[warning, f"Tampoco se pudo estimar el Al fijo con las CHR de la tabla 3 ({exc}); "
+                                             f"se usa {_value(beam['fixed_filtration_mm_al'])} mm, supuesto."])
+            return record
+        beam["fixed_filtration_mm_al"] = {
+            "value": fit["fixed_filtration_mm_al"],
+            "source": f"estimado con las CHR de la tabla 3 de Benmakhlouf et al. ({reason})"}
+        record.update(origin="estimado con las CHR de la tabla 3 de Benmakhlouf",
+                      fixed_filtration_mm_al=fit["fixed_filtration_mm_al"],
+                      fixed_filtration_source=beam["fixed_filtration_mm_al"]["source"],
+                      fit={k: fit[k] for k in ("objective", "rms_fit_relative", "fit_voltages_kvp", "hvl", "generator")},
+                      warnings=[warning] + list(fit["warnings"]))
+        return record
+    n = len(fit["fit_voltages_kvp"])
+    beam["fixed_filtration_mm_al"] = {
+        "value": fit["fixed_filtration_mm_al"],
+        "source": f"ajustado a las CHR sin Cu a {n} tensiones (SpekPy {fit['spekpy_version']}, ánodo de {float(_value(angle)):g}°)"}
+    if chosen is None:
+        profile["dosimetry"] = {**profile["dosimetry"], "surface_factors": "spectral"}
+    record.update(origin="ajustado a las CHR medidas", fixed_filtration_mm_al=fit["fixed_filtration_mm_al"],
+                  fixed_filtration_source=beam["fixed_filtration_mm_al"]["source"],
+                  fit={k: fit[k] for k in ("objective", "rms_fit_relative", "fit_voltages_kvp", "hvl", "generator",
+                                           "spekpy_version", "cache")},
+                  warnings=list(fit["warnings"]))
+    return record
+
+
 def _cf_factor(cf) -> dict:
     source = _source(cf) or "assumed"
     value = _value(cf)
@@ -174,10 +261,11 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     """Engine configuration for a simplified profile."""
     profile = load_with_parents(data, Path(base_directory))
     _check_fields(profile)
+    characterization = _characterize_beam(profile, load_with_parents(data, Path(base_directory), include_generic=False))
     dev, geo, beam = profile["device"], profile["geometry"], profile["beam"]
     cal, tab, pat, dos = profile["calibration"], profile["table"], profile["patient"], profile["dosimetry"]
     tracked = {"geometry": ("source_to_isocenter_mm", "reference_point_from_isocenter_mm"),
-               "beam": ("fixed_filtration_mm_al", "al_with_cu_filter_mm"),
+               "beam": ("anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm"),
                "calibration": ("cf",),
                "table": ("readings_to_motion", "reference", "transmission", "mattress_mm"),
                "patient": ("shoulders_from_head_edge_mm",)}
@@ -235,7 +323,13 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
               "allow_water_phantom_approximation": True, "aluminium_policy": "fixed_plus_event"}
     kind = dos["surface_factors"]
     if kind == "spectral":
-        directory = _spectral_dataset(beam, Path(base_directory))
+        try:
+            directory = _spectral_dataset(beam, Path(base_directory), characterization)
+        except InputError as exc:
+            kind = "benmakhlouf_2011"
+            characterization.setdefault("warnings", []).append(
+                f"Factores de Benmakhlouf (tabla 3) en lugar de las tablas espectrales: {exc}")
+    if kind == "spectral":
         surface = {"provider": "tabulated_water", "inherent_al_mm": fixed, "dataset_directory": str(directory),
                    "expected_anode_angle_deg": float(_value(beam["anode_angle_deg"])),
                    "provenance": _source(beam["fixed_filtration_mm_al"]) or "Al fijo supuesto", **common}
@@ -247,6 +341,9 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     else:
         raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral' o 'benmakhlouf_2011'.")
     hvl_rows, hvl_warnings = _hvl_report(beam, directory)
+    characterization.update(surface_factors=kind, tables=str(directory),
+                            tables_csv_sha256=_csv_sha256(directory) if kind == "spectral" else None)
+    hvl_warnings = characterization.get("warnings", []) + hvl_warnings
     kernel = dos.get("scatter_kernel", False)
 
     tr = tab["transmission"]
@@ -280,9 +377,55 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
                             "notes": "Comportamiento genérico de investigación: recupera distancias de eventos vecinos."},
         "_profile": {"format": "dermadose-profile-1", "device": dev, "assumed_fields": assumed,
                      "default_posture": POSTURES[posture], "hvl_check": hvl_rows,
+                     "beam_characterization": characterization,
                      "warnings": hvl_warnings + ([f"Datos supuestos (sin 'source'): {', '.join(assumed)}."]
                                                  if assumed else [])},
     }
+
+
+def characterize_profile(path: Path, *, output: Path | None = None, tables: Path | None = None) -> dict:
+    """``--caracterizar``: fit the fixed aluminium, build the tables and write a copy of the profile.
+
+    The copy declares the fitted aluminium with its origin, so later runs do not
+    fit again. With ``tables`` the tables are also copied next to the profile and
+    declared in beam.spectral_dataset, to carry them to computers without SpekPy.
+    """
+    import shutil
+    from .beam_characterization import ensure_dataset, fit_fixed_filtration
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not is_simple_profile(data):
+        raise InputError("--caracterizar necesita un perfil en el formato simplificado.")
+    profile = load_with_parents(data, path.parent)
+    beam = profile["beam"]
+    if not beam.get("hvl_measured"):
+        raise InputError("--caracterizar necesita beam.hvl_measured (CHR medidas).")
+    if "anode_angle_deg" not in load_with_parents(data, path.parent, include_generic=False).get("beam", {}):
+        raise InputError("--caracterizar necesita beam.anode_angle_deg (placa del tubo o manual de servicio). "
+                         "Sin él, el programa usa los factores de Benmakhlouf y estima el Al fijo con sus CHR.")
+    angle = float(_value(beam["anode_angle_deg"]))
+    with_cu = float(_value(beam.get("al_with_cu_filter_mm", 0.)))
+    fit = fit_fixed_filtration(beam["hvl_measured"], angle, with_cu)
+    declared = data.get("beam", {}).get("fixed_filtration_mm_al")
+    record = {"origin": "ajustado a las CHR medidas", **fit}
+    directory = ensure_dataset(angle, fit["fixed_filtration_mm_al"], with_cu, characterization=record)
+    out = deepcopy(data)
+    beam_out = out.setdefault("beam", {})
+    n = len(fit["fit_voltages_kvp"])
+    beam_out["fixed_filtration_mm_al"] = {
+        "value": fit["fixed_filtration_mm_al"],
+        "source": f"ajustado con --caracterizar a las CHR sin Cu a {n} tensiones (SpekPy {fit['spekpy_version']}, "
+                  f"ánodo de {angle:g}°, RMS {100*fit['rms_fit_relative']:.1f} %)"}
+    out.setdefault("dosimetry", {})["surface_factors"] = "spectral"
+    output = Path(output) if output else path.with_name(path.stem + "_caracterizado.json")
+    if tables:
+        tables = Path(tables)
+        if tables.exists():
+            raise InputError(f"La carpeta de tablas ya existe: {tables}; elija una nueva.")
+        shutil.copytree(directory, tables)
+        beam_out["spectral_dataset"] = os.path.relpath(tables.resolve(), output.resolve().parent)
+    output.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"fit": fit, "declared_before": _value(declared), "tables": str(tables or directory), "output": str(output)}
 
 
 def main(argv=None) -> int:
@@ -291,7 +434,30 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Comprueba un perfil de equipo y muestra la configuración interna.")
     parser.add_argument("perfil", type=Path)
     parser.add_argument("--interno", action="store_true", help="Imprimir la configuración interna completa")
+    parser.add_argument("--caracterizar", action="store_true",
+                        help="Ajustar el Al fijo a las CHR medidas, generar las tablas de B y f y escribir una copia del perfil")
+    parser.add_argument("--salida", type=Path, help="Perfil caracterizado (por defecto PERFIL_caracterizado.json)")
+    parser.add_argument("--tablas", type=Path, help="Copiar también las tablas a esta carpeta nueva y declararlas en el perfil")
     args = parser.parse_args(argv)
+    if args.caracterizar:
+        try:
+            result = characterize_profile(args.perfil, output=args.salida, tables=args.tablas)
+        except InputError as exc:
+            print(f"ERROR: {exc}")
+            return 2
+        fit = result["fit"]
+        print(f"Ánodo de {fit['anode_angle_deg']:g}° · Al fijo ajustado: {fit['fixed_filtration_mm_al']:.3f} mm "
+              f"(RMS del ajuste {100*fit['rms_fit_relative']:.2f} %; SpekPy {fit['spekpy_version']})")
+        if result["declared_before"] is not None:
+            print(f"  El perfil declaraba {float(result['declared_before']):g} mm; la copia usa el valor ajustado.")
+        for row in fit["hvl"]:
+            print(f"  CHR {row['kvp']:g} kV, {row['cu_mm']:g} mm Cu ({row['role']}): medida {row['measured_mm_al']:g}, "
+                  f"modelo {row['model_mm_al']:.3f} mm Al, {100*row['relative_difference']:+.1f} %")
+        for w in fit["warnings"]:
+            print("  AVISO:", w)
+        print(f"  Tablas: {result['tables']}")
+        print(f"  Perfil caracterizado: {result['output']}")
+        return 0
     data = json.loads(args.perfil.read_text(encoding="utf-8-sig"))
     if not is_simple_profile(data):
         print("El fichero ya está en el formato interno; no hay nada que traducir.")
@@ -299,6 +465,9 @@ def main(argv=None) -> int:
     internal = to_internal(data, args.perfil.parent)
     report = internal["_profile"]
     print(f"Perfil {report['device'].get('name', '')}: {internal['validation_status']}")
+    beam = report["beam_characterization"]
+    print(f"  Haz: ánodo de {beam['anode_angle_deg']} ({beam['anode_angle_source']}), "
+          f"Al fijo {beam['fixed_filtration_mm_al']} mm ({beam['origin']}); tablas {beam['surface_factors']}: {beam['tables']}")
     for row in report["hvl_check"]:
         print(f"  CHR {row['kvp']:g} kV, {row['cu_mm']:g} mm Cu: medida {row['measured_mm_al']:g}, "
               f"modelo {row['model_mm_al']}, diferencia {row['relative_difference']}")
