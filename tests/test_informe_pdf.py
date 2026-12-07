@@ -30,14 +30,14 @@ def test_numeros_con_coma_y_sin_dato():
 
 
 def test_informe_de_un_calculo(tmp_path):
-    """El cálculo de la demo deja informe_dosimetrico.pdf de dos hojas A4."""
+    """El cálculo de la demo deja informe_dosimetrico.pdf de tres hojas A4."""
     from dermadose.cli import main
     out = tmp_path/"demo"
     assert main(["demo", "--out", str(out), "--stage", "skin_dose"]) == 0
     pdfs = list(out.rglob("informe_dosimetrico.pdf"))
     assert pdfs, "no se generó el informe"
     data = pdfs[0].read_bytes()
-    assert data.startswith(b"%PDF") and b"/Count 2" in data
+    assert data.startswith(b"%PDF") and b"/Count 3" in data
 
 
 def test_localizacion_y_datos_del_rdsr(tmp_path):

@@ -546,7 +546,7 @@ class _Hoja:
         self.texto(MARGEN + 0.08, titulo.upper(), size=9, peso="bold", y=self.y + 0.12, va="center")
         self.y += 0.30
 
-    def campos(self, filas, alto=0.40):
+    def campos(self, filas, alto=0.37):
         """Rejilla de formulario: cada fila es una lista de (etiqueta, valor, fracción del ancho)."""
         for fila in filas:
             x = MARGEN
@@ -558,7 +558,7 @@ class _Hoja:
                 size = 9.5
                 while size > 7 and len(valor) > int((w - 0.12)*72/(size*0.47)):
                     size -= 0.5
-                self.texto(x + 0.06, valor, size=size, y=self.y + 0.175)
+                self.texto(x + 0.06, valor, size=size, y=self.y + 0.16)
                 x += w
             self.y += alto
 
@@ -585,7 +585,13 @@ def _linea(fig, x0, x1, y, grosor, color, estilo="-"):
     return Line2D([x0/A4[0], x1/A4[0]], [yy, yy], transform=fig.transFigure, lw=grosor, color=color, ls=estilo)
 
 
-def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=2):
+def _linea_v(fig, x, y0, y1, grosor, color):
+    from matplotlib.lines import Line2D
+    return Line2D([x/A4[0], x/A4[0]], [1 - y0/A4[1], 1 - y1/A4[1]], transform=fig.transFigure, lw=grosor,
+                  color=color, solid_capstyle="butt")
+
+
+def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
     centro = centro or "Servicio de Radiofísica Hospitalaria y Protección Radiológica"
     h.texto(MARGEN, centro, size=10, peso="bold", alto=0.19)
     xr, w = A4[0] - MARGEN - 2.05, 2.05
@@ -602,7 +608,7 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=2):
     h.texto(A4[0]/2, subtitulo, size=10, estilo="italic", color=GRIS, ha="center", alto=0.16)
 
 
-def _pie(fig, caso, pagina, n_paginas=2):
+def _pie(fig, caso, pagina, n_paginas=3):
     fig.add_artist(_linea(fig, MARGEN, A4[0] - MARGEN, A4[1] - 0.62, 0.4, GRIS_CLARO))
     fig.text(1 - MARGEN/A4[0], 0.44/A4[1], f"Hoja {pagina} de {n_paginas}", fontsize=7, color=GRIS, ha="right",
              va="bottom")
@@ -614,7 +620,12 @@ def _pie(fig, caso, pagina, n_paginas=2):
 # máxima acumulada en piel 3 Gy, Ka,r 5 Gy, PKA 500 Gy·cm², escopia 60 min; registrar la dosis de cada
 # procedimiento y tener en cuenta los previos sobre la misma zona en los 6 meses anteriores; si se supera
 # un nivel, evaluar la necesidad de seguimiento clínico, con revisión de la zona a las 2-3 semanas.
-REFERENCIA_VALORACION = "SERAM-SEPR, 2012"
+REFERENCIA_VALORACION = "SERAM-SEPR (2012) y SEFM-SEPR (2020)"
+# SEFM-SEPR, «Requisitos básicos para los sistemas de registro y gestión de dosis en pacientes sometidos a
+# exploraciones de diagnóstico por imagen», Rev Fis Med 2020;21(1):41-53: indicadores a registrar en
+# intervencionismo (PKA, Ka,r, tiempo de fluoroscopia, adquisiciones de cine); alarmas con umbrales de aviso
+# configurables, sin valores fijados; si se superan, avisar al médico para incluir al paciente en un
+# protocolo de seguimiento; la información de la exposición forma parte del informe del procedimiento.
 
 
 def _valoracion(caso) -> tuple[str, str, bool]:
@@ -625,8 +636,9 @@ def _valoracion(caso) -> tuple[str, str, bool]:
                "anteriores.")
     if psd >= NIVELES["psd_gy"]:
         return (base, "Supera el nivel de 3 Gy de dosis máxima acumulada en piel. Se recomienda dejar constancia de "
-                "la dosis en la historia clínica, informar al paciente y evaluar la necesidad de seguimiento "
-                "clínico; si se indica, la zona irradiada se revisará en un plazo aproximado de 2 a 3 semanas."
+                "la dosis en la historia clínica, informar al paciente y comunicarlo al médico responsable para "
+                "valorar su inclusión en un protocolo de seguimiento; si se indica, la zona irradiada se revisará "
+                "en un plazo aproximado de 2 a 3 semanas."
                 + previos, True)
     if psd >= UMBRAL_PIEL_GY:
         return (base, "Supera el umbral de eritema transitorio (2 Gy) sin alcanzar el nivel de 3 Gy a partir del cual "
@@ -703,8 +715,7 @@ def _indicadores(caso):
 def _estimacion(caso):
     loc = caso["localizacion"]
     sm = caso["res"].get("surface_metrics", {}).get("irradiated_surface", {})
-    filas = [("Dosis pico en piel (PSD)", f"{_num(caso['psd'])} Gy"),
-             ("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
+    filas = [("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
              ("Localización de la PSD", loc["texto"] if loc else NO_CONSTA),
              ("", loc["detalle"] if loc else ""),
              ("Superficie irradiada", f"{_num(caso['area_irradiada'], 0)} cm²"),
@@ -757,29 +768,46 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.seccion("3. Indicadores dosimétricos registrados")
     filas, colores, negritas = _indicadores(caso)
     cols = [(MARGEN, "left"), (MARGEN + 3.55, "right"), (MARGEN + 3.75, "left"), (A4[0] - MARGEN, "right")]
-    h.tabla(filas, cols, cabecera=["Magnitud", "Total", "Escopia / adquisición", "Nivel de seguimiento*"],
-            colores=colores, negritas=negritas)
-    h.parrafo("* Niveles de la SERAM y la SEPR (2012), coincidentes con los del OIEA (2022); se usan cuando no se "
-              "dispone de la dosis pico en piel. Valores tomados del RDSR del equipo, sin corregir.", size=7.5,
-              color=GRIS)
+    negritas = set(negritas) | {(i, 0) for i in range(len(filas))}
+    h.tabla(filas, cols, cabecera=["Indicador (SEFM-SEPR, 2020)", "Total", "Escopia / adquisición",
+                                   "Nivel de seguimiento*"], colores=colores, negritas=negritas, alto=0.2)
+    y_nota = h.y + 0.02
+    h.y = y_nota + 0.06
+    h.texto(MARGEN + 0.14, "UMBRALES DE AVISO", size=7, peso="bold", color=GRIS, alto=0.15)
+    h.parrafo("La SEFM y la SEPR (2020) piden que el sistema genere alarmas con umbrales de "
+              "aviso configurables, sin fijar sus valores. *Los niveles de esta columna son los de la SERAM y la "
+              "SEPR (2012), coincidentes con los del OIEA (2022), y se usan cuando no se dispone de la dosis pico "
+              "en piel. Valores del RDSR del equipo, sin corregir.", size=7.5, x=MARGEN + 0.14, ancho=ANCHO - 0.2,
+              interlinea=1.3)
+    h.rect(MARGEN, y_nota, ANCHO, h.y - y_nota + 0.03, borde="none", fondo="#f2f4f6").set_zorder(-1)
+    h.fig.add_artist(_linea_v(h.fig, MARGEN + 0.03, y_nota, h.y + 0.03, 2.0, "#5f6b76"))
+    h.y += 0.03
     h.seccion("4. Estimación dosimétrica")
     y0 = h.y
     ancho_tabla = 3.55
+    # Dosis pico en piel, destacada en un recuadro.
+    h.rect(MARGEN, h.y, ancho_tabla, 0.5, borde="#5f6b76", fondo="#f2f4f6", grosor=0.6)
+    h.fig.add_artist(_linea_v(h.fig, MARGEN + 0.02, h.y, h.y + 0.5, 3.0, TINTA))
+    h.texto(MARGEN + 0.14, "DOSIS PICO EN PIEL (PSD)", size=7.5, peso="bold", color=GRIS, y=h.y + 0.08)
+    h.texto(MARGEN + 0.14, "estimada sobre la superficie del paciente", size=7, color=GRIS, estilo="italic",
+            y=h.y + 0.22)
+    h.texto(MARGEN + ancho_tabla - 0.14, f"{_num(caso['psd'])} Gy", size=17, peso="bold", ha="right",
+            y=h.y + 0.25, va="center")
+    h.y += 0.62
     for etiqueta, valor in _estimacion(caso):
         if etiqueta:
             h.texto(MARGEN, etiqueta, size=8.5, color=GRIS, y=h.y)
-            negrita = etiqueta.startswith("Dosis pico")
-            h.texto(MARGEN + 1.75, valor, size=10 if negrita else 9, peso="bold" if negrita else "normal", y=h.y)
+            h.texto(MARGEN + 1.75, valor, size=9, y=h.y)
             h.y += 0.2
         else:
             h.y -= 0.05
             h.parrafo(valor, size=7.5, color=GRIS, x=MARGEN + 1.75, ancho=ancho_tabla - 1.75, interlinea=1.3)
             h.y += 0.07
     fin_tabla = h.y
-    alto = _mapa_posterior(fig, h, caso, vistas, MARGEN + ancho_tabla + 0.45, y0, 2.2, ANCHO - ancho_tabla - 1.15)
+    alto = _mapa_posterior(fig, h, caso, vistas, MARGEN + ancho_tabla + 0.45, y0, 2.0, ANCHO - ancho_tabla - 1.15)
     h.y = y0 + alto + 0.15
-    h.parrafo("Figura 1. Mapa de la dosis acumulada en la piel del paciente. El círculo señala la dosis pico. "
-              "Línea continua: isodosis de 2 Gy; línea discontinua: isodosis de 3 Gy.", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
+    h.parrafo("Figura 1. Dosis acumulada en la piel. Círculo: dosis pico. Isodosis de 2 Gy (continua) y "
+              "3 Gy (discontinua).", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
               ancho=ANCHO - ancho_tabla - 0.2, interlinea=1.3)
     h.y = max(h.y, fin_tabla) - 0.02
     # Valoración
@@ -854,7 +882,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     vmax = caso["psd"] if caso["psd"] > 0 else 1.0
     # 1. Distribución espacial
     h.seccion("1. Distribución espacial de la dosis en la piel")
-    alto = 1.6
+    alto = 2.3
     if vistas:
         anchos = [(v[3][1] - v[3][0])/(v[3][3] - v[3][2])*alto for v in vistas]
         total = sum(anchos) + 0.15*(len(anchos) - 1)
@@ -878,7 +906,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
               "y las isodosis de la figura 1. El círculo señala la dosis pico.", size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
-    alto_g = 1.3
+    alto_g = 1.75
     y_g = h.y + 0.12
     ax1 = fig.add_axes([(MARGEN + 0.45)/A4[0], 1 - (y_g + alto_g + 0.25)/A4[1], 2.6/A4[0], (alto_g + 0.25)/A4[1]])
     _figura_hda(ax1, caso)
@@ -900,15 +928,44 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
              ["Dosis en el 2 % más expuesto (D2 %)", _num(sm.get("d2_percent_gy"), 2, "Gy"),
               "Piel con 3 Gy o más", f"{_num(ar[3.0], 0)} cm²"]],
             cols, negritas={(1, 3)} if ar[2.0] > 0 else None)
-    h.seccion("4. Efectos tisulares según la dosis en piel")
-    _tabla_efectos(h, caso["psd"])
-    h.y = max(h.y + 0.03, A4[1] - 1.0)
-    h.parrafo("Referencias: SERAM-SEPR, textos para consentimientos informados sobre radiaciones ionizantes (2012); "
-              "ICRP Publicación 85 (2000); Miller et al., J Vasc Interv Radiol 2012;23:11-18; OIEA, "
-              "niveles de seguimiento de pacientes (2022); Balter et al., Radiology 2010;254:326-341; "
-              "Real Decreto 601/2019, art. 15.2.", size=6.5, color=GRIS,
-              interlinea=1.3)
     _pie(fig, caso, 2)
+    pdf.savefig(fig); plt.close(fig)
+
+
+REFERENCIAS = [
+    "Sociedad Española de Radiología Médica (SERAM), Sociedad Española de Protección Radiológica (SEPR). Propuesta "
+    "de textos a incluir en los consentimientos informados de pruebas radiológicas relativos a riesgos por "
+    "radiaciones ionizantes. Madrid: SERAM-SEPR; 2012.",
+    "Miquelez Alonso S, Peinado Montes MA, Fernández Soto JM, Ordiales Solís JM, Alejo Luque L, Almansa López JF, "
+    "Font Gelabert J. Requisitos básicos para los sistemas de registro y gestión de dosis en pacientes sometidos a "
+    "exploraciones de diagnóstico por imagen (grupo de trabajo SEFM-SEPR). Rev Fis Med. 2020;21(1):41-53.",
+    "Real Decreto 601/2019, de 18 de octubre, sobre justificación y optimización del uso de las radiaciones "
+    "ionizantes para la protección radiológica de las personas con ocasión de exposiciones médicas. BOE núm. 262, "
+    "de 31 de octubre de 2019.",
+    "Organismo Internacional de Energía Atómica (OIEA). Trigger levels for follow-up of patients to detect "
+    "clinically relevant tissue reactions (update 2022). Viena: OIEA; 2022.",
+    "Balter S, Hopewell JW, Miller DL, Wagner LK, Zelefsky MJ. Fluoroscopically guided interventional procedures: "
+    "a review of radiation effects on patients' skin and hair. Radiology. 2010;254(2):326-341.",
+    "Miller DL, Balter S, Dixon RG, et al. Quality improvement guidelines for recording patient radiation dose in "
+    "the medical record for fluoroscopically guided procedures. J Vasc Interv Radiol. 2012;23(1):11-18.",
+    "International Commission on Radiological Protection. Avoidance of radiation injuries from medical "
+    "interventional procedures. ICRP Publication 85. Ann ICRP. 2000;30(2).",
+]
+
+
+def _hoja_efectos(pdf, caso, informe_id, centro):
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=A4)
+    h = _Hoja(fig)
+    _cabecera(h, caso, "Efectos tisulares y referencias", 3, informe_id, centro)
+    h.seccion("1. Efectos tisulares según la dosis en piel")
+    _tabla_efectos(h, caso["psd"])
+    h.seccion("2. Referencias")
+    for n, ref in enumerate(REFERENCIAS, 1):
+        h.texto(MARGEN, f"{n}.", size=8.5, y=h.y)
+        h.parrafo(ref, size=8.5, x=MARGEN + 0.25, interlinea=1.4)
+        h.y += 0.05
+    _pie(fig, caso, 3)
     pdf.savefig(fig); plt.close(fig)
 
 
@@ -971,6 +1028,7 @@ def _escribir(caso, resultados, salida, centro, datos):
     with plt.rc_context(estilo), PdfPages(salida) as pdf:
         _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos)
         _hoja_informe(pdf, caso, vistas, informe_id, centro)
+        _hoja_efectos(pdf, caso, informe_id, centro)
         info = pdf.infodict()
         info["Title"] = f"Informe dosimétrico {informe_id}"
         info["Creator"] = f"DermaDose {caso['audit'].get('software_version', '')}"
