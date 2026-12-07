@@ -78,3 +78,9 @@ def test_malla_gruesa_se_cubre_entera():
 def test_valoracion_dosis_muy_alta_y_sin_dosis(tmp_path):
     assert "2 a 3 semanas" in ip._valoracion({"psd": 11.0})[1]
     assert "no procede" not in ip._valoracion({"psd": 0.3})[1]
+
+
+def test_leyenda_de_isodosis_solo_si_se_alcanzan():
+    assert ip._texto_isodosis({"psd": 0.5}) == ""
+    assert "3 Gy" not in ip._texto_isodosis({"psd": 2.5}) and "2 Gy" in ip._texto_isodosis({"psd": 2.5})
+    assert "3 Gy" in ip._texto_isodosis({"psd": 3.2})

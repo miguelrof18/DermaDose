@@ -725,6 +725,15 @@ def _estimacion(caso):
     return filas
 
 
+def _texto_isodosis(caso):
+    """Leyenda de las isodosis, solo de las que se alcanzan."""
+    if caso["psd"] >= NIVELES["psd_gy"]:
+        return " Isodosis de 2 Gy (continua) y 3 Gy (discontinua)."
+    if caso["psd"] >= UMBRAL_PIEL_GY:
+        return " Isodosis de 2 Gy (línea continua)."
+    return ""
+
+
 def _mapa_posterior(fig, h, caso, vistas, x0, y0, alto, ancho_max):
     """Vista posterior con la escala del visor, el punto de la PSD y las líneas de referencia."""
     vmax = caso["psd"] if caso["psd"] > 0 else 1.0
@@ -792,8 +801,7 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     fin_tabla = h.y
     alto = _mapa_posterior(fig, h, caso, vistas, MARGEN + ancho_tabla + 0.45, y0, 2.0, ANCHO - ancho_tabla - 1.15)
     h.y = y0 + alto + 0.15
-    h.parrafo("Figura 1. Dosis acumulada en la piel. Círculo: Peak Skin Dose. Isodosis de 2 Gy (continua) y "
-              "3 Gy (discontinua).", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
+    h.parrafo("Figura 1. Dosis acumulada en la piel. Círculo: Peak Skin Dose." + _texto_isodosis(caso), size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
               ancho=ANCHO - ancho_tabla - 0.2, interlinea=1.3)
     h.y = max(h.y, fin_tabla) - 0.02
     # Valoración
@@ -888,8 +896,8 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
         _mapa_plano(ax, caso, vmax)
         _barra(fig, [(MARGEN + 5.2)/A4[0], 1 - (h.y + alto*0.9)/A4[1], 0.1/A4[0], alto*0.8/A4[1]], vmax)
         h.y += alto + 0.12
-    h.parrafo("Figura 2. Distribución de la dosis en la piel vista desde varios ángulos, con la escala de color "
-              "y las isodosis de la figura 1. El círculo señala la Peak Skin Dose.", size=7.5, color=GRIS)
+    h.parrafo("Figura 2. Distribución de la dosis en la piel vista desde varios ángulos, con la escala de color de "
+              "la figura 1. El círculo señala la Peak Skin Dose." + _texto_isodosis(caso), size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
     alto_g = 1.75
