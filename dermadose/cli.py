@@ -69,6 +69,9 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
         try:
             from dermadose.salida.informe_pdf import generar_informe
             outputs["informe_dosimetrico"] = str(generar_informe(destination, rdsr=rdsr, equipo=equipment.raw))
+        except PermissionError as exc:
+            print(f"AVISO: no se pudo escribir el informe PDF ({exc}). Si está abierto en un visor, ciérrelo y "
+                  "rehágalo con: python -m dermadose.informe " + str(destination), file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"AVISO: no se pudo generar el informe PDF: {exc}", file=sys.stderr)
     performance = calculation.summary["performance"]

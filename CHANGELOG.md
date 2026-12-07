@@ -4,6 +4,16 @@
 
 - Informe PDF con maniquí: los mapas de la piel salían moteados porque cada cara de la malla se dibujaba con un solo punto, y las caras del maniquí miden unos 120 mm² de mediana. Ahora cada cara se rellena con varios puntos según su área. En las mallas finas del TC no cambia nada.
 - Con una malla de cuerpo entero, las vistas se recortan en altura alrededor de la piel irradiada, para que el tronco no quede pequeño.
+- Equipos biplano: los totales del RDSR (PKA, Ka,r, imágenes) se suman entre los dos planos; antes solo se leía el primero. Los tiempos se toman del plano con más tiempo.
+- El informe pasa a tres hojas. La tercera tiene la tabla de efectos tisulares esperables por intervalo de dosis pico (Balter et al., Radiology 2010), con la fila del caso sombreada, y las referencias; la hoja 2 recupera el tamaño de las figuras.
+- Hoja resumen: «Peak Skin Dose (PSD)» encabeza la estimación dosimétrica, con el valor en cuerpo mayor, y los indicadores registrados van en negrita.
+- Referencias: SERAM-SEPR (2012), SEFM-SEPR (2020) y Balter et al. (2010), en formato abreviado y en un bloque discreto al pie de la hoja 3.
+- Mapas: las isodosis de 2 y 3 Gy son líneas nítidas con halo blanco (continua y discontinua) sobre un mapa suavizado unos 3 mm, en lugar del rayado, que se veía emborronado. Los pies de figura solo nombran las isodosis que se alcanzan.
+- Valoración basada en las recomendaciones de la SERAM y la SEPR (2012, textos para los consentimientos informados) y de la SEFM y la SEPR (2020, sistemas de registro de dosis): con PSD ≥ 3 Gy, dejar constancia en la historia clínica, informar al paciente y comunicarlo al médico responsable para valorar su inclusión en un protocolo de seguimiento, con revisión de la zona a las 2-3 semanas si se indica; con PSD ≥ 2 Gy, tener en cuenta los procedimientos sobre la misma zona en los 6 meses anteriores. Por debajo de 2 Gy ya no dice «no procede seguimiento». La nota de los niveles de seguimiento cita también a la SERAM y la SEPR.
+- Se quita el campo «Servicio» de la hoja resumen (y `--servicio`, `servicio` en `datos_informe.json` y el campo `device.service` de los perfiles).
+- Visor 3D: botón «Descargar informe dosimétrico (PDF)» en la cabecera. El PDF va incrustado en el HTML, que sigue siendo autónomo; `python -m dermadose.informe` lo actualiza al rehacer el informe.
+- Un perfil antiguo con `device.service` sigue siendo válido: el campo se ignora.
+- Un `datos_informe.json` mal escrito ya no impide el informe: se avisa y se genera sin esos datos.
 
 ## 0.16.0 · diciembre de 2026
 
@@ -12,7 +22,7 @@
 - Al terminar el cálculo de un caso (`python -m dermadose.caso`, `lote` o `run`) se escribe `resultados/informe_dosimetrico.pdf`, A4, dos hojas, con el contenido que piden registrar la ICRP (Publicación 85), la SIR (Miller et al., 2012), el OIEA (2022) y el RD 601/2019:
   - **Hoja resumen:** 1) identificación del procedimiento (paciente, fecha y hora de inicio, tipo, región anatómica, servicio y profesional responsable, del RDSR y del perfil); 2) equipo (fabricante y modelo, sala); 3) indicadores registrados por el equipo (PKA y Ka,r con su reparto escopia/adquisición, tiempo de fluoroscopia, imágenes adquiridas y series de adquisición) frente a los niveles de seguimiento del OIEA; 4) estimación dosimétrica (PSD, PSD en 1 cm², localización anatómica de la PSD respecto a la línea media y a la línea de los hombros, superficies y mapa posterior) y una valoración.
   - **Informe dosimétrico:** vistas posterior y oblicuas, histograma dosis-área, evolución del Ka,r con las series de adquisición marcadas y una tira con cada evento y su duración y métricas de superficie.
-  - Misma escala de color que el visor HTML (verde, amarillo, naranja, rojo); la piel con 2 Gy o más se marca con contorno negro y rayado, y 3 Gy con contorno discontinuo.
+  - Misma escala de color que el visor HTML (verde, amarillo, naranja, rojo); las isodosis de 2 y 3 Gy se dibujan con línea continua y discontinua.
   - El seguimiento clínico se recomienda a partir de una PSD de 3 Gy; entre 2 y 3 Gy se aconseja dejar constancia en la historia clínica.
 - `python -m dermadose.informe RESULTADOS [--rdsr] [--centro] [--procedimiento] [--servicio] [--medico] [--salida]` rehace el informe de un caso ya calculado y completa lo que el RDSR no trae.
 - Nuevos campos opcionales del perfil `device.institution` (cabecera del informe) y `device.service` (servicio clínico).

@@ -14,7 +14,7 @@ def _caso(psd, ka=0.5):
 @pytest.mark.parametrize("psd, ka, alerta, texto", [
     (0.47, 0.54, False, "no se esperan"),
     (2.4, 2.0, True, "umbral de eritema"),
-    (3.3, 3.8, True, "nivel de seguimiento"),
+    (3.3, 3.8, True, "protocolo de seguimiento"),
     (1.5, 5.2, False, "no se esperan"),       # el seguimiento lo decide la PSD, no el Ka,r
 ])
 def test_valoracion_por_umbrales(psd, ka, alerta, texto):
@@ -30,14 +30,14 @@ def test_numeros_con_coma_y_sin_dato():
 
 
 def test_informe_de_un_calculo(tmp_path):
-    """El cálculo de la demo deja informe_dosimetrico.pdf de dos hojas A4."""
+    """El cálculo de la demo deja informe_dosimetrico.pdf de tres hojas A4."""
     from dermadose.cli import main
     out = tmp_path/"demo"
     assert main(["demo", "--out", str(out), "--stage", "skin_dose"]) == 0
     pdfs = list(out.rglob("informe_dosimetrico.pdf"))
     assert pdfs, "no se generó el informe"
     data = pdfs[0].read_bytes()
-    assert data.startswith(b"%PDF") and b"/Count 2" in data
+    assert data.startswith(b"%PDF") and b"/Count 3" in data
 
 
 def test_localizacion_y_datos_del_rdsr(tmp_path):
@@ -73,3 +73,26 @@ def test_malla_gruesa_se_cubre_entera():
     pts, cara = ip._muestras(m, 2.0)
     assert len(pts) > 500 and set(cara) == {0, 1}
     assert pts[:, 0].min() < 2 and pts[:, 0].max() > 38
+
+
+def test_valoracion_dosis_muy_alta_y_sin_dosis(tmp_path):
+    assert "2 a 3 semanas" in ip._valoracion({"psd": 11.0})[1]
+    assert "no procede" not in ip._valoracion({"psd": 0.3})[1]
+
+
+def test_leyenda_de_isodosis_solo_si_se_alcanzan():
+    assert ip._texto_isodosis({"psd": 0.5}) == ""
+    assert "3 Gy" not in ip._texto_isodosis({"psd": 2.5}) and "2 Gy" in ip._texto_isodosis({"psd": 2.5})
+    assert "3 Gy" in ip._texto_isodosis({"psd": 3.2})
+
+
+def test_boton_del_visor_lleva_el_informe(tmp_path):
+    visor = tmp_path/"mapa_3d_interactivo.html"
+    visor.write_text('<a id="descargar-informe" class="download" href="informe_dosimetrico.pdf" download>x</a>',
+                     encoding="utf-8")
+    pdf = tmp_path/"informe_dosimetrico.pdf"
+    pdf.write_bytes(b"%PDF-1.4 prueba")
+    assert ip.incrustar_en_visor(visor, pdf)
+    assert 'href="data:application/pdf;base64,' in visor.read_text(encoding="utf-8")
+    assert ip.incrustar_en_visor(visor, pdf)               # rehacer el informe sustituye el anterior
+    assert visor.read_text(encoding="utf-8").count("data:application/pdf") == 1
