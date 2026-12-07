@@ -1022,7 +1022,27 @@ def _escribir(caso, resultados, salida, centro, datos):
         info = pdf.infodict()
         info["Title"] = f"Informe dosimétrico {informe_id}"
         info["Creator"] = f"DermaDose {caso['audit'].get('software_version', '')}"
+    incrustar_en_visor(Path(resultados)/"mapa_3d_interactivo.html", salida)
     return salida
+
+
+def incrustar_en_visor(visor: Path, pdf: Path) -> bool:
+    """Mete el PDF en el botón «Descargar informe dosimétrico» del visor 3D, que queda autónomo.
+
+    El visor se escribe antes que el informe; si no se puede incrustar, el botón sigue apuntando a
+    ``informe_dosimetrico.pdf`` en la misma carpeta.
+    """
+    import base64
+    import re
+    if not Path(visor).is_file() or not Path(pdf).is_file():
+        return False
+    html = Path(visor).read_text(encoding="utf-8")
+    datos = "data:application/pdf;base64," + base64.b64encode(Path(pdf).read_bytes()).decode("ascii")
+    nuevo, n = re.subn(r'(<a id="descargar-informe"[^>]*?href=")[^"]*(")', lambda m: m.group(1) + datos + m.group(2),
+                       html, count=1)
+    if n:
+        Path(visor).write_text(nuevo, encoding="utf-8")
+    return bool(n)
 
 
 def main(argv=None) -> int:

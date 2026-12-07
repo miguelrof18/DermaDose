@@ -8,7 +8,10 @@
     :root { color-scheme: dark; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #101722; color: #e7edf7; }
-    header { padding: 13px 21px; border-bottom: 1px solid #2b384b; background: #172232; }
+    header { padding: 13px 21px; border-bottom: 1px solid #2b384b; background: #172232; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .download { padding: 9px 14px; border: 1px solid #6f8db3; background: #243249; color: #f2f6fb; border-radius: 7px; font-size: 13px; text-decoration: none; white-space: nowrap; }
+    .download:hover { background: #334966; }
+    .download:focus-visible { outline: 2px solid #7eb7fa; outline-offset: 2px; }
     h1 { font-size: 19px; line-height: 1.25; margin: 0 0 3px; }
     header p { color: #a9b9cd; margin: 0; font-size: 12px; }
     .layout { display: grid; grid-template-columns: minmax(255px, 320px) minmax(0, 1fr); min-height: calc(100vh - 67px); }
@@ -58,8 +61,12 @@
 </head>
 <body>
   <header>
-    <h1>Mapa 3D de dosis en piel</h1>
-    <p>Modelo de investigación · valores sin validación clínica · archivo autónomo, sin conexión</p>
+    <div>
+      <h1>Mapa 3D de dosis en piel</h1>
+      <p>Modelo de investigación · valores sin validación clínica · archivo autónomo, sin conexión</p>
+    </div>
+    <a id="descargar-informe" class="download" href="informe_dosimetrico.pdf" download="informe_dosimetrico.pdf"
+       title="Informe dosimétrico del procedimiento en PDF">Descargar informe dosimétrico (PDF)</a>
   </header>
   <main class="layout">
     <aside aria-label="Controles del visor">

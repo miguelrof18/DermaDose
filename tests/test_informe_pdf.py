@@ -84,3 +84,15 @@ def test_leyenda_de_isodosis_solo_si_se_alcanzan():
     assert ip._texto_isodosis({"psd": 0.5}) == ""
     assert "3 Gy" not in ip._texto_isodosis({"psd": 2.5}) and "2 Gy" in ip._texto_isodosis({"psd": 2.5})
     assert "3 Gy" in ip._texto_isodosis({"psd": 3.2})
+
+
+def test_boton_del_visor_lleva_el_informe(tmp_path):
+    visor = tmp_path/"mapa_3d_interactivo.html"
+    visor.write_text('<a id="descargar-informe" class="download" href="informe_dosimetrico.pdf" download>x</a>',
+                     encoding="utf-8")
+    pdf = tmp_path/"informe_dosimetrico.pdf"
+    pdf.write_bytes(b"%PDF-1.4 prueba")
+    assert ip.incrustar_en_visor(visor, pdf)
+    assert 'href="data:application/pdf;base64,' in visor.read_text(encoding="utf-8")
+    assert ip.incrustar_en_visor(visor, pdf)               # rehacer el informe sustituye el anterior
+    assert visor.read_text(encoding="utf-8").count("data:application/pdf") == 1

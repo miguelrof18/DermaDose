@@ -27,6 +27,7 @@ from dermadose.domain import InputError
 
 PACKAGE_DATA = DATA_DIR
 GENERIC = PACKAGE_DATA/"perfil_generico.json"
+RETIRED = {"device": ("service",)}           # device.service: 0.16.0, retirado en 0.16.1
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
 FIELDS = {
     "device": {"name", "institution", "manufacturer", "model", "notes"},
@@ -106,6 +107,9 @@ def _check_fields(profile: dict) -> None:
     if unknown:
         raise InputError(f"Perfil: bloques desconocidos {unknown}; los válidos son {list(BLOCKS)}.")
     for block in BLOCKS:
+        # Campos que existieron y ya no se usan: se ignoran para que los perfiles antiguos sigan valiendo.
+        for viejo in RETIRED.get(block, ()):
+            profile.get(block, {}).pop(viejo, None)
         extra = set(profile.get(block, {})) - FIELDS[block]
         if extra:
             raise InputError(f"Perfil: campos desconocidos en {block}: {sorted(extra)}.")

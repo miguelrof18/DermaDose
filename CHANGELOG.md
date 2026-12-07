@@ -10,7 +10,9 @@
 - Referencias: SERAM-SEPR (2012), SEFM-SEPR (2020) y Balter et al. (2010), en formato abreviado y en un bloque discreto al pie de la hoja 3.
 - Mapas: las isodosis de 2 y 3 Gy son líneas nítidas con halo blanco (continua y discontinua) sobre un mapa suavizado unos 3 mm, en lugar del rayado, que se veía emborronado. Los pies de figura solo nombran las isodosis que se alcanzan.
 - Valoración basada en las recomendaciones de la SERAM y la SEPR (2012, textos para los consentimientos informados) y de la SEFM y la SEPR (2020, sistemas de registro de dosis): con PSD ≥ 3 Gy, dejar constancia en la historia clínica, informar al paciente y comunicarlo al médico responsable para valorar su inclusión en un protocolo de seguimiento, con revisión de la zona a las 2-3 semanas si se indica; con PSD ≥ 2 Gy, tener en cuenta los procedimientos sobre la misma zona en los 6 meses anteriores. Por debajo de 2 Gy ya no dice «no procede seguimiento». La nota de los niveles de seguimiento cita también a la SERAM y la SEPR.
-- Se quita el campo «Servicio» de la hoja resumen (y `--servicio`, `servicio` en `datos_informe.json` y el campo `device.service` del perfil).
+- Se quita el campo «Servicio» de la hoja resumen (y `--servicio`, `servicio` en `datos_informe.json` y el campo `device.service` de los perfiles).
+- Visor 3D: botón «Descargar informe dosimétrico (PDF)» en la cabecera. El PDF va incrustado en el HTML, que sigue siendo autónomo; `python -m dermadose.informe` lo actualiza al rehacer el informe.
+- Un perfil antiguo con `device.service` sigue siendo válido: el campo se ignora.
 - Un `datos_informe.json` mal escrito ya no impide el informe: se avisa y se genera sin esos datos.
 
 ## 0.16.0 · diciembre de 2026
