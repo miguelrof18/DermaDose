@@ -11,6 +11,7 @@
   - El seguimiento clínico se recomienda a partir de una PSD de 3 Gy; entre 2 y 3 Gy se aconseja dejar constancia en la historia clínica.
 - `python -m dermadose.informe RESULTADOS [--rdsr] [--centro] [--procedimiento] [--servicio] [--medico] [--salida]` rehace el informe de un caso ya calculado y completa lo que el RDSR no trae.
 - Nuevos campos opcionales del perfil `device.institution` (cabecera del informe) y `device.service` (servicio clínico).
+- `datos_informe.json` en la carpeta del caso (plantilla en `docs/datos_informe.json`) completa lo que el RDSR no trae: paciente, sexo, edad, procedimiento, región, servicio, médico, sala y centro. Un campo desconocido detiene el informe con un aviso, no el cálculo.
 - Un fallo al generar el PDF no detiene el cálculo: se avisa y el resto de resultados se guardan igual.
 
 ## 0.15.0 · diciembre de 2026

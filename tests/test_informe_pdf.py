@@ -51,3 +51,13 @@ def test_localizacion_y_datos_del_rdsr(tmp_path):
     adq = [e for e in caso["eventos"] if not e["escopia"]]
     assert caso["series"] == len(adq)
     assert caso["localizacion"] is None          # superficie plana: sin localización anatómica
+
+
+def test_datos_informe_json_completa_y_valida(tmp_path):
+    caso = tmp_path/"caso"; res = caso/"resultados"; res.mkdir(parents=True)
+    (caso/"datos_informe.json").write_text(json.dumps({"paciente": "NHC 1", "medico": "", "_ayuda": "x"}),
+                                           encoding="utf-8")
+    assert ip.leer_datos_informe(res) == {"paciente": "NHC 1"}
+    (caso/"datos_informe.json").write_text(json.dumps({"paciente_id": "NHC 1"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="campos desconocidos"):
+        ip.leer_datos_informe(res)

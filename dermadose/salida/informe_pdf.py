@@ -596,11 +596,12 @@ def _identificacion(caso, datos):
     tiempos = sorted(e["t"] for e in ev if e["t"])
     fecha = f"{tiempos[0]:%d/%m/%Y}" if tiempos else NO_CONSTA
     horas = f"{tiempos[0]:%H:%M}" if tiempos else NO_CONSTA
-    sexo = {"M": "Varón", "F": "Mujer", "O": "Otro"}.get(r.get("sexo", ""), r.get("sexo"))
-    edad = r.get("edad")
-    if edad and edad[:-1].isdigit():
+    sexo = datos.get("sexo") or {"M": "Varón", "F": "Mujer", "O": "Otro"}.get(r.get("sexo", ""), r.get("sexo"))
+    edad = datos.get("edad") or r.get("edad")
+    edad = None if edad is None else str(edad)
+    if edad and edad[-1] in "YMWD" and edad[:-1].isdigit():
         edad = f"{int(edad[:-1])} " + {"Y": "años", "M": "meses", "W": "semanas", "D": "días"}.get(edad[-1], "")
-    regiones = ", ".join(REGIONES.get(x.lower(), x) for x in r.get("regiones", [])) or None
+    regiones = datos.get("region") or ", ".join(REGIONES.get(x.lower(), x) for x in r.get("regiones", [])) or None
     intencion = INTENCIONES.get((r.get("intencion") or "").lower(), r.get("intencion"))
     procedimiento = datos.get("procedimiento") or r.get("estudio")
     if not procedimiento:
@@ -609,18 +610,19 @@ def _identificacion(caso, datos):
     perfil = (caso["equipo"].get("_profile") or {}).get("device") or {}
     servicio = datos.get("servicio") or _valor(perfil.get("service")) or r.get("departamento")
     medico = datos.get("medico") or ", ".join(r.get("medicos", [])) or r.get("medico_cabecera")
-    return [[("Identificación del paciente", _texto(r.get("paciente")), 0.34), ("Sexo", _texto(sexo), 0.16),
+    return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.34), ("Sexo", _texto(sexo), 0.16),
              ("Edad", _texto(edad), 0.14), ("Fecha", fecha, 0.16), ("Hora de inicio", horas, 0.20)],
             [("Tipo de procedimiento", _texto(procedimiento), 0.66), ("Región anatómica", _texto(regiones), 0.34)],
             [("Servicio", _texto(servicio), 0.34), ("Profesional responsable", _texto(medico), 0.66)]]
 
 
-def _equipo(caso):
+def _equipo(caso, datos=None):
+    datos = datos or {}
     r, eq = caso["rdsr"], caso["equipo"]
     perfil = (eq.get("_profile") or {}).get("device") or {}
     fabricante = _valor(perfil.get("manufacturer")) or eq.get("manufacturer") or r.get("fabricante")
     modelo = _valor(perfil.get("model")) or eq.get("model") or r.get("modelo")
-    sala = r.get("estacion") or _valor(perfil.get("name"))
+    sala = datos.get("sala") or r.get("estacion") or _valor(perfil.get("name"))
     return [[("Fabricante y modelo", _texto(" ".join(x for x in (fabricante, modelo) if x)), 0.5),
              ("Sala", _texto(sala), 0.5)]]
 
@@ -707,7 +709,7 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.seccion("1. Identificación del procedimiento")
     h.campos(_identificacion(caso, datos))
     h.seccion("2. Información del equipo")
-    h.campos(_equipo(caso))
+    h.campos(_equipo(caso, datos))
     h.seccion("3. Indicadores dosimétricos registrados")
     filas, colores, negritas = _indicadores(caso)
     cols = [(MARGEN, "left"), (MARGEN + 3.55, "right"), (MARGEN + 3.75, "left"), (A4[0] - MARGEN, "right")]
@@ -818,7 +820,9 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
                     centro: str | None = None, datos: dict | None = None) -> Path:
     """Escribe ``informe_dosimetrico.pdf`` (o ``salida``) en la carpeta de resultados.
 
-    ``datos`` admite ``procedimiento``, ``servicio`` y ``medico`` para completar lo que el RDSR no trae.
+    ``datos`` completa lo que el RDSR no trae (véase ``CAMPOS_DATOS``). Si existe
+    ``datos_informe.json`` en la carpeta del caso o en la de resultados, se lee primero y
+    ``datos`` lo sobrescribe.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -826,7 +830,28 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
     from matplotlib.backends.backend_pdf import PdfPages
     resultados = Path(resultados)
     caso = cargar_caso(resultados, Path(rdsr) if rdsr else None, equipo)
-    return _escribir(caso, resultados, salida, centro, datos or {})
+    completos = leer_datos_informe(resultados)
+    completos.update({k: v for k, v in (datos or {}).items() if v})
+    return _escribir(caso, resultados, salida, centro or completos.get("centro"), completos)
+
+
+CAMPOS_DATOS = ("paciente", "sexo", "edad", "procedimiento", "region", "servicio", "medico", "sala", "centro")
+
+
+def leer_datos_informe(resultados) -> dict:
+    """Datos del caso que no están en el RDSR, de ``datos_informe.json`` (carpeta del caso o de resultados)."""
+    resultados = Path(resultados)
+    for ruta in (resultados/"datos_informe.json", resultados.parent/"datos_informe.json"):
+        if ruta.is_file():
+            try:
+                datos = json.loads(ruta.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"No se pudo leer {ruta}: {exc}") from None
+            desconocidos = sorted(set(datos) - set(CAMPOS_DATOS) - {"_ayuda"})
+            if desconocidos:
+                raise ValueError(f"{ruta}: campos desconocidos {desconocidos}; admitidos: {', '.join(CAMPOS_DATOS)}")
+            return {k: str(v) for k, v in datos.items() if k in CAMPOS_DATOS and v not in (None, "")}
+    return {}
 
 
 def _escribir(caso, resultados, salida, centro, datos):
@@ -861,8 +886,10 @@ def main(argv=None) -> int:
     p.add_argument("--procedimiento", help="Tipo de procedimiento, si el RDSR no lo trae")
     p.add_argument("--servicio", help="Servicio clínico, si el perfil no lo trae")
     p.add_argument("--medico", help="Profesional responsable, si el RDSR no lo trae")
+    p.add_argument("--paciente", help="Identificación del paciente (p. ej., NHC)")
     a = p.parse_args(argv)
-    datos = {k: v for k, v in (("procedimiento", a.procedimiento), ("servicio", a.servicio), ("medico", a.medico)) if v}
+    datos = {k: v for k, v in (("procedimiento", a.procedimiento), ("servicio", a.servicio), ("medico", a.medico),
+                               ("paciente", a.paciente)) if v}
     ruta = generar_informe(a.resultados, rdsr=a.rdsr, salida=a.salida, centro=a.centro, datos=datos)
     print(f"Informe: {ruta}")
     return 0
