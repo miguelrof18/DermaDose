@@ -2,14 +2,21 @@
 
 Un fichero JSON por angiógrafo, con siete bloques. Ningún campo es obligatorio:
 lo que falte se toma del perfil del que hereda (`extends`) y, en último término,
-del perfil genérico sintético (`skindose_verifier/data/perfil_generico.json`).
+del perfil genérico sintético (`dermadose/data/perfil_generico.json`).
 Los resultados avisan de cada dato supuesto.
 
 Un valor se puede escribir tal cual (`810`) o con su origen
 (`{"value": 810, "source": "manual del equipo"}`). Sin `source`, el programa lo
 trata como supuesto y lo lista en `configuration_warnings`.
 
-Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
+Un campo en `null` equivale a no escribirlo. Las claves que empiezan por `_`
+(por ejemplo `_ayuda`) son notas y se ignoran. Un subcampo que falte dentro de
+`mattress_mm` o `transmission` se toma del perfil genérico, no de los demás
+subcampos: escriba los dos espesores de la colchoneta.
+
+Perfiles en [`equipos/`](../equipos): `azurion_hemodinamica_1.json` (ejemplo
+completo, con el origen de cada dato) y `plantilla_equipo.json` (todos los
+campos con su valor por defecto y una nota de ayuda; cópiela para una sala nueva).
 
 | Bloque | Campo | Qué es | Si falta |
 |---|---|---|---|
@@ -27,7 +34,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `spectral_dataset` | Carpeta de tablas de B y f propias, relativa al perfil (la escribe `--caracterizar --tablas`). | Una del paquete con el mismo ánodo y Al; si no hay, se generan para el tubo y se guardan en caché (requiere SpekPy) |
 | `calibration` | `cf` | Número, o lista `[{kvp, cf}]`. | 1,0 |
 | `table` | `size_mm` | Largo, ancho y espesor del tablero. | `[2500, 500, 30]` |
-| | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m skindose_verifier.table_calibration` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
+| | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m dermadose.calibrar_mesa` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
 | | `reference` | `{isocenter_on_table_mm, readings_mm}`: el isocentro en el tablero para unas lecturas. | Se estima (técnica isocéntrica) |
 | | `transmission` | `{t0, kvp, cu_mm}`: transmisión de mesa y colchoneta a incidencia normal; el programa calcula kV, Cu y ángulo. | 0,80 a 70 kV y 0,4 mm Cu |
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
@@ -39,7 +46,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 Comprobar un perfil y ver la configuración interna que genera:
 
 ```
-python -m skindose_verifier.profile config/perfil_azurion_hemodinamica_1.json [--interno]
+python -m dermadose.perfil equipos/azurion_hemodinamica_1.json [--interno]
 ```
 
 Al cargarse, el perfil se traduce a la configuración interna (la de
@@ -91,7 +98,7 @@ agua–aire (f) de ese tubo:
 Para preparar el perfil de una sala nueva una sola vez:
 
 ```
-python -m skindose_verifier.profile perfil_sala2.json --caracterizar [--salida perfil.json] [--tablas tablas_sala2]
+python -m dermadose.perfil perfil_sala2.json --caracterizar [--salida perfil.json] [--tablas tablas_sala2]
 ```
 
 Muestra el ajuste y la comparación con cada CHR y escribe una copia del perfil

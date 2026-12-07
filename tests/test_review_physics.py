@@ -3,14 +3,14 @@ from dataclasses import replace
 from pathlib import Path
 import numpy as np
 import pytest
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError
-from skindose_verifier.engine import calculate
-from skindose_verifier.geometry import beam_from_event, project
-from skindose_verifier.irp import verify_irp
-from skindose_verifier.patient import sample_patient
-from skindose_verifier.rdsr import read_rdsr, parse_event
-from skindose_verifier.synthetic import make_synthetic_rdsr, item, coded
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError
+from dermadose.calculo.engine import calculate
+from dermadose.geometria.geometry import beam_from_event, project
+from dermadose.entrada.irp import verify_irp
+from dermadose.geometria.patient import sample_patient
+from dermadose.entrada.rdsr import read_rdsr, parse_event
+from dermadose.estudios.synthetic import make_synthetic_rdsr, item, coded
 import pydicom
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def case(tmp_path):
     path = make_synthetic_rdsr(tmp_path/'synthetic.dcm')
-    cfg = Equipment.load(ROOT/'skindose_verifier/data/equipo_sintetico.json')
+    cfg = Equipment.load(ROOT/'dermadose/data/equipo_sintetico.json')
     return path, cfg, read_rdsr(path).events
 
 
@@ -70,7 +70,7 @@ def test_aluminium_codes_flow_through_parser_and_dosimetry(case, scheme, code):
     node.ContentSequence.append(container)
     event = parse_event(node)
     assert event.filtration_mm_cu == .2
-    cfg = Equipment.load(ROOT/'examples/equipo_benmakhlouf_investigacion.json')
+    cfg = Equipment.load(ROOT/'tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json')
     provider = cfg.surface_factor_provider
     with pytest.raises(InputError, match='filtración adicional de Al'):
         provider.evaluate_event(event, np.array([100.]))
@@ -99,7 +99,7 @@ def test_accumulation_matches_original_order_and_retains_event_maps(case):
 
 
 def test_unresolved_irradiated_neighbourhood_is_not_zero(case):
-    from skindose_verifier.metrics import neighbourhood_psd
+    from dermadose.calculo.metrics import neighbourhood_psd
     _, cfg, _ = case
     cfg.patient['resolution_mm'] = 2.5
     surface = sample_patient(cfg.patient)

@@ -5,19 +5,19 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError, IrradiationEvent
-from skindose_verifier.engine import calculate, normalize
-from skindose_verifier.geometry import field_area_factor, field_shape
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError, IrradiationEvent
+from dermadose.calculo.engine import calculate, normalize
+from dermadose.geometria.geometry import field_area_factor, field_shape
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _equipment(**geometry):
-    cfg = json.loads((ROOT/"config"/"factores_sinteticos.json").read_text(encoding="utf8"))
+    cfg = json.loads((ROOT/"tests"/"data"/"equipos_internos"/"factores_sinteticos.json").read_text(encoding="utf8"))
     cfg["geometry"].update(geometry)
     cfg["patient"].update({"type": "plane", "resolution_mm": 1.0})
-    return Equipment.from_dict(cfg, base_directory=ROOT/"config")
+    return Equipment.from_dict(cfg, base_directory=ROOT/"tests"/"data"/"equipos_internos")
 
 
 def _event(**kw):
@@ -73,8 +73,8 @@ def test_enhanced_rdsr_field_outline_sets_shape(tmp_path):
     import pydicom
     from pydicom.dataset import Dataset
     from pydicom.sequence import Sequence
-    from skindose_verifier.rdsr import concept, descendants, read_rdsr
-    from skindose_verifier.synthetic import make_synthetic_rdsr
+    from dermadose.entrada.rdsr import concept, descendants, read_rdsr
+    from dermadose.estudios.synthetic import make_synthetic_rdsr
     path = make_synthetic_rdsr(tmp_path/"s.dcm")
     ds = pydicom.dcmread(path)
     events = [n for n in descendants(ds) if concept(n) == ("DCM", "113706")]

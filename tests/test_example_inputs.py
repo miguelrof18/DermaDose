@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
-from skindose_verifier.domain import InputError
-from skindose_verifier.example_runner import ExampleError, prepare_example
-from skindose_verifier.placement import select_target
+from dermadose.domain import InputError
+from dermadose.caso import ExampleError, prepare_example
+from dermadose.geometria.placement import select_target
 
 
 def _box(z_low, z_high):
@@ -38,7 +38,7 @@ def test_pre_0_7_azurion_profile_in_case_folder_is_rejected(tmp_path):
 
 def test_kerma_weighted_reference_is_the_working_position():
     from types import SimpleNamespace
-    from skindose_verifier.placement import choose_reference_event
+    from dermadose.geometria.placement import choose_reference_event
 
     def event(long_, lat, height, ka):
         reading = lambda v: [{"value": v}]
@@ -54,7 +54,7 @@ def test_kerma_weighted_reference_is_the_working_position():
 
 
 def test_shoulder_anchor_a_few_centimetres_from_the_head_edge_is_rejected():
-    from skindose_verifier.reference_frames import check_shoulder_anchor_distance
+    from dermadose.geometria.reference_frames import check_shoulder_anchor_distance
     registration = {"anchor_table_mm": [0., -39., -40.], "anchor_definition": "posterior_shoulder_midline"}
     with pytest.raises(InputError, match="40 cm son 400 mm"):
         check_shoulder_anchor_distance(registration)

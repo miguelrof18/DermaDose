@@ -1,7 +1,7 @@
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 
-from skindose_verifier.surface_views import build_views, save_surface_views
+from dermadose.salida.surface_views import build_views, save_surface_views
 
 
 def _cylinder(radius=100., length=300., n_theta=72, n_z=30):

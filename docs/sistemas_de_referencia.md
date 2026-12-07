@@ -43,7 +43,7 @@ El punto diana se elige en este orden:
 3. Un punto al nivel cardiaco, 180 mm caudal al anclaje posterior de hombros y a media profundidad.
 4. El centro geométrico de la malla, marcado como tal.
 
-El lanzador (`python -m skindose_verifier.example_runner CASO`) aplica esta tabla. Solo estima si el perfil declara `research_policy.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
+El lanzador (`python -m dermadose.caso CASO`) aplica esta tabla. Solo estima si el perfil declara `research_policy.allow_research_assumptions` o si se usa `--permitir-estimaciones`. `configuracion_efectiva.json` guarda los valores usados, de modo que el mismo cálculo se repite sin volver a estimar. En `resultados.json`, `placement_chain` resume la cadena y `ct_registration` contiene la evidencia completa.
 
 Opciones del lanzador relacionadas: `--espesor-colchoneta-mm`, `--distancia-hombros-mm`, `--evento-referencia kerma_weighted|first|max_kerma|N` (por defecto `kerma_weighted`: el evento más próximo a la mediana de las lecturas de mesa ponderada por Ka,r, es decir, la posición de trabajo), `--registro-tc`, `--mesa` y `--sin-ajuste-apoyo`.
 
@@ -65,7 +65,7 @@ Las ganancias coinciden con 1 mm/mm dentro de la tolerancia de centrado de la c�
 2. Ejecuta:
 
 ```powershell
-python -m skindose_verifier.table_calibration serie.dcm --perfil config/perfil_azurion_hemodinamica_1.json `
+python -m dermadose.calibrar_mesa serie.dcm --perfil equipos/azurion_hemodinamica_1.json `
     --movimiento 4:izquierda:100 --movimiento 5:arriba --movimiento 6:cabecera:150 --out perfil_medido.json
 ```
 

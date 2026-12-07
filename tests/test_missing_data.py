@@ -9,20 +9,20 @@ import pydicom
 from pydicom.sequence import Sequence
 import pytest
 
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError, IrradiationEvent
-from skindose_verifier.engine import calculate, normalize
-from skindose_verifier.irp import verify_irp
-from skindose_verifier.missing_data import FIELD_QUALITY, SRP_QUALITY, fill_srp, reference_point_code
-from skindose_verifier.rdsr import read_rdsr
-from skindose_verifier.research_policy import prepare_events, research_policy
-from skindose_verifier.synthetic import coded, item, make_synthetic_rdsr
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError, IrradiationEvent
+from dermadose.calculo.engine import calculate, normalize
+from dermadose.entrada.irp import verify_irp
+from dermadose.entrada.missing_data import FIELD_QUALITY, SRP_QUALITY, fill_srp, reference_point_code
+from dermadose.entrada.rdsr import read_rdsr
+from dermadose.entrada.research_policy import prepare_events, research_policy
+from dermadose.estudios.synthetic import coded, item, make_synthetic_rdsr
 
 
 @pytest.fixture
 def equipment():
     return Equipment.load(__import__("importlib").resources.files(
-        "skindose_verifier").joinpath("data/equipo_sintetico.json"))
+        "dermadose").joinpath("data/equipo_sintetico.json"))
 
 
 def variant(equipment, tmp_path, change):

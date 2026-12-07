@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from skindose_verifier.config import Factor
-from skindose_verifier.domain import InputError
-from skindose_verifier.profile import GENERIC, is_simple_profile, to_internal
+from dermadose.entrada.config import Factor
+from dermadose.domain import InputError
+from dermadose.entrada.profile import GENERIC, is_simple_profile, to_internal
 
 ROOT = Path(__file__).resolve().parents[1]
-AZURION = ROOT/"config"/"perfil_azurion_hemodinamica_1.json"
+AZURION = ROOT/"equipos"/"azurion_hemodinamica_1.json"
 
 
 def test_empty_profile_is_the_generic_one():
@@ -25,7 +25,7 @@ def test_azurion_profile_matches_internal_profile():
     data = json.loads(AZURION.read_text(encoding="utf8"))
     assert is_simple_profile(data)
     new = to_internal(data, AZURION.parent)
-    old = json.loads((ROOT/"config"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf8"))
+    old = json.loads((ROOT/"tests"/"data"/"equipos_internos"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf8"))
     for key in ("source_to_isocenter_mm", "source_to_irp_mm", "field_reference", "collimation_shape"):
         assert new["geometry"][key] == old["geometry"][key]
     tc = new["geometry"]["table_calibration"]
@@ -70,3 +70,43 @@ def test_mattress_and_generic_file():
     readings = internal["geometry"]["table_calibration"]["radimetrics"]["other_readings_mm"]
     assert readings["colchoneta_bajo_carga"] == 39 and readings["anchura_del_colchon"] == 65
     assert is_simple_profile(json.loads(GENERIC.read_text(encoding="utf8")))
+
+
+TEMPLATE = ROOT/"equipos"/"plantilla_equipo.json"
+
+
+def test_template_loads_and_equals_the_generic_profile():
+    """The template's values are the defaults: null fields and "_" notes are ignored."""
+    data = json.loads(TEMPLATE.read_text(encoding="utf8"))
+    data["device"] = {}          # only the placeholders of the name differ
+    template = to_internal(data, TEMPLATE.parent)
+    generic = to_internal({"extends": "generico"})
+    for block in ("geometry", "factors", "surface_factors", "table_attenuation"):
+        assert template.get(block) == generic.get(block), block
+    assert template["_profile"]["beam_characterization"]["fixed_filtration_mm_al"] == 2.5
+
+
+def test_template_documents_every_field():
+    from dermadose.entrada.profile import BLOCKS, FIELDS
+    template = json.loads(TEMPLATE.read_text(encoding="utf8"))
+    for block in BLOCKS:
+        fields = set(template[block]) - {"_ayuda"}
+        assert fields == FIELDS[block], block
+        assert set(template[block]["_ayuda"]) == FIELDS[block], block
+
+
+def test_null_fields_and_notes_inside_blocks_are_ignored():
+    with_notes = to_internal({"geometry": {"_ayuda": {"x": "nota"}, "source_to_isocenter_mm": None,
+                                           "collimation": "circular"}})
+    assert with_notes["geometry"]["source_to_isocenter_mm"] == 750
+    assert with_notes["geometry"]["collimation_shape"] == "circular"
+    with pytest.raises(InputError, match="campos desconocidos"):
+        to_internal({"geometry": {"collimaton": "circular"}})
+
+
+def test_example_case_profile_extends_the_azurion_profile():
+    example = ROOT/"examples"/"ejemplo"/"equipo_azurion.json"
+    via_example = to_internal(json.loads(example.read_text(encoding="utf8")), example.parent)
+    direct = to_internal(json.loads(AZURION.read_text(encoding="utf8")), AZURION.parent)
+    assert via_example["geometry"] == direct["geometry"]
+    assert via_example["surface_factors"] == direct["surface_factors"]

@@ -3,7 +3,7 @@
 SpekPy is not needed: ``spectral.generate_spectrum`` is replaced by a small
 Kramers spectrum with power-law attenuation, whose HVL depends on the aluminium
 and on the anode angle like a real tube. Run the real thing on a computer with
-SpekPy: python -m skindose_verifier.profile PERFIL --caracterizar.
+SpekPy: python -m dermadose.perfil PERFIL --caracterizar.
 """
 import json
 from pathlib import Path
@@ -12,11 +12,12 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq
 
-import skindose_verifier.beam_characterization as bc
-import skindose_verifier.spectral as spectral
-from skindose_verifier.surface_factors import make_event_provider
-from skindose_verifier.domain import InputError
-from skindose_verifier.profile import main as profile_main, to_internal
+from dermadose import DATA_DIR
+import dermadose.haz.beam_characterization as bc
+import dermadose.haz.spectral as spectral
+from dermadose.haz.surface_factors import make_event_provider
+from dermadose.domain import InputError
+from dermadose.entrada.profile import main as profile_main, to_internal
 
 CALLS = {"n": 0}
 
@@ -162,8 +163,8 @@ def test_declared_aluminium_is_used_as_is(tmp_path):
 
 
 def _table3_hvl(al, kvp, cu=0.):
-    from skindose_verifier.table_attenuation import HVLTable
-    return HVLTable(Path(spectral.__file__).parent/"data"/"benmakhlouf_2011").at(kvp, cu, al)
+    from dermadose.haz.table_attenuation import HVLTable
+    return HVLTable(DATA_DIR/"benmakhlouf_2011").at(kvp, cu, al)
 
 
 def test_without_anode_angle_the_run_uses_benmakhlouf_and_estimates_al_from_its_hvl(tmp_path):

@@ -4,12 +4,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from skindose_verifier.domain import InputError
-from skindose_verifier.table_attenuation import (HVLTable, effective_energy_kev, equivalent_thickness_mm,
+from dermadose.domain import InputError
+from dermadose.haz.table_attenuation import (HVLTable, effective_energy_kev, equivalent_thickness_mm,
                                                  mass_attenuation, profile_with_hvl_table, transmission)
 
 REPO = Path(__file__).resolve().parents[1]
-DATA = REPO/"skindose_verifier"/"data"
+DATA = REPO/"dermadose"/"data"
 
 
 def test_effective_energy_reproduces_hvl():
@@ -45,11 +45,11 @@ def test_hvl_tables_from_both_dataset_formats():
 
 
 def test_profile_copy_uses_table_total_and_loads():
-    path = REPO/"config"/"azurion_benmakhlouf_spekpy.json"
+    path = REPO/"tests"/"data"/"equipos_internos"/"azurion_benmakhlouf_spekpy.json"
     profile = json.loads(path.read_text(encoding="utf8"))
     out = profile_with_hvl_table(profile, path.parent, t0_reference=0.8, kvp_ref=70, cu_ref=0.4, al_with_cu_mm=1.0)
     assert "table_total" in out["factors"] and "table_normal" not in out["factors"]
-    from skindose_verifier.config import Factor
+    from dermadose.entrada.config import Factor
     f = Factor.from_dict("table_total", out["factors"]["table_total"])
     assert float(f.evaluate(kvp=70., filtration_mm_cu=0.4, table_angle_deg=0.)) == pytest.approx(0.8, abs=1e-4)
     assert float(f.evaluate(kvp=110., filtration_mm_cu=0.4, table_angle_deg=0.)) > 0.8
@@ -66,15 +66,15 @@ def test_aluminium_with_cu_only_in_filtered_columns():
 
 
 def _table_total(path):
-    from skindose_verifier.config import Factor
-    from skindose_verifier.table_attenuation import expand_table_attenuation
+    from dermadose.entrada.config import Factor
+    from dermadose.haz.table_attenuation import expand_table_attenuation
     data = json.loads(path.read_text(encoding="utf8"))
     expand_table_attenuation(data, path.parent)
     return Factor.from_dict("table_total", data["factors"]["table_total"]), data
 
 
-@pytest.mark.parametrize("name", ["config/azurion_benmakhlouf_spekpy.json", "config/benmakhlouf_tabulado.json",
-                                  "examples/equipo_benmakhlouf_investigacion.json", "examples/ejemplo/equipo_azurion.json"])
+@pytest.mark.parametrize("name", ["tests/data/equipos_internos/azurion_benmakhlouf_spekpy.json", "tests/data/equipos_internos/benmakhlouf_tabulado.json",
+                                  "tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json"])
 def test_research_profiles_use_hvl_table_anchored_at_080(name):
     f, data = _table_total(REPO/name)
     assert "table_normal" not in data["factors"] and "table_angular" not in data["factors"]
@@ -88,8 +88,8 @@ def test_research_profiles_use_hvl_table_anchored_at_080(name):
 
 
 def test_expanded_configuration_validates_again_and_rejects_double_count():
-    from skindose_verifier.config import Equipment
-    path = REPO/"config"/"benmakhlouf_tabulado.json"
+    from dermadose.entrada.config import Equipment
+    path = REPO/"tests"/"data"/"equipos_internos"/"benmakhlouf_tabulado.json"
     data = json.loads(path.read_text(encoding="utf8"))
     eq = Equipment.from_dict(data, base_directory=path.parent)
     assert "table_total" in eq.factors

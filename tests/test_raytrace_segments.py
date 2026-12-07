@@ -1,7 +1,7 @@
 import numpy as np
 import trimesh
 from trimesh.ray.ray_triangle import ray_triangle_id
-from skindose_verifier.raytrace import first_hits
+from dermadose.geometria.raytrace import first_hits
 
 
 def test_segment_boxes_preserve_first_intersections():
@@ -28,7 +28,7 @@ def test_rays_ending_before_object_do_not_hit_beyond_target():
 
 
 def test_projective_kernel_agrees_with_reference_tracer():
-    from skindose_verifier.raytrace import visible_faces
+    from dermadose.geometria.raytrace import visible_faces
     mesh = trimesh.creation.torus(major_radius=60., minor_radius=25.)
     rng = np.random.default_rng(3)
     for _ in range(4):
