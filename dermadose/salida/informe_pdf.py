@@ -603,9 +603,12 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
     h.y = MARGEN + 0.68
     h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y, 1.2, TINTA))
     h.y += 0.14
-    h.texto(A4[0]/2, "INFORME DOSIMÉTRICO DE PROCEDIMIENTO INTERVENCIONISTA", size=12.5, peso="bold", ha="center",
-            alto=0.24)
-    h.texto(A4[0]/2, subtitulo.upper(), size=8.5, color=GRIS, ha="center", alto=0.16)
+    if pagina == 1:
+        h.texto(A4[0]/2, "INFORME DOSIMÉTRICO DE PROCEDIMIENTO INTERVENCIONISTA", size=12.5, peso="bold",
+                ha="center", alto=0.24)
+        h.texto(A4[0]/2, subtitulo.upper(), size=8.5, ha="center", alto=0.16)
+    else:
+        h.texto(A4[0]/2, subtitulo.upper(), size=11, peso="bold", ha="center", alto=0.24)
 
 
 def _pie(fig, caso, pagina, n_paginas=3):
