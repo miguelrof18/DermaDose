@@ -856,8 +856,7 @@ def _tabla_efectos(h, psd):
         h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y - 0.02, 0.3, "#c4c4c4"))
     h.y += 0.04
     h.parrafo("Paciente medio, irradiación única. Sombreada: fila de la Peak Skin Dose estimada. La respuesta varía "
-              "entre pacientes y es mayor si la zona ya se había irradiado. Adaptada de Balter S, et al. Radiology "
-              "2010;254(2):326-341.", size=7.2, color=GRIS, interlinea=1.3)
+              "entre pacientes y es mayor si la zona ya se había irradiado. Adaptada de Balter et al. (ref. 3).", size=7.2, color=GRIS, interlinea=1.3)
 
 
 
@@ -920,12 +919,12 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
 
 
 REFERENCIAS = [
-    "Sociedad Española de Radiología Médica (SERAM), Sociedad Española de Protección Radiológica (SEPR). Propuesta "
-    "de textos a incluir en los consentimientos informados de pruebas radiológicas relativos a riesgos por "
-    "radiaciones ionizantes. Madrid: SERAM-SEPR; 2012.",
-    "Miquelez Alonso S, Peinado Montes MA, Fernández Soto JM, Ordiales Solís JM, Alejo Luque L, Almansa López JF, "
-    "Font Gelabert J. Requisitos básicos para los sistemas de registro y gestión de dosis en pacientes sometidos a "
-    "exploraciones de diagnóstico por imagen (grupo de trabajo SEFM-SEPR). Rev Fis Med. 2020;21(1):41-53.",
+    "SERAM, SEPR. Propuesta de textos para los consentimientos informados relativos a riesgos por radiaciones "
+    "ionizantes. 2012.",
+    "Miquelez Alonso S, et al. Requisitos básicos para los sistemas de registro y gestión de dosis (SEFM-SEPR). "
+    "Rev Fis Med. 2020;21(1):41-53.",
+    "Balter S, et al. Fluoroscopically guided interventional procedures: radiation effects on patients' skin and "
+    "hair. Radiology. 2010;254(2):326-41.",
 ]
 
 
@@ -933,14 +932,18 @@ def _hoja_efectos(pdf, caso, informe_id, centro):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "Efectos tisulares y referencias", 3, informe_id, centro)
-    h.seccion("1. Efectos tisulares según la dosis en piel")
+    _cabecera(h, caso, "Efectos tisulares", 3, informe_id, centro)
+    h.seccion("Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
-    h.seccion("2. Referencias")
+    # Referencias: bloque discreto al pie de la hoja.
+    lineas = sum(len(textwrap.wrap(r, int((ANCHO - 0.2)*72/(7*0.47)))) for r in REFERENCIAS)
+    h.y = A4[1] - 0.75 - 0.18 - lineas*0.13
+    h.fig.add_artist(_linea(h.fig, MARGEN, MARGEN + 1.6, h.y, 0.4, GRIS_CLARO))
+    h.y += 0.06
+    h.texto(MARGEN, "Referencias", size=7, peso="bold", color=GRIS, alto=0.14)
     for n, ref in enumerate(REFERENCIAS, 1):
-        h.texto(MARGEN, f"{n}.", size=8.5, y=h.y)
-        h.parrafo(ref, size=8.5, x=MARGEN + 0.25, interlinea=1.4)
-        h.y += 0.05
+        h.texto(MARGEN, f"{n}.", size=7, color=GRIS, y=h.y)
+        h.parrafo(ref, size=7, color=GRIS, x=MARGEN + 0.18, ancho=ANCHO - 0.2, interlinea=1.3)
     _pie(fig, caso, 3)
     pdf.savefig(fig); plt.close(fig)
 
