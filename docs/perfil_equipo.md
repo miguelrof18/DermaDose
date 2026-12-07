@@ -20,11 +20,11 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `collimation` | `rectangular` o `circular`. | `rectangular` |
 | | `angle_signs` | `[±1, ±1]`: signo de los ángulos primario y secundario frente al convenio DICOM (+1: detector a la izquierda del paciente y hacia la cabecera). | `[1, 1]` |
 | | `source_to_detector_mm` | Respaldo si el RDSR no da DCM 113750. | 1200 |
-| `beam` | `anode_angle_deg` | Ángulo del ánodo. | 12 |
-| | `fixed_filtration_mm_al` | Filtración fija total. | 2,5 |
+| `beam` | `anode_angle_deg` | Ángulo del ánodo, de la placa del tubo o del manual de servicio. No se ajusta. | 12 |
+| | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae; si no, 2,5 |
 | | `al_with_cu_filter_mm` | Al que el equipo añade con cada filtro de Cu. | 0 |
-| | `hvl_measured` | Lista de `{kvp, cu_mm, hvl_mm_al}`. Se comparan con las tablas usadas; una diferencia mayor del 5 % da un aviso. | — |
-| | `spectral_dataset` | Carpeta de tablas espectrales propias (`python -m skindose_verifier.spectral`). | Se busca una del paquete con el mismo ánodo y Al |
+| | `hvl_measured` | Lista de `{kvp, cu_mm, hvl_mm_al}`. Sin `fixed_filtration_mm_al`, las CHR sin Cu fijan el aluminio y las con Cu lo comprueban (ver [Caracterizar el haz de una sala](#caracterizar-el-haz-de-una-sala)). Siempre se comparan con las tablas usadas; una diferencia mayor del 5 % da un aviso. | — |
+| | `spectral_dataset` | Carpeta de tablas de B y f propias, relativa al perfil (la escribe `--caracterizar --tablas`). | Una del paquete con el mismo ánodo y Al; si no hay, se generan para el tubo y se guardan en caché (requiere SpekPy) |
 | `calibration` | `cf` | Número, o lista `[{kvp, cf}]`. | 1,0 |
 | `table` | `size_mm` | Largo, ancho y espesor del tablero. | `[2500, 500, 30]` |
 | | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m skindose_verifier.table_calibration` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
@@ -33,7 +33,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
-| `dosimetry` | `surface_factors` | `spectral` o `benmakhlouf_2011`. | `benmakhlouf_2011` |
+| `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae `hvl_measured` sin aluminio fijo; si no, `benmakhlouf_2011` |
 | | `scatter_kernel` | `true` o `{margin_mm, grid_mm, length_cm}`: reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
 
 Comprobar un perfil y ver la configuración interna que genera:
@@ -45,6 +45,80 @@ python -m skindose_verifier.profile config/perfil_azurion_hemodinamica_1.json [-
 Al cargarse, el perfil se traduce a la configuración interna (la de
 `docs/configuracion.md`), que se guarda en `configuracion_efectiva.json`. Los
 perfiles en formato interno siguen funcionando.
+
+## Caracterizar el haz de una sala
+
+Con el ángulo del ánodo y unas CHR medidas, el programa obtiene la calidad del
+haz de la sala y calcula los factores de retrodispersión (B) y de conversión
+agua–aire (f) de ese tubo:
+
+```json
+"beam": {
+  "anode_angle_deg": {"value": 12, "source": "placa del tubo"},
+  "al_with_cu_filter_mm": {"value": 1.0, "source": "RDSR"},
+  "hvl_measured": [
+    {"kvp": 60, "cu_mm": 0, "hvl_mm_al": 2.9}, {"kvp": 80, "cu_mm": 0, "hvl_mm_al": 3.8},
+    {"kvp": 100, "cu_mm": 0, "hvl_mm_al": 4.7}, {"kvp": 120, "cu_mm": 0, "hvl_mm_al": 5.5},
+    {"kvp": 80, "cu_mm": 0.4, "hvl_mm_al": 7.3}
+  ]
+}
+```
+
+1. **Aluminio fijo.** Si el perfil no declara `fixed_filtration_mm_al`, se busca
+   el aluminio (0,5–12 mm) con el que SpekPy, con ese ánodo, reproduce las CHR
+   medidas sin Cu. Se minimiza la media, por tensión, de (CHR modelo/CHR medida − 1)²;
+   las lecturas repetidas a una misma tensión se promedian antes, de modo que
+   cada tensión pesa igual.
+2. **Comprobación.** Las CHR con Cu no entran en el ajuste; se calculan con el
+   aluminio ajustado más `al_with_cu_filter_mm`. Una diferencia de más del 5 %
+   en cualquier CHR da un aviso; de más del 10 %, el cálculo se detiene: suele
+   ser un filtro mal declarado o un ángulo equivocado.
+3. **Tablas.** Con el aluminio fijo y el ángulo se calculan B y f para 11
+   tensiones (40–125 kV), 7 espesores de Cu (0–0,9 mm), 5 lados de campo
+   (5–35 cm) y las dos familias de Al (sin filtro y con el Al del filtro de Cu),
+   con la respuesta monoenergética de Benmakhlouf et al. (ec. 13). La misma CHR
+   alimenta la transmisión de la mesa (`table.transmission`).
+4. **Caché.** El ajuste y las tablas se guardan en `~/.dermadose/tablas_espectrales`
+   (o en la carpeta de la variable `DERMADOSE_CACHE`), identificados por un
+   resumen SHA-256 del ángulo, las familias de Al, la rejilla y la versión de
+   SpekPy. Solo se calculan la primera vez.
+5. **Trazabilidad.** `resultados.json` guarda en `beam_characterization` el
+   origen del aluminio (ajustado, declarado o supuesto), el ángulo y su fuente,
+   cada CHR con su papel (ajuste o comprobación) y su residuo, la carpeta de las
+   tablas y la huella de su CSV; `surface_factor_dataset` guarda los metadatos de
+   las tablas.
+
+Para preparar el perfil de una sala nueva una sola vez:
+
+```
+python -m skindose_verifier.profile perfil_sala2.json --caracterizar [--salida perfil.json] [--tablas tablas_sala2]
+```
+
+Muestra el ajuste y la comparación con cada CHR y escribe una copia del perfil
+(`perfil_sala2_caracterizado.json` por defecto) con el aluminio ajustado y su
+procedencia, de modo que las ejecuciones siguientes no vuelvan a ajustar. Con
+`--tablas` copia además las tablas a esa carpeta y las declara en
+`beam.spectral_dataset`, para llevarlas a un ordenador sin SpekPy.
+
+Generar las tablas requiere SpekPy (`python -m pip install -e ".[spectral]"`).
+Sin él, declare `fixed_filtration_mm_al` y use
+`dosimetry.surface_factors = "benmakhlouf_2011"`, o use tablas ya generadas.
+
+### Qué medir
+
+- **CHR sin Cu a tres o cuatro tensiones** (60, 80, 100 y 120 kV): es el mínimo
+  para el ajuste (dos tensiones distintas como mínimo; con menos de tres, aviso).
+- **Al menos una CHR con cada filtro de Cu** que use la sala: comprueban el
+  ajuste y el Al declarado de los filtros.
+- **Condiciones:** al aire, en modo servicio, con kV fijo, sin control
+  automático y con el filtro declarado; se recomienda medir también el kV real.
+  Un multímetro de estado sólido da la CHR con su propio algoritmo; la curva de
+  atenuación con cámara de ionización y láminas de Al en haz estrecho es la
+  referencia.
+- **Ángulo del ánodo:** de la placa del tubo o del manual de servicio. Con solo
+  CHR, el ángulo y el aluminio no se pueden separar: los dos endurecen el haz de
+  forma parecida, de modo que un ángulo equivocado se compensaría con un
+  aluminio equivocado.
 
 ## Datos que faltan en el RDSR
 

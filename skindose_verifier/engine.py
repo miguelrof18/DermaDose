@@ -610,6 +610,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         "scatter_kernel": _kernel_summary(equipment, stage, reports),
         "configuration_version": equipment.version,
         "configuration_warnings": list(equipment.warnings),
+        "beam_characterization": equipment.raw.get("_profile", {}).get("beam_characterization"),
         "assumptions": [_collimation_assumption(events) + "; perfil uniforme salvo beam_profile calibrado",
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
