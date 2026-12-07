@@ -631,7 +631,7 @@ REFERENCIA_VALORACION = "SERAM-SEPR (2012) y SEFM-SEPR (2020)"
 def _valoracion(caso) -> tuple[str, str, bool]:
     """Frase con la PSD, recomendación (SERAM-SEPR, 2012) y si conviene avisar (PSD ≥ 2 Gy)."""
     psd = caso["psd"]
-    base = f"Dosis pico en piel estimada: {_num(psd)} Gy."
+    base = f"Peak Skin Dose (PSD) estimada: {_num(psd)} Gy."
     previos = (" Deben tenerse en cuenta los procedimientos realizados sobre la misma zona en los 6 meses "
                "anteriores.")
     if psd >= NIVELES["psd_gy"]:
@@ -774,15 +774,12 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.seccion("4. Estimación dosimétrica")
     y0 = h.y
     ancho_tabla = 3.55
-    # Dosis pico en piel, destacada en un recuadro.
-    h.rect(MARGEN, h.y, ancho_tabla, 0.5, borde="#5f6b76", fondo="#f2f4f6", grosor=0.6)
-    h.fig.add_artist(_linea_v(h.fig, MARGEN + 0.02, h.y, h.y + 0.5, 3.0, TINTA))
-    h.texto(MARGEN + 0.14, "DOSIS PICO EN PIEL (PSD)", size=7.5, peso="bold", color=GRIS, y=h.y + 0.08)
-    h.texto(MARGEN + 0.14, "estimada sobre la superficie del paciente", size=7, color=GRIS, estilo="italic",
-            y=h.y + 0.22)
-    h.texto(MARGEN + ancho_tabla - 0.14, f"{_num(caso['psd'])} Gy", size=17, peso="bold", ha="right",
-            y=h.y + 0.25, va="center")
-    h.y += 0.62
+    # Peak Skin Dose: primera línea, con el valor en cuerpo mayor y una raya fina debajo.
+    h.texto(MARGEN, "Peak Skin Dose (PSD)", size=10, peso="bold", y=h.y + 0.02)
+    h.texto(MARGEN + 1.75, f"{_num(caso['psd'])} Gy", size=13, peso="bold", y=h.y - 0.01)
+    h.y += 0.3
+    h.fig.add_artist(_linea(h.fig, MARGEN, MARGEN + ancho_tabla, h.y - 0.05, 0.6, TINTA))
+    h.y += 0.04
     for etiqueta, valor in _estimacion(caso):
         if etiqueta:
             h.texto(MARGEN, etiqueta, size=8.5, color=GRIS, y=h.y)
@@ -795,7 +792,7 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     fin_tabla = h.y
     alto = _mapa_posterior(fig, h, caso, vistas, MARGEN + ancho_tabla + 0.45, y0, 2.0, ANCHO - ancho_tabla - 1.15)
     h.y = y0 + alto + 0.15
-    h.parrafo("Figura 1. Dosis acumulada en la piel. Círculo: dosis pico. Isodosis de 2 Gy (continua) y "
+    h.parrafo("Figura 1. Dosis acumulada en la piel. Círculo: Peak Skin Dose. Isodosis de 2 Gy (continua) y "
               "3 Gy (discontinua).", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
               ancho=ANCHO - ancho_tabla - 0.2, interlinea=1.3)
     h.y = max(h.y, fin_tabla) - 0.02
@@ -858,8 +855,9 @@ def _tabla_efectos(h, psd):
         h.y += alto
         h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y - 0.02, 0.3, "#c4c4c4"))
     h.y += 0.04
-    h.parrafo("Paciente medio, irradiación única (Balter et al., 2010). Sombreada: dosis pico estimada. La respuesta "
-              "varía entre pacientes y es mayor si la zona ya se había irradiado.", size=7.2, color=GRIS, interlinea=1.3)
+    h.parrafo("Paciente medio, irradiación única. Sombreada: fila de la Peak Skin Dose estimada. La respuesta varía "
+              "entre pacientes y es mayor si la zona ya se había irradiado. Adaptada de Balter S, et al. Radiology "
+              "2010;254(2):326-341.", size=7.2, color=GRIS, interlinea=1.3)
 
 
 
@@ -892,7 +890,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
         _barra(fig, [(MARGEN + 5.2)/A4[0], 1 - (h.y + alto*0.9)/A4[1], 0.1/A4[0], alto*0.8/A4[1]], vmax)
         h.y += alto + 0.12
     h.parrafo("Figura 2. Distribución de la dosis en la piel vista desde varios ángulos, con la escala de color "
-              "y las isodosis de la figura 1. El círculo señala la dosis pico.", size=7.5, color=GRIS)
+              "y las isodosis de la figura 1. El círculo señala la Peak Skin Dose.", size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
     alto_g = 1.75
@@ -928,8 +926,6 @@ REFERENCIAS = [
     "Miquelez Alonso S, Peinado Montes MA, Fernández Soto JM, Ordiales Solís JM, Alejo Luque L, Almansa López JF, "
     "Font Gelabert J. Requisitos básicos para los sistemas de registro y gestión de dosis en pacientes sometidos a "
     "exploraciones de diagnóstico por imagen (grupo de trabajo SEFM-SEPR). Rev Fis Med. 2020;21(1):41-53.",
-    "Balter S, Hopewell JW, Miller DL, Wagner LK, Zelefsky MJ. Fluoroscopically guided interventional procedures: "
-    "a review of radiation effects on patients' skin and hair. Radiology. 2010;254(2):326-341.",
 ]
 
 
@@ -941,9 +937,7 @@ def _hoja_efectos(pdf, caso, informe_id, centro):
     h.seccion("1. Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
     h.seccion("2. Referencias")
-    # Solo las citadas en este informe: las de la valoración aparecen cuando la PSD llega a 2 Gy.
-    citadas = REFERENCIAS if caso["psd"] >= UMBRAL_PIEL_GY else REFERENCIAS[2:]
-    for n, ref in enumerate(citadas, 1):
+    for n, ref in enumerate(REFERENCIAS, 1):
         h.texto(MARGEN, f"{n}.", size=8.5, y=h.y)
         h.parrafo(ref, size=8.5, x=MARGEN + 0.25, interlinea=1.4)
         h.y += 0.05
