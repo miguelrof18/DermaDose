@@ -8,24 +8,24 @@ import numpy as np
 import pydicom
 import pytest
 
-from skindose_verifier.cli import compatibility_report, main, run
-from skindose_verifier.config import Equipment, Factor
-from skindose_verifier.convergence import compare_resolutions
-from skindose_verifier.domain import InputError
-from skindose_verifier.engine import calculate
-from skindose_verifier.geometry import beam_from_event, event_slices, project
-from skindose_verifier.patient import sample_patient
-from skindose_verifier.rdsr import find_rdsr, read_rdsr
-from skindose_verifier.sensitivity import position_sensitivity
-from skindose_verifier.synthetic import coded, item, make_synthetic_rdsr
-from skindose_verifier.validation import compare_with_radimetrics, validate_measurements, validate_map
+from dermadose.cli import compatibility_report, main, run
+from dermadose.entrada.config import Equipment, Factor
+from dermadose.estudios.convergence import compare_resolutions
+from dermadose.domain import InputError
+from dermadose.calculo.engine import calculate
+from dermadose.geometria.geometry import beam_from_event, event_slices, project
+from dermadose.geometria.patient import sample_patient
+from dermadose.entrada.rdsr import find_rdsr, read_rdsr
+from dermadose.estudios.sensitivity import position_sensitivity
+from dermadose.estudios.synthetic import coded, item, make_synthetic_rdsr
+from dermadose.estudios.validation import compare_with_radimetrics, validate_measurements, validate_map
 
 
 @pytest.fixture
 def case(tmp_path):
     path = make_synthetic_rdsr(tmp_path / "fictional.dcm")
     source = Equipment.load(__import__("importlib").resources.files(
-        "skindose_verifier").joinpath("data/equipo_sintetico.json"))
+        "dermadose").joinpath("data/equipo_sintetico.json"))
     conf = tmp_path / "equipment.json"
     conf.write_text(json.dumps(source.raw), encoding="utf-8")
     return path, conf, source, read_rdsr(path)
@@ -192,7 +192,7 @@ def test_duplicate_uid_rejected_and_device_comparison_is_informational(case):
 
 def test_phantom_profile_selects_alternative_mesh(case, tmp_path):
     data = deepcopy(case[2].raw)
-    mesh = files("skindose_verifier").joinpath("data", "xcat_wholebody_body.stl")
+    mesh = files("dermadose").joinpath("data", "xcat_wholebody_body.stl")
     data["phantom"] = {"name": "ICRP_AF", "mesh_path": str(mesh),
                        "mesh_unit": "mm", "mesh_axes_matrix": [[1, 0, 0], [0, 0, 1], [0, -1, 0]],
                        "mesh_origin_mm": [0, -500, 40], "thickness_mm": 220, "resolution_mm": 5}
@@ -415,7 +415,7 @@ def test_cli_outputs_auditable_and_machine_readable(case, tmp_path, capsys):
 def _mesh_equipment(case, tmp_path):
     from shutil import copyfile
     asset = tmp_path / "adult_female.stl"
-    copyfile(files("skindose_verifier").joinpath("data/pyskindose_adult_female.stl"), asset)
+    copyfile(files("dermadose").joinpath("data/pyskindose_adult_female.stl"), asset)
     equipment = config_variant(case, tmp_path, lambda d: d.update(patient={
         "type": "mesh", "mesh_path": str(asset), "mesh_unit": "cm",
         "mesh_axes_matrix": [[1, 0, 0], [0, 0, 1], [0, -1, 0]],

@@ -7,16 +7,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError
-from skindose_verifier.engine import calculate
-from skindose_verifier.profile import to_internal
-from skindose_verifier.rdsr import read_rdsr
-from skindose_verifier.scatter_kernel import fit_length, inside_fraction, parse_settings
-from skindose_verifier.synthetic import make_synthetic_rdsr
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError
+from dermadose.calculo.engine import calculate
+from dermadose.entrada.profile import to_internal
+from dermadose.entrada.rdsr import read_rdsr
+from dermadose.haz.scatter_kernel import fit_length, inside_fraction, parse_settings
+from dermadose.estudios.synthetic import make_synthetic_rdsr
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT/'skindose_verifier/data'
+DATA = ROOT/'dermadose/data'
 SKIN_DEPTH_MM = 600.  # source to the flat surface of equipo_benmakhlouf_investigacion.json at 0°/0°
 
 
@@ -65,15 +65,15 @@ def test_invalid_settings_are_rejected(spec):
 
 @pytest.fixture(scope='module')
 def flat(tmp_path_factory):
-    cfg = json.loads((ROOT/'examples/equipo_benmakhlouf_investigacion.json').read_text())
+    cfg = json.loads((ROOT/'tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json').read_text())
     cfg['patient']['resolution_mm'] = 2.5
     event = read_rdsr(make_synthetic_rdsr(tmp_path_factory.mktemp('k')/'s.dcm')).events[0]
     detector_side = 100.*event.sid_mm/SKIN_DEPTH_MM  # 10 cm × 10 cm on the skin
     event = replace(event, primary_deg=0., secondary_deg=0., primary_end_deg=None, secondary_end_deg=None,
                     table_mm=(0., 0., 0.), field_width_mm=detector_side, field_height_mm=detector_side,
                     field_shape='rectangular', kvp=80., filtration_mm_cu=0.3)
-    off = calculate([event], Equipment.from_dict(cfg, base_directory=ROOT/'examples'), 'skin_dose', detailed=False)
-    on = calculate([event], Equipment.from_dict({**cfg, 'scatter_kernel': True}, base_directory=ROOT/'examples'),
+    off = calculate([event], Equipment.from_dict(cfg, base_directory=ROOT/'tests/data/equipos_internos'), 'skin_dose', detailed=False)
+    on = calculate([event], Equipment.from_dict({**cfg, 'scatter_kernel': True}, base_directory=ROOT/'tests/data/equipos_internos'),
                    'skin_dose', detailed=False)
     return cfg, event, off, on
 
@@ -110,8 +110,8 @@ def test_flat_field_edge_falls_and_scatter_reaches_outside(flat):
 def test_kernel_only_changes_the_skin_dose_stage(flat):
     cfg, event, _, _ = flat
     for stage in ('free_air', 'calibrated_air'):
-        a = calculate([event], Equipment.from_dict(cfg, base_directory=ROOT/'examples'), stage, detailed=False)
-        b = calculate([event], Equipment.from_dict({**cfg, 'scatter_kernel': True}, base_directory=ROOT/'examples'),
+        a = calculate([event], Equipment.from_dict(cfg, base_directory=ROOT/'tests/data/equipos_internos'), stage, detailed=False)
+        b = calculate([event], Equipment.from_dict({**cfg, 'scatter_kernel': True}, base_directory=ROOT/'tests/data/equipos_internos'),
                       stage, detailed=False)
         np.testing.assert_array_equal(a.total_gy, b.total_gy)
         assert b.summary['scatter_kernel'] is None

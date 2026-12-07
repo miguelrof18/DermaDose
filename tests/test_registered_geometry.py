@@ -9,21 +9,21 @@ import pydicom
 import pytest
 import trimesh
 
-from skindose_verifier.research_policy import prepare_events
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError
-from skindose_verifier.engine import calculate, normalize
-from skindose_verifier.example_runner import main as launch
-from skindose_verifier.geometry import beam_from_event, beam_view, intersects_tabletop, project, patient_pose, table_shift
-from skindose_verifier.patient import sample_patient
-from skindose_verifier.rdsr import nodes, read_rdsr
-from skindose_verifier.reference_frames import ct_to_table, marker_in_isocenter, motion_matrix, ROOM_FROM_I
-from skindose_verifier.synthetic import item, make_synthetic_rdsr
+from dermadose.entrada.research_policy import prepare_events
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError
+from dermadose.calculo.engine import calculate, normalize
+from dermadose.caso import main as launch
+from dermadose.geometria.geometry import beam_from_event, beam_view, intersects_tabletop, project, patient_pose, table_shift
+from dermadose.geometria.patient import sample_patient
+from dermadose.entrada.rdsr import nodes, read_rdsr
+from dermadose.geometria.reference_frames import ct_to_table, marker_in_isocenter, motion_matrix, ROOM_FROM_I
+from dermadose.estudios.synthetic import item, make_synthetic_rdsr
 
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "tests/data/mesa_formato_antiguo.json"  # table file of the format before 0.10.0
-EQUIPMENT = ROOT / "skindose_verifier/data/equipo_sintetico.json"
+EQUIPMENT = ROOT / "dermadose/data/equipo_sintetico.json"
 # Numerical example in the reference-frame document, not measurements of the Azurion.
 M0 = [420, -10, 155]
 M1 = [320, 35, 185]
@@ -262,7 +262,7 @@ def test_launcher_exports_registered_lps_map(tmp_path):
 
 @pytest.mark.parametrize("axes", ["RAS", "LPS"])
 def test_estimated_room_reference_keeps_the_same_chain(tmp_path, axes):
-    from skindose_verifier.placement import estimate_room_reference
+    from dermadose.geometria.placement import estimate_room_reference
     data, path = case(tmp_path, axes=axes)
     registration = data["patient"]["ct_registration"]
     events = read_rdsr(path).events
@@ -347,7 +347,7 @@ def test_mixed_frame_uids_require_coherent_geometry(tmp_path):
 
 
 def test_pose_conflict_correction_preserves_manual_anchor(tmp_path):
-    from skindose_verifier.reference_frames import resolve_registration_pose, check_registration_pose
+    from dermadose.geometria.reference_frames import resolve_registration_pose, check_registration_pose
     data, path = case(tmp_path)
     registration = data["patient"]["ct_registration"]
     registration["orientation_basis"] = "operator_confirmed_aligned_head_first_supine"
@@ -384,7 +384,7 @@ def test_slicer_frame_metadata_distinguishes_missing_from_distinct():
 
 
 def test_room_origin_moves_board_and_patient_together(tmp_path):
-    from skindose_verifier.geometry import geometry_preflight
+    from dermadose.geometria.geometry import geometry_preflight
     data, path = case(tmp_path)
     data["geometry"]["table_calibration"]["reference"] = estimated_reference()
     eq = Equipment.from_dict(data)
@@ -421,9 +421,9 @@ def test_first_event_zero_uses_configured_reading_system(tmp_path):
 
 
 def test_automatic_ct_registration_and_room_reference(tmp_path):
-    from skindose_verifier.placement import (estimate_ct_registration, estimate_room_reference,
+    from dermadose.geometria.placement import (estimate_ct_registration, estimate_room_reference,
                                              mesh_vertices_lps, pose_rotation, select_target)
-    from skindose_verifier.geometry import geometry_preflight
+    from dermadose.geometria.geometry import geometry_preflight
     data, path = case(tmp_path)
     registration = data["patient"].pop("ct_registration")
     mesh_path = Path(data["patient"]["mesh_path"])

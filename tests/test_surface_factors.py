@@ -10,22 +10,22 @@ import numpy as np
 import pydicom
 import pytest
 
-from skindose_verifier.cli import run
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError
-from skindose_verifier.engine import calculate
-from skindose_verifier.factor_tables import RectilinearFactorTable
-from skindose_verifier.rdsr import read_rdsr
-from skindose_verifier.surface_factors import benmakhlouf_2011, WaterSurfaceDataset
-from skindose_verifier.synthetic import make_synthetic_rdsr
+from dermadose.cli import run
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError
+from dermadose.calculo.engine import calculate
+from dermadose.haz.factor_tables import RectilinearFactorTable
+from dermadose.entrada.rdsr import read_rdsr
+from dermadose.haz.surface_factors import benmakhlouf_2011, WaterSurfaceDataset
+from dermadose.estudios.synthetic import make_synthetic_rdsr
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = files('skindose_verifier').joinpath('data/benmakhlouf_2011')
+DATA = files('dermadose').joinpath('data/benmakhlouf_2011')
 
 
 @pytest.fixture
 def setup(tmp_path):
-    cfg=json.loads((ROOT/'examples/equipo_benmakhlouf_investigacion.json').read_text())
+    cfg=json.loads((ROOT/'tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json').read_text())
     events=read_rdsr(make_synthetic_rdsr(tmp_path/'synthetic.dcm')).events
     return cfg,events
 
@@ -126,7 +126,7 @@ def test_added_aluminium_from_rdsr_is_not_silently_folded_into_inherent_al(setup
 def test_out_of_domain_stops_instead_of_substituting_synthetic_factors(tmp_path):
     # The old allow_historical_factor_fallback key no longer swaps in synthetic factors.
     config = tmp_path / 'benmakhlouf.json'
-    data=json.loads((ROOT/'examples/equipo_benmakhlouf_investigacion.json').read_text(encoding='utf-8'))
+    data=json.loads((ROOT/'tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json').read_text(encoding='utf-8'))
     data['allow_historical_factor_fallback']=True
     config.write_text(json.dumps(data),encoding='utf-8')
     rdsr = make_synthetic_rdsr(tmp_path / 'small_field.dcm')

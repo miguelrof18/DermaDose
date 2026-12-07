@@ -1,5 +1,49 @@
 # Cambios
 
+## 0.15.0 · diciembre de 2026
+
+Reorganización del repositorio. Los cálculos no cambian: el caso TC da los mismos mapas bit a bit y la verificación con las 27 irradiaciones de Gañán Mora et al. los mismos valores que 0.14.0.
+
+### El paquete se llama `dermadose`
+
+El paquete se instalaba como `dermadose` pero se importaba como `skindose_verifier`. Ahora es `dermadose` en los dos sitios, y el código se agrupa por función:
+
+| Carpeta | Contenido |
+|---|---|
+| `dermadose/entrada/` | RDSR, datos ausentes, punto de referencia, perfil de equipo y configuración interna |
+| `dermadose/haz/` | factores B y f, tablas espectrales, caracterización del haz, transmisión de la mesa y núcleo |
+| `dermadose/geometria/` | haz y primera entrada, trazado de rayos, sistemas de referencia, colocación y calibración de la mesa |
+| `dermadose/calculo/` | motor de dosis y métricas |
+| `dermadose/salida/` | informes, mapas y visor 3D |
+| `dermadose/estudios/` | validación, sensibilidad, incertidumbre, convergencia, rendimiento y casos sintéticos |
+
+Órdenes nuevas (las antiguas `python -m skindose_verifier...` desaparecen):
+
+| Antes | Ahora |
+|---|---|
+| `python -m skindose_verifier` | `python -m dermadose` (y el ejecutable `dermadose`; `skindose` se retira) |
+| `python -m skindose_verifier.example_runner CASO` | `python -m dermadose.caso CASO` |
+| `python -m skindose_verifier.batch_runner` | `python -m dermadose.lote` |
+| `python -m skindose_verifier.profile PERFIL` | `python -m dermadose.perfil PERFIL` |
+| `python -m skindose_verifier.table_calibration` | `python -m dermadose.calibrar_mesa` |
+| `python -m skindose_verifier.table_attenuation` | `python -m dermadose.haz.table_attenuation` |
+| `python -m skindose_verifier.mesh_convergence` | `python -m dermadose.estudios.mesh_convergence` |
+
+Quien tenga instalada una versión anterior debe reinstalar (`python -m pip install -e .`).
+
+### Perfiles de equipo en `equipos/`
+
+- `equipos/azurion_hemodinamica_1.json` (antes `config/perfil_azurion_hemodinamica_1.json`).
+- `equipos/plantilla_equipo.json`: plantilla para una sala nueva, con todos los campos a su valor por defecto y una nota `_ayuda` en cada bloque.
+- El perfil admite `null` (equivale a no escribir el campo) y claves que empiezan por `_` dentro de los bloques (notas que se ignoran). Antes, una nota dentro de un bloque detenía el programa.
+- `examples/ejemplo/equipo_azurion.json` hereda ahora del perfil de Hemodinámica 1 en vez de repetir un perfil en formato interno.
+- Los perfiles en formato interno (`azurion_benmakhlouf_spekpy.json`, `benmakhlouf_tabulado.json`, `factores_sinteticos.json`, `equipo_benmakhlouf_investigacion.json`) pasan a `tests/data/equipos_internos/`: siguen funcionando y sirven de ejemplo de `docs/configuracion.md`. Un perfil interno que apunte a las tablas con la ruta antigua `skindose_verifier/data/...` las sigue encontrando.
+
+### Retirado
+
+- `azurion.py` y `azurion_qc.py`: ningún módulo los usaba; la caracterización del haz de 0.14.0 los sustituye.
+- Tablas `derived_azurion_qc_conditional`, salida de `azurion_qc.py` que ningún perfil usaba.
+
 ## 0.14.0 · diciembre de 2026
 
 ### Caracterización del haz de una sala a partir del ángulo del ánodo y de CHR medidas

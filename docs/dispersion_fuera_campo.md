@@ -52,7 +52,7 @@ con una gaussiana al 5 %. λ va de 1,9 a 5,8 cm (mediana de unos 4 cm). Ejemplo:
 ### Comprobación sobre agua plana
 
 Campo de 10 × 10 cm en la piel, incidencia normal, 80 kV y 0,3 mm Cu
-(`examples/equipo_benmakhlouf_investigacion.json`; pruebas en `tests/test_scatter_kernel.py`).
+(`tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json`; pruebas en `tests/test_scatter_kernel.py`).
 Dosis relativa al centro:
 
 | Punto | Sin núcleo | Con núcleo | Cálculo analítico del núcleo |

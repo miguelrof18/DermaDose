@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-DATA = Path(__file__).resolve().parents[1]/"skindose_verifier"/"data"
+DATA = Path(__file__).resolve().parents[1]/"dermadose"/"data"
 DATASETS = sorted(p.parent for p in DATA.glob("*/metadata.json"))
 
 
@@ -20,8 +20,8 @@ def test_dataset_files_match_declared_sha256(directory):
 
 def test_gitattributes_protects_hashed_datasets():
     attributes = (DATA.parents[1]/".gitattributes").read_text(encoding="utf-8")
-    assert "skindose_verifier/data/benmakhlouf_2011/** -text" in attributes
-    assert "skindose_verifier/data/derived_*/*.csv -text" in attributes
+    assert "dermadose/data/benmakhlouf_2011/** -text" in attributes
+    assert "dermadose/data/derived_*/*.csv -text" in attributes
 
 
 @pytest.mark.parametrize("directory", [p for p in DATASETS if p.name.startswith("derived_")],
@@ -30,7 +30,7 @@ def test_spectral_writer_reproduces_shipped_tables(directory):
     """The writer of `spectral build` must emit header and rows exactly as the shipped CSV."""
     import csv
     import io
-    from skindose_verifier.spectral import _csv_bytes
+    from dermadose.haz.spectral import _csv_bytes
     raw = (directory/"derived_clinical.csv").read_bytes()
     rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
     assert rows and _csv_bytes(rows) == raw

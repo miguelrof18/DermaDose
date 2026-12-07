@@ -4,8 +4,8 @@ import math
 import numpy as np
 import pytest
 
-from skindose_verifier.domain import InputError, IrradiationEvent
-from skindose_verifier.surface_factors import make_event_provider
+from dermadose.domain import InputError, IrradiationEvent
+from dermadose.haz.surface_factors import make_event_provider
 
 AL, CU = ("SRT", "C-120F9"), ("SRT", "C-127F9")
 

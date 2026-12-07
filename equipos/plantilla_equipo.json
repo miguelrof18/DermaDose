@@ -1,0 +1,87 @@
+{
+  "_instrucciones": [
+    "Plantilla de perfil de equipo de DermaDose. Copie este fichero con el nombre de la sala (por ejemplo equipos/hemodinamica_2.json) y sustituya los valores por los de su equipo.",
+    "Un campo en null, o borrado, toma el valor por defecto del perfil genérico (dermadose/data/perfil_generico.json). Los valores de esta plantilla son esos mismos valores por defecto.",
+    "Cada dato puede escribirse con su origen: {\"value\": 810, \"source\": \"manual del equipo\"}. Sin \"source\" se considera supuesto y se avisa en los resultados.",
+    "Las claves que empiezan por \"_\" son notas: el programa las ignora y pueden borrarse.",
+    "Comprobar el perfil: python -m dermadose.perfil equipos/hemodinamica_2.json   Guía completa: docs/perfil_equipo.md"
+  ],
+  "device": {
+    "_ayuda": {
+      "name": "Nombre de la sala; aparece en los resultados.",
+      "manufacturer": "Fabricante. Solo identifica: el cálculo no depende de la marca.",
+      "model": "Modelo del equipo.",
+      "notes": "Tubo, fecha de las medidas, documentos de origen."
+    },
+    "name": "NOMBRE DE LA SALA",
+    "manufacturer": "FABRICANTE",
+    "model": "MODELO",
+    "notes": ""
+  },
+  "geometry": {
+    "_ayuda": {
+      "source_to_isocenter_mm": "Distancia foco–isocentro (mm). Manual o DCM 113748 de un RDSR. Respaldo si el RDSR no la da.",
+      "reference_point_from_isocenter_mm": "Distancia del punto de referencia (donde el equipo da Ka,r) al isocentro, hacia el foco (mm). Casi siempre 150 (IEC 60601-2-43).",
+      "field_size_at": "Plano en el que el RDSR da el tamaño del campo: \"detector\" o \"isocenter\" (declaración de conformidad DICOM).",
+      "collimation": "Forma del colimador: \"rectangular\" o \"circular\".",
+      "angle_signs": "[1, 1] si un ángulo primario positivo es oblicua anterior izquierda y uno secundario positivo es craneal (convenio DICOM); -1 en el que vaya al revés.",
+      "source_to_detector_mm": "Distancia foco–detector de respaldo (mm); cada evento usa la del RDSR (DCM 113750)."
+    },
+    "source_to_isocenter_mm": 750,
+    "reference_point_from_isocenter_mm": 150,
+    "field_size_at": "detector",
+    "collimation": "rectangular",
+    "angle_signs": [1, 1],
+    "source_to_detector_mm": 1200
+  },
+  "beam": {
+    "_ayuda": {
+      "anode_angle_deg": "Ángulo del ánodo (grados), de la placa del tubo o del manual de servicio. Junto con hvl_measured permite calcular los factores del espectro de este tubo. En null: 12° y factores de la tabla 3 de Benmakhlouf.",
+      "fixed_filtration_mm_al": "Filtración fija total en mm de Al. Déjelo en null y rellene hvl_measured: el programa la ajusta. Si se escribe, se usa tal cual. En null y sin CHR: 2.5.",
+      "al_with_cu_filter_mm": "Aluminio que el equipo añade con cada filtro de cobre (mm); en Philips, 1.",
+      "hvl_measured": "CHR medidas en la sala: sin cobre a 3 o 4 tensiones y al menos una con cada filtro de cobre. Ejemplo: [{\"kvp\": 80, \"cu_mm\": 0, \"hvl_mm_al\": 3.76}, {\"kvp\": 80, \"cu_mm\": 0.4, \"hvl_mm_al\": 7.34}]",
+      "spectral_dataset": "No se rellena a mano: lo escribe python -m dermadose.perfil PERFIL --caracterizar --tablas CARPETA."
+    },
+    "anode_angle_deg": null,
+    "fixed_filtration_mm_al": null,
+    "al_with_cu_filter_mm": 0,
+    "hvl_measured": [],
+    "spectral_dataset": null
+  },
+  "calibration": {
+    "_ayuda": {
+      "cf": "Kerma medido con un dosímetro calibrado / kerma que indica el equipo, en el punto de referencia. Un número, o [{\"kvp\": 70, \"cf\": 1.04}, {\"kvp\": 100, \"cf\": 1.07}] si cambia con la tensión."
+    },
+    "cf": 1.0
+  },
+  "table": {
+    "_ayuda": {
+      "size_mm": "[largo, ancho, espesor] del tablero (mm).",
+      "transmission": "Transmisión de mesa y colchoneta con haz perpendicular, medida a la tensión kvp y con el filtro cu_mm indicados: kerma sobre la colchoneta con la mesa en el haz / sin ella. Es el dato que más pesa en la dosis.",
+      "mattress_mm": "Espesor de la colchoneta libre (free) y comprimida bajo el paciente (loaded), en mm. Escriba los dos.",
+      "readings_to_motion": "Matriz 3x3 que traduce las lecturas de mesa del RDSR en movimientos del tablero. Se mide con python -m dermadose.calibrar_mesa (docs/sistemas_de_referencia.md).",
+      "reference": "Isocentro sobre el tablero para unas lecturas conocidas: {\"isocenter_on_table_mm\": [l, -h, -d], \"readings_mm\": [longitudinal, lateral, altura]}, con l lateral con signo, h altura sobre el tablero y d distancia al borde de cabecera. En null se estima suponiendo que el punto diana estaba en el isocentro."
+    },
+    "size_mm": [2500, 500, 30],
+    "transmission": {"t0": 0.80, "kvp": 70, "cu_mm": 0.4},
+    "mattress_mm": {"free": 50, "loaded": 30},
+    "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    "reference": null
+  },
+  "patient": {
+    "_ayuda": {
+      "posture": "Postura si el RDSR no la indica: supine_head_first, supine_feet_first, prone_head_first o prone_feet_first.",
+      "shoulders_from_head_edge_mm": "Distancia del borde de cabecera del tablero a los hombros (mm); coloca el mapa en dirección cabeza-pies cuando la TC no está registrada en el tablero."
+    },
+    "posture": "supine_head_first",
+    "shoulders_from_head_edge_mm": 400
+  },
+  "dosimetry": {
+    "_ayuda": {
+      "surface_factors": "\"spectral\" (espectro del tubo) o \"benmakhlouf_2011\" (tabla 3 de Benmakhlouf et al.). En null lo elige el programa: spectral si hay ángulo, CHR y SpekPy.",
+      "scatter_kernel": "true reparte la retrodispersión hacia los bordes del campo y la piel vecina (opción de investigación)."
+    },
+    "surface_factors": null,
+    "scatter_kernel": false
+  }
+}

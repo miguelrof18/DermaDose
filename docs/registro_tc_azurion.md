@@ -9,10 +9,10 @@ DermaDose puede usar las dimensiones del tablero en cualquier caso de esta sala 
 | Tablero, largo × ancho × espesor | 3160 × 500 × 30 mm | Volumen rectangular que intercepta los rayos entre el foco y la piel. |
 | Dirección positiva del detector | Primaria a la izquierda, secundaria hacia la cabeza | Orienta la fuente y el detector con los ángulos del evento. |
 | Offsets del asistente Radimetrics | Lateral 508 mm, longitudinal −70,5 mm, altura −732 mm | Se conservan con las lecturas de regla, imagen y haz que figuran en el Excel. El asistente de Philips emplea también una posición del haz. Para llevar estos offsets al origen de DermaDose falta conocer el mismo punto físico en ambos marcos. |
-| Traslación positiva de la mesa | Longitudinal hacia la izquierda, altura hacia arriba, lateral hacia la cabecera | Radimetrics (D57–D61) da los ejes. El signo lateral, que la celda D58 («Cranial/Caudal») dejaba pendiente, procede de desplazamientos de mesa conocidos en RDSR externos del Azurion (detalle en la memoria). Confirmar las ganancias con `python -m skindose_verifier.table_calibration`. |
+| Traslación positiva de la mesa | Longitudinal hacia la izquierda, altura hacia arriba, lateral hacia la cabecera | Radimetrics (D57–D61) da los ejes. El signo lateral, que la celda D58 («Cranial/Caudal») dejaba pendiente, procede de desplazamientos de mesa conocidos en RDSR externos del Azurion (detalle en la memoria). Confirmar las ganancias con `python -m dermadose.calibrar_mesa`. |
 | Hombros, colchoneta y altura al suelo | 400, 65 y 895 mm, respectivamente | Se conservan los rótulos originales. El registro de cada paciente requiere su distancia cabecera–hombros y el espesor de la colchoneta bajo su carga, si se usa el anclaje anatómico. |
 
-La hoja «Calibración geométrica» contiene la plantilla de las tomas, sin valores del marcador ni lecturas de referencia. El perfil distribuido permite usar la geometría medida con la colocación previa del caso. La colocación absoluta se activa al completar las medidas de sala y proporcionar el registro del TC. La transmisión dosimétrica se sigue tomando del perfil de factores seleccionado. [Perfil de Hemodinámica 1](../config/perfil_azurion_hemodinamica_1.json)
+La hoja «Calibración geométrica» contiene la plantilla de las tomas, sin valores del marcador ni lecturas de referencia. El perfil distribuido permite usar la geometría medida con la colocación previa del caso. La colocación absoluta se activa al completar las medidas de sala y proporcionar el registro del TC. La transmisión dosimétrica se sigue tomando del perfil de factores seleccionado. [Perfil de Hemodinámica 1](../equipos/azurion_hemodinamica_1.json)
 
 Hay un signo que merece comprobarse en la sala. En D61, «Up» describe la configuración de Radimetrics. DICOM define el aumento de 113753 hacia abajo. Para resolver cuál es la relación efectiva en este equipo, compara la lectura del RDSR antes y después de subir físicamente el tablero. [Definición de las lecturas de mesa en DICOM PS3.16](https://dicom.nema.org/medical/dicom/current/output/chtml/part16/chapter_D.html#DCM_113753)
 
@@ -55,15 +55,15 @@ Las matrices actúan sobre vectores columna homogéneos. Un punto tiene cuarta c
 Para usar las dimensiones y los sentidos del detector con la colocación habitual, desde la raíz del repositorio:
 
 ```powershell
-python -m skindose_verifier.example_runner ejemplos/caso
+python -m dermadose.caso ejemplos/caso
 ```
 
-con `config/perfil_azurion_hemodinamica_1.json` (o su copia) en la carpeta del caso: el perfil ya contiene la mesa. `--mesa` solo hace falta para un perfil de mesa separado.
+con `equipos/azurion_hemodinamica_1.json` (o su copia) en la carpeta del caso: el perfil ya contiene la mesa. `--mesa` solo hace falta para un perfil de mesa separado.
 
 Sustituye `ejemplos/caso` por la carpeta del caso, que contiene el JSON de equipo, el RDSR, el STL y su JSON de Slicer. Para activar el registro completo, guarda una copia del perfil con las medidas de referencia y proporciona el registro específico del TC:
 
 ```powershell
-python -m skindose_verifier.example_runner ejemplos/caso --mesa sala/mesa_medida.json --registro-tc ejemplos/caso/registro_tc.json
+python -m dermadose.caso ejemplos/caso --mesa sala/mesa_medida.json --registro-tc ejemplos/caso/registro_tc.json
 ```
 
 El lanzador de Windows también detecta `registro_tc.json` junto al caso. Desde 0.12.0 ya no busca un archivo de mesa por su nombre: la mesa va en el perfil del equipo o se indica con `--mesa`. En un JSON de equipo se pueden definir `geometry.table_calibration` y `patient.ct_registration` como objetos o rutas relativas a ese JSON. El STL y su archivo homónimo deben documentar el sistema RAS o LPS, los milímetros, el nombre del fichero y su SHA-256.

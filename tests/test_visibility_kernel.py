@@ -5,7 +5,7 @@ Pure NumPy: closed, outward-oriented meshes with strong self-occlusion.
 import numpy as np
 import pytest
 
-from skindose_verifier.raytrace import visible_faces
+from dermadose.geometria.raytrace import visible_faces
 
 
 def icosphere(levels, radius):

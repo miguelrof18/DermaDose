@@ -2,8 +2,8 @@ from dataclasses import replace
 from types import SimpleNamespace
 import pytest
 
-from skindose_verifier.research_policy import prepare_events
-from skindose_verifier.domain import InputError, IrradiationEvent
+from dermadose.entrada.research_policy import prepare_events
+from dermadose.domain import InputError, IrradiationEvent
 
 
 def equipment(policy='reject'):
@@ -40,7 +40,7 @@ def test_valid_distances_are_preserved():
 
 
 def test_removed_research_option_is_rejected():
-    from skindose_verifier.example_runner import main
+    from dermadose.caso import main
     with pytest.raises(SystemExit) as exc:
         main(['--research-distances'])
     assert exc.value.code == 2

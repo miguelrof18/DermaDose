@@ -7,12 +7,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from skindose_verifier.domain import InputError, IrradiationEvent
-from skindose_verifier.placement import (choose_reference_event, estimate_ct_registration, estimate_room_reference,
+from dermadose.domain import InputError, IrradiationEvent
+from dermadose.geometria.placement import (choose_reference_event, estimate_ct_registration, estimate_room_reference,
                                          mesh_vertices_lps, pose_rotation, select_target)
-from skindose_verifier.reference_frames import (RegisteredFrames, ct_to_table, motion_matrix, rigid,
+from dermadose.geometria.reference_frames import (RegisteredFrames, ct_to_table, motion_matrix, rigid,
                                                 room_reference_state)
-from skindose_verifier.table_calibration import calibrated_profile, parse_move
+from dermadose.geometria.table_calibration import calibrated_profile, parse_move
 
 # Worked example of the reference-frame document (illustrative, not Azurion data).
 A_C, A_T, P_C = [20, 110, -140], [0, -35, -280], [20, 110, -360]
@@ -158,24 +158,24 @@ def test_table_calibration_from_single_axis_moves():
 
 
 def test_table_calibration_reads_equipment_profiles():
-    from skindose_verifier.table_calibration import calibrate_document
+    from dermadose.geometria.table_calibration import calibrate_document
     root = Path(__file__).resolve().parents[1]
     events = [event([420, -10, 155], "0"), event([520, -10, 155], "1"), event([520, 40, 155], "2"),
               event([520, 40, 135], "3")]
     moves = [parse_move("2:izquierda:100"), parse_move("3:pies"), parse_move("4:arriba:20")]
     expected = [[1, 0, 0], [0, 0, 1], [0, -1, 0]]
     # Simplified profile: readings_to_motion is replaced and keeps its origin.
-    simple = json.loads((root/"config"/"perfil_azurion_hemodinamica_1.json").read_text(encoding="utf-8"))
-    result, table = calibrate_document(simple, events, moves, root/"config", "serie.dcm")
+    simple = json.loads((root/"equipos"/"azurion_hemodinamica_1.json").read_text(encoding="utf-8"))
+    result, table = calibrate_document(simple, events, moves, root/"equipos", "serie.dcm")
     motion = result["table"]["readings_to_motion"]
     np.testing.assert_allclose(motion["value"], expected)
     assert "serie.dcm" in motion["source"] and "ganancia unidad supuesta" in motion["source"]
     assert set(result) == set(simple)
-    from skindose_verifier.profile import to_internal
-    internal_view = to_internal(json.loads(json.dumps(result)), root/"config")
+    from dermadose.entrada.profile import to_internal
+    internal_view = to_internal(json.loads(json.dumps(result)), root/"equipos")
     np.testing.assert_allclose(internal_view["geometry"]["table_calibration"]["motion_matrix_i_per_mm"], expected)
     # Internal configuration with the table inline.
-    internal = json.loads((root/"config"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf-8"))
+    internal = json.loads((root/"tests"/"data"/"equipos_internos"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf-8"))
     result, _ = calibrate_document(internal, events, moves)
     np.testing.assert_allclose(result["geometry"]["table_calibration"]["motion_matrix_i_per_mm"], expected)
     assert result["factors"] == internal["factors"]

@@ -9,17 +9,17 @@ Requiere Python 3.10 o posterior. En PowerShell, desde la raíz del repositorio:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
-.\.venv\Scripts\python.exe -m skindose_verifier demo --model mesh --out resultados/demo --stage skin_dose
+.\.venv\Scripts\python.exe -m dermadose demo --model mesh --out resultados/demo --stage skin_dose
 ```
 
 Abre `resultados/demo/mapa_3d_interactivo.html` en el navegador y consulta `resultados/demo/resultados.json` para ver la PSD y la trazabilidad.
 
 ## Ejecutar un caso
 
-Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [los perfiles disponibles](config/). Para utilizar la superficie del paciente, añade un STL y su JSON homónimo exportados por DermaDose Surface.
+Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equipos/`](equipos/) (el de Hemodinámica 1 o la plantilla rellenada). Para utilizar la superficie del paciente, añade un STL y su JSON homónimo exportados por DermaDose Surface.
 
 ```powershell
-.\.venv\Scripts\python.exe -m skindose_verifier.example_runner "C:\casos\ejemplo" --mesh patient
+.\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\ejemplo" --mesh patient
 ```
 
 Los resultados se guardan en la subcarpeta `resultados` del caso. Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
@@ -32,7 +32,7 @@ En Slicer, añade `slicer/DermaDoseSurface` a las rutas de módulos adicionales 
 
 ## Colocación del paciente
 
-La malla se sitúa con una sola cadena: TC (LPS) → tablero (origen en el borde de cabecera) → isocentro, con las lecturas de mesa de cada evento. Los eslabones que no se han medido (registro del TC en el tablero, referencia tablero–isocentro) los estima el lanzador con hipótesis explícitas que quedan en los resultados. Consulta [Sistemas de referencia](docs/sistemas_de_referencia.md) y la herramienta `python -m skindose_verifier.table_calibration` para caracterizar los movimientos de la mesa.
+La malla se sitúa con una sola cadena: TC (LPS) → tablero (origen en el borde de cabecera) → isocentro, con las lecturas de mesa de cada evento. Los eslabones que no se han medido (registro del TC en el tablero, referencia tablero–isocentro) los estima el lanzador con hipótesis explícitas que quedan en los resultados. Consulta [Sistemas de referencia](docs/sistemas_de_referencia.md) y la herramienta `python -m dermadose.calibrar_mesa` para caracterizar los movimientos de la mesa.
 
 La retrodispersión puede repartirse con un núcleo calibrado con las mismas tablas de k_BS, que baja la dosis en los bordes del campo y la extiende a la piel vecina (opción `scatter_kernel`, desactivada por defecto; ver [Retrodispersión fuera del campo](docs/dispersion_fuera_campo.md)).
 
@@ -46,10 +46,24 @@ El lector obtiene del RDSR el kerma de referencia, la geometría, la colimación
 
 ## Estructura
 
-- `skindose_verifier/`: lector RDSR, reconstrucción, dosimetría, visor y datos requeridos.
-- `slicer/DermaDoseSurface/`: módulo de extracción y exportación.
-- `examples/`: instrucciones de demostración.
-- `docs/`: configuración y colaboración.
-- `tests/`: regresiones de lectura, geometría y cálculo.
+```
+equipos/              perfiles de equipo: Azurion de Hemodinámica 1 y plantilla para salas nuevas
+dermadose/            el programa
+  caso.py, lote.py      calcular un caso o una serie de casos
+  perfil.py             comprobar o caracterizar un perfil de equipo
+  calibrar_mesa.py      medir los movimientos de la mesa
+  cli.py                orden general (python -m dermadose: demo, compare, ...)
+  entrada/              RDSR, datos ausentes, perfil de equipo y configuración interna
+  haz/                  calidad del haz, factores B y f, tablas espectrales, mesa y núcleo
+  geometria/            haz, trazado de rayos, sistemas de referencia y colocación
+  calculo/              motor de dosis y métricas
+  salida/               informes, mapas y visor 3D
+  estudios/             validación, sensibilidad, incertidumbre y convergencia
+  data/                 tablas dosimétricas, perfil genérico, maniquíes y visor
+slicer/DermaDoseSurface/  módulo de 3D Slicer para extraer la superficie del paciente
+examples/             caso de ejemplo
+docs/                 documentación técnica
+tests/                pruebas; tests/data/ contiene perfiles en formato interno
+```
 
 Para contribuir, crea una rama y abre un PR. Ejecuta `python -m pip install -e ".[test]"` y `python -m pytest`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md). Incluye en el PR el caso reproducible y el efecto esperado. Usa casos sintéticos en GitHub y conserva los estudios de pacientes en el almacenamiento autorizado por el centro.

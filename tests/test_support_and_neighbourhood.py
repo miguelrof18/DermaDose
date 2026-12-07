@@ -5,11 +5,11 @@ import numpy as np
 import pytest
 import trimesh
 
-from skindose_verifier.config import Equipment
-from skindose_verifier.domain import InputError
-from skindose_verifier.metrics import neighbourhood_psd
-from skindose_verifier.patient import SkinSurface
-from skindose_verifier.reference_frames import (MAX_SUPPORT_SHIFT_MM, SUPPORT_TOLERANCE_MM, ct_to_table,
+from dermadose.entrada.config import Equipment
+from dermadose.domain import InputError
+from dermadose.calculo.metrics import neighbourhood_psd
+from dermadose.geometria.patient import SkinSurface
+from dermadose.geometria.reference_frames import (MAX_SUPPORT_SHIFT_MM, SUPPORT_TOLERANCE_MM, ct_to_table,
                                                 support_adjustment)
 
 from test_registered_geometry import case, estimated_reference

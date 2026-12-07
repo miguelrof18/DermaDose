@@ -5,18 +5,18 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from skindose_verifier import engine
-from skindose_verifier.config import Equipment
-from skindose_verifier.engine import EventMaps, calculate
-from skindose_verifier.rdsr import read_rdsr
-from skindose_verifier.synthetic import make_synthetic_rdsr
+from dermadose.calculo import engine
+from dermadose.entrada.config import Equipment
+from dermadose.calculo.engine import EventMaps, calculate
+from dermadose.entrada.rdsr import read_rdsr
+from dermadose.estudios.synthetic import make_synthetic_rdsr
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
 def setup(tmp_path):
-    cfg = json.loads((ROOT/"examples/equipo_benmakhlouf_investigacion.json").read_text(encoding="utf-8"))
+    cfg = json.loads((ROOT/"tests/data/equipos_internos/equipo_benmakhlouf_investigacion.json").read_text(encoding="utf-8"))
     events = read_rdsr(make_synthetic_rdsr(tmp_path/"synthetic.dcm", event_count=5)).events
     return cfg, events
 
@@ -39,7 +39,7 @@ def test_event_maps_behave_like_a_list_of_dense_maps():
 
 def test_explicit_maximum_names_and_phase_timings(setup):
     cfg, events = setup
-    equipment = Equipment.from_dict(cfg, base_directory=ROOT/"examples")
+    equipment = Equipment.from_dict(cfg, base_directory=ROOT/"tests/data/equipos_internos")
     for stage, name in (("free_air", "max_air_kerma_gy"), ("calibrated_air", "max_air_kerma_gy"),
                         ("skin_dose", "max_modeled_surface_dose_gy")):
         summary = calculate(events, equipment, stage, detailed=False).summary
@@ -53,7 +53,7 @@ def test_explicit_maximum_names_and_phase_timings(setup):
 
 def test_memory_bounded_cache_does_not_change_the_map(setup, monkeypatch):
     cfg, events = setup
-    equipment = Equipment.from_dict(cfg, base_directory=ROOT/"examples")
+    equipment = Equipment.from_dict(cfg, base_directory=ROOT/"tests/data/equipos_internos")
     reference = calculate(events, equipment, "skin_dose", detailed=False, cache_geometry=False)
     monkeypatch.setattr(engine, "GEOMETRY_CACHE_BYTES", 1)
     bounded = calculate(events, equipment, "skin_dose", detailed=False)
@@ -66,7 +66,7 @@ def test_unknown_configuration_keys_are_reported(setup):
     cfg, events = setup
     cfg["rdsr_relative_standard_uncertainity"] = .05
     cfg["_comentario"] = "permitido"
-    equipment = Equipment.from_dict(cfg, base_directory=ROOT/"examples")
+    equipment = Equipment.from_dict(cfg, base_directory=ROOT/"tests/data/equipos_internos")
     assert len(equipment.warnings) == 1 and "uncertainity" in equipment.warnings[0]
     summary = calculate(events, equipment, "free_air", detailed=False).summary
     assert summary["configuration_warnings"] == list(equipment.warnings)
