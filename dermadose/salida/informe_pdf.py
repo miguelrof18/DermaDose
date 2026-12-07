@@ -733,9 +733,9 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     fin_tabla = h.y
     alto = _mapa_posterior(fig, h, caso, vistas, MARGEN + ancho_tabla + 0.45, y0, 2.2, ANCHO - ancho_tabla - 1.15)
     h.y = y0 + alto + 0.15
-    h.parrafo("Figura 1. Dosis en piel vista desde detrás del paciente, con la misma escala de color que el visor. "
-              "Círculo: dosis pico; trazos blancos: línea media y línea de los hombros; contorno negro y rayado: "
-              "2 Gy o más; discontinuo: 3 Gy.", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
+    h.parrafo("Figura 1. Mapa de la dosis acumulada en la piel del paciente. El círculo señala la dosis pico. "
+              "Las zonas con 2 Gy o más se delimitan con contorno negro y rayado, y las de 3 Gy o más con contorno "
+              "discontinuo.", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
               ancho=ANCHO - ancho_tabla - 0.2, interlinea=1.3)
     h.y = max(h.y, fin_tabla) - 0.02
     # Valoración
@@ -781,8 +781,8 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
         _mapa_plano(ax, caso, vmax)
         _barra(fig, [(MARGEN + 5.2)/A4[0], 1 - (h.y + alto*0.9)/A4[1], 0.1/A4[0], alto*0.8/A4[1]], vmax)
         h.y += alto + 0.12
-    h.parrafo("Figura 2. Vista posterior y oblicuas posteriores a 45° de la superficie del paciente, con la escala de "
-              "color y las isodosis de la figura 1. Círculo: punto de dosis pico.", size=7.5, color=GRIS)
+    h.parrafo("Figura 2. Distribución de la dosis en la piel vista desde varios ángulos, con la escala de color "
+              "y las isodosis de la figura 1. El círculo señala la dosis pico.", size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
     alto_g = 1.75
@@ -793,9 +793,9 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     tira = fig.add_axes([(MARGEN + 3.65)/A4[0], 1 - (y_g + alto_g + 0.25)/A4[1], 2.75/A4[0], 0.2/A4[1]])
     _figura_kerma(ax2, tira, caso)
     h.y = y_g + alto_g + 0.62
-    h.parrafo("Figura 3. Izquierda: área de piel que recibe al menos cada dosis. "
-              "Derecha: kerma acumulado en el punto de referencia a lo largo del procedimiento; debajo, cada evento "
-              "de escopia (gris) y cada serie de adquisición (naranja) con su duración.", size=7.5, color=GRIS)
+    h.parrafo("Figura 3. Izquierda: histograma dosis-área acumulado (área de piel que recibe al menos cada dosis). "
+              "Derecha: kerma acumulado en el punto de referencia durante el procedimiento; debajo, los eventos de "
+              "irradiación (escopia en gris, adquisición en naranja).", size=7.5, color=GRIS)
     # 3. Métricas
     h.seccion("3. Métricas de superficie")
     sm = caso["res"].get("surface_metrics", {}).get("irradiated_surface", {})
