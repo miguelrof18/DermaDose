@@ -1,5 +1,23 @@
 # Cambios
 
+## 0.13.2 · diciembre de 2026
+
+Auditoría y limpieza. Los mapas de dosis no cambian: el caso TC da los mismos arrays bit a bit que 0.13.1.
+
+### Fallo corregido
+
+- `python -m skindose_verifier.spectral build` escribía `derived_clinical.csv` vacío: desde 0.5.3 la cabecera y las filas habían quedado dentro de un comentario. La escritura vive ahora en `_csv_bytes`, y una prueba comprueba que reproduce byte a byte las cuatro tablas derivadas que se distribuyen.
+
+### Retirado
+
+- `allow_historical_factor_fallback`: ya no sustituye k_BS y k_f por los factores sintéticos cuando un evento queda fuera del dominio de Benmakhlouf; el cálculo se detiene con el motivo. Desaparecen `factor_source`, `audit.effective_factor_source` y `audit.factor_fallback_reason` de los resultados.
+- `allow_synthetic_device_override`: el programa solo comprobaba que fuera booleano y no lo usaba. Ahora aparece en `configuration_warnings` como clave no utilizada.
+- `research_policy.invalid_distance_policy` de los perfiles del Azurion: ningún código lo leía.
+- `skindose_verifier.azurion` ya no reexporta `prepare_events`; se importa de `skindose_verifier.research_policy`.
+- El lanzador ya no borra `colocacion_malla.html`, un informe de versiones anteriores a 0.7.
+- Campos internos sin uso: `SkinSurface.axis_labels` y `Projection.patient_translation_mm`.
+- Imports y variables sin uso en `cli`, `convergence`, `irp`, `azurion` y en las pruebas.
+
 ## 0.13.1 · diciembre de 2026
 
 - Isodosis sin contorno blanco: las curvas de `mapa_3d.png` y del visor 3D son ahora líneas oscuras simples (azul, negro y morado para 25, 50 y 75 %), sin el halo que las rodeaba. En el visor, cada nivel es una sola traza.

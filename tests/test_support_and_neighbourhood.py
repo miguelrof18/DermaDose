@@ -123,7 +123,7 @@ def surface_of(mesh):
     tri = mesh.vertices[mesh.faces]
     area = .5*np.linalg.norm(np.cross(tri[:, 1]-tri[:, 0], tri[:, 2]-tri[:, 0]), axis=1)
     normals = np.tile([0., 0., 1.], (len(tri), 1))
-    return SkinSurface(tri.mean(1), normals, area, (len(tri),), (np.array([]), np.array([])), ("", ""), "mesh", mesh)
+    return SkinSurface(tri.mean(1), normals, area, (len(tri),), (np.array([]), np.array([])), "mesh", mesh)
 
 
 @pytest.mark.parametrize("step, slivers", [(1., False), (3., False), (1.5, True)])

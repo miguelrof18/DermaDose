@@ -8,7 +8,6 @@ import numpy as np
 from .config import Equipment
 from .domain import InputError, IrradiationEvent
 from .engine import calculate
-from .patient import sample_patient
 
 
 def compare_resolutions(events: list[IrradiationEvent] | tuple[IrradiationEvent, ...],

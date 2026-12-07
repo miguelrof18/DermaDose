@@ -18,7 +18,7 @@ from .reference_frames import RegisteredFrames, configure_table
 KNOWN_TOP_LEVEL_KEYS = {
     "version", "manufacturer", "model", "geometry", "patient", "factors", "factors_by_mode", "dose_medium",
     "surface_factors", "tube_output", "tube_characterization", "rdsr_relative_standard_uncertainty",
-    "allow_uniform_sweep", "sweep_samples", "allow_synthetic_device_override", "allow_historical_factor_fallback",
+    "allow_uniform_sweep", "sweep_samples",
     "dose_area_thresholds_gy", "validation_status", "research_policy", "azurion_profile", "phantom", "max_neighbourhood_faces",
     "table_attenuation", "scatter_kernel",
     "description", "notes", "comment"}
@@ -131,9 +131,8 @@ class Equipment:
         for key in ("version", "manufacturer", "model", "geometry", "patient", "factors"):
             if key not in data:
                 raise InputError(f"Configuración: falta {key}.")
-        for flag in ("allow_synthetic_device_override", "allow_historical_factor_fallback", "allow_uniform_sweep"):
-            if flag in data and not isinstance(data[flag], bool):
-                raise InputError(f"{flag}: requiere booleano JSON.")
+        if "allow_uniform_sweep" in data and not isinstance(data["allow_uniform_sweep"], bool):
+            raise InputError("allow_uniform_sweep: requiere booleano JSON.")
         u = data.get("rdsr_relative_standard_uncertainty")
         if u is not None and (not math.isfinite(float(u)) or float(u) < 0):
             raise InputError("Incertidumbre relativa RDSR no finita o negativa.")

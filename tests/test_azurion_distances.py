@@ -2,7 +2,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 import pytest
 
-from skindose_verifier.azurion import prepare_events
+from skindose_verifier.research_policy import prepare_events
 from skindose_verifier.domain import InputError, IrradiationEvent
 
 

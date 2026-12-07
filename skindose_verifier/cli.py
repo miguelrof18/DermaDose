@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import argparse
-from copy import deepcopy
-from dataclasses import replace
 from hashlib import sha256
 from importlib.resources import files
 import json
@@ -42,36 +40,12 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
     events = report.events
     # Device labels are recorded, but the chosen configuration always applies.
     device_match = equipment.matches_device(report.manufacturer, report.model)
-    factor_source = "configured"
-    fallback_reason = None
     destination.mkdir(parents=True, exist_ok=True)
     def save_geometry_diagnostic(diagnostic):
         (destination / "diagnostico_geometria.json").write_text(
             json.dumps(diagnostic, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    try:
-        calculation = calculate(events, equipment, stage, progress_callback=None if quiet else _console,
-                                diagnostic_callback=save_geometry_diagnostic)
-    except InputError as exc:
-        if research_policy(equipment.raw) or equipment.raw.get("allow_historical_factor_fallback") is not True:
-            raise
-        if (stage != "skin_dose" or equipment.raw.get("surface_factors", {}).get("provider") != "benmakhlouf_2011"
-                or "fuera del dominio" not in str(exc)):
-            raise
-        # A whole-run switch avoids mixing published and synthetic factors.
-        # The source RDSR and the user's equipment JSON remain unchanged.
-        synthetic = json.loads(files("skindose_verifier").joinpath(
-            "data/equipo_sintetico.json").read_text(encoding="utf-8"))["factors"]
-        replacement = deepcopy(equipment.raw)
-        replacement.pop("surface_factors", None)
-        replacement["factors"]["bsf"] = synthetic["bsf"]
-        replacement["factors"]["f_skin"] = synthetic["f_skin"]
-        equipment = Equipment.from_dict(replacement, base_directory=Path(config).resolve().parent)
-        calculation = calculate(events, equipment, stage, progress_callback=None if quiet else _console,
-                                diagnostic_callback=save_geometry_diagnostic)
-        factor_source = "historical_synthetic_whole_run"
-        fallback_reason = str(exc)
-        calculation.summary["status"] = "research_synthetic_factors_out_of_domain_no_clinical_use"
-    calculation.summary["factor_source"] = factor_source
+    calculation = calculate(events, equipment, stage, progress_callback=None if quiet else _console,
+                            diagnostic_callback=save_geometry_diagnostic)
     audit = {"software_version": __version__, "rdsr_sha256": report.sha256,
              "config_sha256": sha256(config.read_bytes()).hexdigest(),
              "mesh_sha256": sha256(Path(equipment.patient["mesh_path"]).read_bytes()).hexdigest()
@@ -81,8 +55,6 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "validation_status": equipment.raw.get("validation_status", "not_reported"),
              "configuration_device_match": device_match,
              "device_selection_policy": "apply_selected_configuration",
-             "effective_factor_source": factor_source,
-             "factor_fallback_reason": fallback_reason,
              "rdsr_device": {"manufacturer": report.manufacturer, "model": report.model},
              "configuration_device": {"manufacturer": equipment.raw["manufacturer"],
                                       "model": equipment.raw["model"]},

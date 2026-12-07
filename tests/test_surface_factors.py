@@ -15,8 +15,6 @@ from skindose_verifier.config import Equipment
 from skindose_verifier.domain import InputError
 from skindose_verifier.engine import calculate
 from skindose_verifier.factor_tables import RectilinearFactorTable
-from skindose_verifier.geometry import project
-from skindose_verifier.patient import sample_patient
 from skindose_verifier.rdsr import read_rdsr
 from skindose_verifier.surface_factors import benmakhlouf_2011, WaterSurfaceDataset
 from skindose_verifier.synthetic import make_synthetic_rdsr
@@ -125,7 +123,8 @@ def test_added_aluminium_from_rdsr_is_not_silently_folded_into_inherent_al(setup
         provider.evaluate_event(event, np.asarray([100.0]))
 
 
-def test_out_of_domain_uses_whole_run_historical_synthetic_factors(tmp_path):
+def test_out_of_domain_stops_instead_of_substituting_synthetic_factors(tmp_path):
+    # The old allow_historical_factor_fallback key no longer swaps in synthetic factors.
     config = tmp_path / 'benmakhlouf.json'
     data=json.loads((ROOT/'examples/equipo_benmakhlouf_investigacion.json').read_text(encoding='utf-8'))
     data['allow_historical_factor_fallback']=True
@@ -137,13 +136,8 @@ def test_out_of_domain_uses_whole_run_historical_synthetic_factors(tmp_path):
             if node.ConceptNameCodeSequence[0].CodeValue in {'113789', '113788'}:
                 node.MeasuredValueSequence[0].NumericValue = '20'
     ds.save_as(rdsr, enforce_file_format=True)
-    result = run(rdsr, config, 'skin_dose', tmp_path / 'result')
-    summary = json.loads(Path(result['files']['summary']).read_text(encoding='utf-8'))
-    assert summary['status'] == 'research_synthetic_factors_out_of_domain_no_clinical_use'
-    assert summary['audit']['effective_factor_source'] == 'historical_synthetic_whole_run'
-    assert summary['audit']['factor_fallback_reason'] is not None
-    assert summary['factor_metadata']['default']['bsf']['value'] == 1.25
-    assert summary['factor_metadata']['default']['f_skin']['value'] == 1.05
+    with pytest.raises(InputError, match='fuera del dominio'):
+        run(rdsr, config, 'skin_dose', tmp_path / 'result')
 
 
 @pytest.mark.parametrize('kvp,cu,side,bs,f',[(80,.1,20,1.476,1.024),(50,0,5,1.204,1.016),

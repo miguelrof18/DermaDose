@@ -93,6 +93,16 @@ def benchmark_reference(*, anode_angle_deg=12., dk_kev=.5):
             'note':'Different spectrum generators and Eq13 vs separate averaged factors can produce residuals. No equivalence or clinical validation implied.'}
 
 
+def _csv_bytes(rows):
+    """CSV bytes of the derived table, CRLF line ends; the SHA-256 in metadata.json is of these bytes."""
+    import io
+    stream=io.StringIO(newline='')
+    writer=csv.DictWriter(stream,fieldnames=list(rows[0]),lineterminator='\r\n')
+    writer.writeheader()
+    writer.writerows(rows)
+    return stream.getvalue().encode()
+
+
 def build_dataset(destination, *, kvps, al_families, copper, fields, anode_angle_deg=12.,
                   dk_kev=.5, measured_hvl=None, hvl_relative_tolerance=.05):
     destination=Path(destination)
@@ -124,9 +134,7 @@ def build_dataset(destination, *, kvps, al_families, copper, fields, anode_angle
                     a['integration_audit']={k:f[k] for k in ('excluded_kerma_fraction','retained_kerma_fraction','renormalized_after_truncation','energy_domain_kev','conversion_definition','mono_data_sha256')}
     unmatched=[x for x in measurements if not any(all(math.isclose(float(x[k]),float(a[k]),abs_tol=1e-8) for k in ('kvp','total_al_mm','cu_mm')) for a in spectra)]
     if unmatched:raise InputError('Hay medidas HVL que no corresponden a los ejes solicitados.')
-    import io
-    stream=io.StringIO(newline='');writer=csv.DictWriter(stream,fieldnames=list(rows[0]),lineterminator='\r\n')  # bytes hashed below; keep -text in git;writer.writeheader();writer.writerows(rows)
-    data=stream.getvalue().encode()
+    data=_csv_bytes(rows)
     meta={'schema_version':1,'dataset_id':'DERIVED-SPEKPY-BENMAKHLOUF-EQ13','version':'1.1','interpolation_quantity':'combined_C',
       'medium':'water','formalism':'B_air_times_surface_water_air_ratio',
       'source':'Calculated with SpekPy + Benmakhlouf KS-ASF-201101-IR Table 1 Eq13, not published clinical nodes',

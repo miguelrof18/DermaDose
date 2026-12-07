@@ -9,7 +9,7 @@ import pydicom
 import pytest
 import trimesh
 
-from skindose_verifier.azurion import prepare_events
+from skindose_verifier.research_policy import prepare_events
 from skindose_verifier.config import Equipment
 from skindose_verifier.domain import InputError
 from skindose_verifier.engine import calculate, normalize
@@ -17,7 +17,7 @@ from skindose_verifier.example_runner import main as launch
 from skindose_verifier.geometry import beam_from_event, beam_view, intersects_tabletop, project, patient_pose, table_shift
 from skindose_verifier.patient import sample_patient
 from skindose_verifier.rdsr import nodes, read_rdsr
-from skindose_verifier.reference_frames import ct_to_table, marker_in_isocenter, motion_matrix, ROOM_FROM_I, RAS_TO_LPS
+from skindose_verifier.reference_frames import ct_to_table, marker_in_isocenter, motion_matrix, ROOM_FROM_I
 from skindose_verifier.synthetic import item, make_synthetic_rdsr
 
 
