@@ -14,7 +14,7 @@ def _caso(psd, ka=0.5):
 @pytest.mark.parametrize("psd, ka, alerta, texto", [
     (0.47, 0.54, False, "no se esperan"),
     (2.4, 2.0, True, "umbral de eritema"),
-    (3.3, 3.8, True, "nivel de seguimiento"),
+    (3.3, 3.8, True, "seguimiento clínico"),
     (1.5, 5.2, False, "no se esperan"),       # el seguimiento lo decide la PSD, no el Ka,r
 ])
 def test_valoracion_por_umbrales(psd, ka, alerta, texto):
@@ -76,5 +76,5 @@ def test_malla_gruesa_se_cubre_entera():
 
 
 def test_valoracion_dosis_muy_alta_y_sin_dosis(tmp_path):
-    assert "Dermatología" in ip._valoracion({"psd": 11.0})[1]
+    assert "2 a 3 semanas" in ip._valoracion({"psd": 11.0})[1]
     assert "no procede" not in ip._valoracion({"psd": 0.3})[1]

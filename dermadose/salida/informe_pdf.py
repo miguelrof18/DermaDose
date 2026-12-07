@@ -608,20 +608,29 @@ def _pie(fig, caso, pagina, n_paginas=2):
              va="bottom")
 
 
+# Recomendaciones de la Sociedad Española de Radiología Médica y la Sociedad Española de Protección
+# Radiológica: «Propuesta de textos a incluir en los consentimientos informados de pruebas radiológicas
+# relativos a riesgos por radiaciones ionizantes», SERAM-SEPR, febrero de 2012. Niveles (tabla 1): dosis
+# máxima acumulada en piel 3 Gy, Ka,r 5 Gy, PKA 500 Gy·cm², escopia 60 min; registrar la dosis de cada
+# procedimiento y tener en cuenta los previos sobre la misma zona en los 6 meses anteriores; si se supera
+# un nivel, evaluar la necesidad de seguimiento clínico, con revisión de la zona a las 2-3 semanas.
+REFERENCIA_VALORACION = "SERAM-SEPR, 2012"
+
+
 def _valoracion(caso) -> tuple[str, str, bool]:
-    """Frase con la PSD, recomendación y si conviene avisar (PSD ≥ 2 Gy). Seguimiento solo con PSD ≥ 3 Gy."""
+    """Frase con la PSD, recomendación (SERAM-SEPR, 2012) y si conviene avisar (PSD ≥ 2 Gy)."""
     psd = caso["psd"]
     base = f"Dosis pico en piel estimada: {_num(psd)} Gy."
+    previos = (" Deben tenerse en cuenta los procedimientos realizados sobre la misma zona en los 6 meses "
+               "anteriores.")
     if psd >= NIVELES["psd_gy"]:
-        extra = (" Por encima de 10 Gy pueden aparecer lesiones que requieren cuidados especializados: se aconseja "
-                 "valoración por Dermatología." if psd >= 10 else "")
-        return (base, "Supera el nivel de seguimiento (3 Gy). Se recomienda informar al paciente, dejar constancia de "
-                "la dosis en la historia clínica y realizar una revisión clínica de la piel en torno al mes del "
-                "procedimiento." + extra, True)
+        return (base, "Supera el nivel de 3 Gy de dosis máxima acumulada en piel. Se recomienda dejar constancia de "
+                "la dosis en la historia clínica, informar al paciente y evaluar la necesidad de seguimiento "
+                "clínico; si se indica, la zona irradiada se revisará en un plazo aproximado de 2 a 3 semanas."
+                + previos, True)
     if psd >= UMBRAL_PIEL_GY:
-        return (base, "Supera el umbral de eritema transitorio (2 Gy) sin alcanzar el nivel de seguimiento (3 Gy). "
-                "Conviene dejar constancia de la dosis en la historia clínica e indicar al paciente que consulte si "
-                "nota enrojecimiento o caída del pelo en la zona irradiada en las semanas siguientes.", True)
+        return (base, "Supera el umbral de eritema transitorio (2 Gy) sin alcanzar el nivel de 3 Gy a partir del cual "
+                "se recomienda evaluar el seguimiento clínico." + previos, True)
     return (base, "Por debajo de 2 Gy en toda la piel: no se esperan reacciones tisulares.", False)
 
 
@@ -750,8 +759,9 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     cols = [(MARGEN, "left"), (MARGEN + 3.55, "right"), (MARGEN + 3.75, "left"), (A4[0] - MARGEN, "right")]
     h.tabla(filas, cols, cabecera=["Magnitud", "Total", "Escopia / adquisición", "Nivel de seguimiento*"],
             colores=colores, negritas=negritas)
-    h.parrafo("* Niveles del OIEA (2022) para el seguimiento del paciente cuando no se dispone de la dosis pico en "
-              "piel. Valores tomados del RDSR del equipo, sin corregir.", size=7.5, color=GRIS)
+    h.parrafo("* Niveles de la SERAM y la SEPR (2012), coincidentes con los del OIEA (2022); se usan cuando no se "
+              "dispone de la dosis pico en piel. Valores tomados del RDSR del equipo, sin corregir.", size=7.5,
+              color=GRIS)
     h.seccion("4. Estimación dosimétrica")
     y0 = h.y
     ancho_tabla = 3.55
@@ -782,6 +792,9 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.texto(MARGEN + 0.12, "VALORACIÓN", size=7.5, peso="bold", color=GRIS, alto=0.16)
     h.parrafo(frase, size=9.5, peso="bold", x=MARGEN + 0.12, ancho=ANCHO - 0.24)
     h.parrafo(accion, size=9.5, x=MARGEN + 0.12, ancho=ANCHO - 0.24)
+    if caso["psd"] >= UMBRAL_PIEL_GY:
+        h.texto(MARGEN + 0.12, f"Recomendaciones según {REFERENCIA_VALORACION}.", size=7.5, color=GRIS,
+                estilo="italic")
     h.rect(MARGEN, y_caja, ANCHO, h.y - y_caja + 0.04, borde=borde, fondo=fondo, grosor=0.8).set_zorder(-1)
     _pie(fig, caso, 1)
     pdf.savefig(fig); plt.close(fig)
@@ -841,7 +854,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     vmax = caso["psd"] if caso["psd"] > 0 else 1.0
     # 1. Distribución espacial
     h.seccion("1. Distribución espacial de la dosis en la piel")
-    alto = 1.75
+    alto = 1.6
     if vistas:
         anchos = [(v[3][1] - v[3][0])/(v[3][3] - v[3][2])*alto for v in vistas]
         total = sum(anchos) + 0.15*(len(anchos) - 1)
@@ -865,7 +878,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
               "y las isodosis de la figura 1. El círculo señala la dosis pico.", size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
-    alto_g = 1.4
+    alto_g = 1.3
     y_g = h.y + 0.12
     ax1 = fig.add_axes([(MARGEN + 0.45)/A4[0], 1 - (y_g + alto_g + 0.25)/A4[1], 2.6/A4[0], (alto_g + 0.25)/A4[1]])
     _figura_hda(ax1, caso)
@@ -889,10 +902,11 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
             cols, negritas={(1, 3)} if ar[2.0] > 0 else None)
     h.seccion("4. Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
-    h.y = max(h.y + 0.05, A4[1] - 0.9)
-    h.parrafo("Referencias: ICRP Publicación 85 (2000); Miller et al., J Vasc Interv Radiol 2012;23:11-18; OIEA, "
-              "niveles de seguimiento de pacientes (2022); NCRP Report 168 (2010); AAPM MPPG 12.a (2022); Balter et "
-              "al., Radiology 2010;254:326-341; Real Decreto 601/2019, art. 15.2.", size=6.5, color=GRIS,
+    h.y = max(h.y + 0.03, A4[1] - 1.0)
+    h.parrafo("Referencias: SERAM-SEPR, textos para consentimientos informados sobre radiaciones ionizantes (2012); "
+              "ICRP Publicación 85 (2000); Miller et al., J Vasc Interv Radiol 2012;23:11-18; OIEA, "
+              "niveles de seguimiento de pacientes (2022); Balter et al., Radiology 2010;254:326-341; "
+              "Real Decreto 601/2019, art. 15.2.", size=6.5, color=GRIS,
               interlinea=1.3)
     _pie(fig, caso, 2)
     pdf.savefig(fig); plt.close(fig)

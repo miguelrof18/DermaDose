@@ -7,7 +7,7 @@
 - Equipos biplano: los totales del RDSR (PKA, Ka,r, imágenes) se suman entre los dos planos; antes solo se leía el primero. Los tiempos se toman del plano con más tiempo.
 - Hoja 2: tabla de efectos tisulares esperables por intervalo de dosis pico (Balter et al., Radiology 2010), con la fila del caso sombreada.
 - Mapas: las isodosis de 2 y 3 Gy son líneas nítidas con halo blanco (continua y discontinua) sobre un mapa suavizado unos 3 mm, en lugar del rayado, que se veía emborronado.
-- Valoración: con PSD ≥ 3 Gy recomienda una revisión clínica de la piel en torno al mes; con ≥ 10 Gy, valoración por Dermatología. Por debajo de 2 Gy ya no dice «no procede seguimiento».
+- Valoración basada en las recomendaciones de la SERAM y la SEPR (2012, textos para los consentimientos informados): con PSD ≥ 3 Gy, dejar constancia en la historia clínica, informar al paciente y evaluar el seguimiento clínico, con revisión de la zona a las 2-3 semanas si se indica; con PSD ≥ 2 Gy, tener en cuenta los procedimientos sobre la misma zona en los 6 meses anteriores. Por debajo de 2 Gy ya no dice «no procede seguimiento». La nota de los niveles de seguimiento cita también a la SERAM y la SEPR.
 - Se quita el campo «Servicio» de la hoja resumen (y `--servicio`, `servicio` en `datos_informe.json` y el campo `device.service` del perfil).
 - Un `datos_informe.json` mal escrito ya no impide el informe: se avisa y se genera sin esos datos.
 
