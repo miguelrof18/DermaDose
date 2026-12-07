@@ -64,6 +64,13 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "rdsr_warnings": report.warnings, "runtime": runtime_provenance()}
     export_started = perf_counter()
     outputs = save_results(calculation, destination, audit=audit)
+    if stage == "skin_dose":
+        # The PDF report never stops a calculation: a failure is reported and the run goes on.
+        try:
+            from dermadose.salida.informe_pdf import generar_informe
+            outputs["informe_dosimetrico"] = str(generar_informe(destination, rdsr=rdsr, equipo=equipment.raw))
+        except Exception as exc:  # noqa: BLE001
+            print(f"AVISO: no se pudo generar el informe PDF: {exc}", file=sys.stderr)
     performance = calculation.summary["performance"]
     explicit = {k: calculation.summary[k] for k in ("max_air_kerma_gy", "max_modeled_surface_dose_gy")
                 if k in calculation.summary}

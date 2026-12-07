@@ -42,6 +42,8 @@ El lector obtiene del RDSR el kerma de referencia, la geometría, la colimación
 
 ## Qué contiene el resultado
 
+Cada caso calculado deja `informe_dosimetrico.pdf`: una hoja resumen (datos del procedimiento, indicadores frente a los niveles de seguimiento, valoración y mapa de la espalda, con la piel de 2 Gy o más marcada en rojo) y una hoja de informe dosimétrico (vistas de la piel, histograma dosis-área, evolución del Ka,r, métricas, método y trazabilidad). Para rehacerlo: `python -m dermadose.informe CARPETA_DEL_CASO/resultados`. La primera línea de la cabecera es `device.institution` del perfil.
+
 `resultados.json` identifica la magnitud por su etapa: `max_air_kerma_gy` en `free_air` y `calibrated_air`, y `max_modeled_surface_dose_gy` en `skin_dose`, junto con `psd_point_definition` y `dose_medium`. El campo `psd_point_gy` se mantiene por compatibilidad con valor idéntico. La salida en agua no es dosis a una profundidad cutánea concreta. El bloque `performance` desglosa el tiempo por fases. `configuration_warnings` avisa de claves del JSON que el programa no utiliza.
 
 ## Estructura

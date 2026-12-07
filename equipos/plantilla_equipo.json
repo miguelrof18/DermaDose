@@ -9,11 +9,13 @@
   "device": {
     "_ayuda": {
       "name": "Nombre de la sala; aparece en los resultados.",
+      "institution": "Centro y servicio: primera línea de la cabecera del informe PDF.",
       "manufacturer": "Fabricante. Solo identifica: el cálculo no depende de la marca.",
       "model": "Modelo del equipo.",
       "notes": "Tubo, fecha de las medidas, documentos de origen."
     },
     "name": "NOMBRE DE LA SALA",
+    "institution": "Servicio de Radiofísica Hospitalaria y Protección Radiológica",
     "manufacturer": "FABRICANTE",
     "model": "MODELO",
     "notes": ""

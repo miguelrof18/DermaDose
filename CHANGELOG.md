@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.16.0 · diciembre de 2026
+
+### Informe dosimétrico en PDF de cada caso
+
+- Al terminar el cálculo de un caso (`python -m dermadose.caso`, `lote` o `run`) se escribe `resultados/informe_dosimetrico.pdf`, A4, dos hojas, tipografía con serifa:
+  - **Hoja resumen:** datos del procedimiento (del RDSR), indicadores (PSD, PSD en 1 cm², Ka,r, PKA, tiempo de escopia, piel ≥ 2 Gy) frente a los niveles de seguimiento (3 Gy, 5 Gy, 500 Gy·cm², 60 min; NCRP 168 y OIEA 2022), valoración automática, mapa posterior y firmas.
+  - **Informe dosimétrico:** vistas posterior y oblicuas, histograma dosis-área, Ka,r acumulado en el tiempo, métricas de superficie, método y limitaciones, trazabilidad (versión y huellas SHA-256) y referencias.
+  - La piel con 2 Gy o más se marca en rojo (contorno y rayado) y los valores que superan su nivel van en rojo; la PSD se da con un rango orientativo de ±50 % (AAPM MPPG 12.a).
+- `python -m dermadose.informe RESULTADOS [--rdsr] [--centro] [--salida]` rehace el informe de un caso ya calculado.
+- Nuevo campo opcional del perfil `device.institution`: centro y servicio en la cabecera del informe.
+- Un fallo al generar el PDF no detiene el cálculo: se avisa y el resto de resultados se guardan igual.
+
 ## 0.15.0 · diciembre de 2026
 
 Reorganización del repositorio. Los cálculos no cambian: el caso TC da los mismos mapas bit a bit y la verificación con las 27 irradiaciones de Gañán Mora et al. los mismos valores que 0.14.0.

@@ -17,9 +17,10 @@ Organización del paquete:
     python -m dermadose.lote CARPETAS      calcular varios casos
     python -m dermadose.perfil PERFIL      comprobar o caracterizar un perfil de equipo
     python -m dermadose.calibrar_mesa ...  medir los movimientos de la mesa
+    python -m dermadose.informe RESULTADOS rehacer el informe PDF de un caso
 """
 from pathlib import Path
 
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 
 DATA_DIR = Path(__file__).resolve().parent/"data"
