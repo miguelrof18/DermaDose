@@ -559,11 +559,7 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=2):
 
 
 def _pie(fig, caso, pagina, n_paginas=2):
-    version = caso["audit"].get("software_version", "")
     fig.add_artist(_linea(fig, MARGEN, A4[0] - MARGEN, A4[1] - 0.62, 0.4, GRIS_CLARO))
-    fig.text(MARGEN/A4[0], 0.44/A4[1], f"Estimación calculada con DermaDose {version}, programa de investigación sin "
-             "validación clínica. No sustituye a la valoración clínica del paciente.", fontsize=7, color=GRIS,
-             va="bottom", style="italic")
     fig.text(1 - MARGEN/A4[0], 0.44/A4[1], f"Hoja {pagina} de {n_paginas}", fontsize=7, color=GRIS, ha="right",
              va="bottom")
 
