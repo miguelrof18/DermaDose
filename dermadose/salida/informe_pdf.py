@@ -394,10 +394,7 @@ def _figura_hda(ax, caso):
     area = np.where(u <= d.max(), np.maximum(area, a[orden][-1]/100), 0)
     ok = area >= 1
     ax.set_yscale("log"); ax.set_ylim(1, max(area.max()*2.5, 10)); ax.set_xlim(0, vmax*1.04)
-    relleno = ax.fill_between(u[ok], 1, area[ok], color="none", lw=0)
-    malla = ax.pcolormesh(u, [1, ax.get_ylim()[1]], u[None, :-1]/vmax, cmap=_cmap(), vmin=0, vmax=1,
-                          shading="flat", rasterized=True)
-    malla.set_clip_path(relleno.get_paths()[0], transform=ax.transData)
+    ax.fill_between(u[ok], 1, area[ok], color="#d5dade", lw=0)
     ax.plot(u[ok], area[ok], color=TINTA, lw=0.9)
     ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, p: f"{v:g}".replace(".", ",")))
     if vmax >= UMBRAL_PIEL_GY:
@@ -548,7 +545,6 @@ def _linea(fig, x0, x1, y, grosor, color, estilo="-"):
 def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=2):
     centro = centro or "Servicio de Radiofísica Hospitalaria y Protección Radiológica"
     h.texto(MARGEN, centro, size=10, peso="bold", alto=0.19)
-    h.texto(MARGEN, "Unidad de Dosimetría de Pacientes", size=8.5, color=GRIS, alto=0.15)
     xr, w = A4[0] - MARGEN - 2.05, 2.05
     for i, (k, v) in enumerate((("N.º de informe", informe_id), ("Fecha de emisión", f"{date.today():%d/%m/%Y}"),
                                 ("Hoja", f"{pagina} de {n_paginas}"))):
@@ -599,7 +595,7 @@ def _identificacion(caso, datos):
     r, ev = caso["rdsr"], caso["eventos"]
     tiempos = sorted(e["t"] for e in ev if e["t"])
     fecha = f"{tiempos[0]:%d/%m/%Y}" if tiempos else NO_CONSTA
-    horas = f"{tiempos[0]:%H:%M} a {tiempos[-1]:%H:%M}" if tiempos else NO_CONSTA
+    horas = f"{tiempos[0]:%H:%M}" if tiempos else NO_CONSTA
     sexo = {"M": "Varón", "F": "Mujer", "O": "Otro"}.get(r.get("sexo", ""), r.get("sexo"))
     edad = r.get("edad")
     if edad and edad[:-1].isdigit():
@@ -614,9 +610,8 @@ def _identificacion(caso, datos):
     servicio = datos.get("servicio") or _valor(perfil.get("service")) or r.get("departamento")
     medico = datos.get("medico") or ", ".join(r.get("medicos", [])) or r.get("medico_cabecera")
     return [[("Identificación del paciente", _texto(r.get("paciente")), 0.34), ("Sexo", _texto(sexo), 0.16),
-             ("Edad", _texto(edad), 0.14), ("Fecha", fecha, 0.16), ("Hora", horas, 0.20)],
-            [("Tipo de procedimiento", _texto(procedimiento), 0.50), ("Región anatómica", _texto(regiones), 0.20),
-             ("Intención", _texto(intencion), 0.30)],
+             ("Edad", _texto(edad), 0.14), ("Fecha", fecha, 0.16), ("Hora de inicio", horas, 0.20)],
+            [("Tipo de procedimiento", _texto(procedimiento), 0.66), ("Región anatómica", _texto(regiones), 0.34)],
             [("Servicio", _texto(servicio), 0.34), ("Profesional responsable", _texto(medico), 0.66)]]
 
 
@@ -626,15 +621,8 @@ def _equipo(caso):
     fabricante = _valor(perfil.get("manufacturer")) or eq.get("manufacturer") or r.get("fabricante")
     modelo = _valor(perfil.get("model")) or eq.get("model") or r.get("modelo")
     sala = r.get("estacion") or _valor(perfil.get("name"))
-    tubo = (_valor(perfil.get("tube")) or (eq.get("tube_characterization") or {}).get("model")
-            or (eq.get("azurion_profile") or {}).get("tube_model"))
-    version = caso["audit"].get("software_version", "")
-    return [[("Fabricante y modelo", _texto(" ".join(x for x in (fabricante, modelo) if x)), 0.34),
-             ("Sala", _texto(sala), 0.24), ("N.º de serie", _texto(r.get("serie")), 0.14),
-             ("Tubo de rayos X", _texto(tubo), 0.28)],
-            [("Versión del software del equipo", _texto(r.get("software")) if r.get("software") else "no consta en el RDSR",
-              0.34), ("Origen de los datos", "Informe estructurado de dosis (RDSR)" if r.get("eventos") else
-              "Datos de los eventos", 0.38), ("Cálculo de la dosis en piel", f"DermaDose {version}", 0.28)]]
+    return [[("Fabricante y modelo", _texto(" ".join(x for x in (fabricante, modelo) if x)), 0.5),
+             ("Sala", _texto(sala), 0.5)]]
 
 
 def _indicadores(caso):
@@ -763,41 +751,6 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     pdf.savefig(fig); plt.close(fig)
 
 
-def _superficie(caso):
-    eleccion = caso["seleccion"].get("mesh_choice")
-    if caso["plano"]:
-        return "una superficie plana de referencia"
-    if eleccion == "patient_stl":
-        return "la superficie corporal obtenida del TC del propio paciente"
-    return "un modelo antropomórfico de superficie"
-
-
-def _conclusion(caso):
-    ev = caso["eventos"]
-    n_esc = sum(e["escopia"] for e in ev)
-    origen = (f"el RDSR del equipo ({len(ev)} eventos: {n_esc} de escopia y {len(ev) - n_esc} series de adquisición)"
-              if ev else "los eventos de irradiación registrados")
-    partes = [f"Estimación realizada a partir de {origen} sobre {_superficie(caso)}."]
-    loc = caso["localizacion"]
-    donde = f" y se localiza en {loc['texto'][0].lower() + loc['texto'][1:]}" if loc else ""
-    partes.append(f"La dosis pico en piel es de {_num(caso['psd'])} Gy{donde}.")
-    psd = caso["psd"]
-    if psd >= NIVELES["psd_gy"]:
-        partes.append(f"Unos {_num(caso['areas'][3.0], 0)} cm² de piel reciben 3 Gy o más. Al superarse el nivel de "
-                      "seguimiento, se recomienda informar al paciente, dejar constancia de la dosis en su historia "
-                      "clínica y revisar la piel de la zona durante el mes siguiente.")
-    elif psd >= UMBRAL_PIEL_GY:
-        partes.append(f"Unos {_num(caso['areas'][2.0], 0)} cm² de piel superan el umbral de eritema transitorio "
-                      "(2 Gy) sin alcanzar el nivel de seguimiento de 3 Gy. Conviene dejar constancia de la dosis en "
-                      "la historia clínica e indicar al paciente que consulte si nota enrojecimiento en la zona.")
-    else:
-        partes.append("Ningún punto de la piel alcanza el umbral de 2 Gy: no se esperan reacciones tisulares y no "
-                      "procede seguimiento clínico por este motivo.")
-    partes.append("Si el paciente se ha sometido a otros procedimientos guiados por fluoroscopia sobre la misma zona "
-                  "en los últimos meses, las dosis deben valorarse conjuntamente.")
-    return " ".join(partes)
-
-
 def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
@@ -806,7 +759,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     vmax = max(caso["psd"], 1e-6)
     # 1. Distribución espacial
     h.seccion("1. Distribución espacial de la dosis en la piel")
-    alto = 1.7
+    alto = 2.4
     if vistas:
         anchos = [(v[3][1] - v[3][0])/(v[3][3] - v[3][2])*alto for v in vistas]
         total = sum(anchos) + 0.15*(len(anchos) - 1)
@@ -830,7 +783,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
               "color y las isodosis de la figura 1. Círculo: punto de dosis pico.", size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
-    alto_g = 1.3
+    alto_g = 1.75
     y_g = h.y + 0.12
     ax1 = fig.add_axes([(MARGEN + 0.45)/A4[0], 1 - (y_g + alto_g + 0.25)/A4[1], 2.6/A4[0], (alto_g + 0.25)/A4[1]])
     _figura_hda(ax1, caso)
@@ -838,7 +791,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     tira = fig.add_axes([(MARGEN + 3.65)/A4[0], 1 - (y_g + alto_g + 0.25)/A4[1], 2.75/A4[0], 0.2/A4[1]])
     _figura_kerma(ax2, tira, caso)
     h.y = y_g + alto_g + 0.62
-    h.parrafo("Figura 3. Izquierda: área de piel que recibe al menos cada dosis, coloreada con la escala del mapa. "
+    h.parrafo("Figura 3. Izquierda: área de piel que recibe al menos cada dosis. "
               "Derecha: kerma acumulado en el punto de referencia a lo largo del procedimiento; debajo, cada evento "
               "de escopia (gris) y cada serie de adquisición (naranja) con su duración.", size=7.5, color=GRIS)
     # 3. Métricas
@@ -852,17 +805,6 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
              ["Dosis en el 2 % más expuesto (D2 %)", _num(sm.get("d2_percent_gy"), 2, "Gy"),
               "Piel con 3 Gy o más", f"{_num(ar[3.0], 0)} cm²"]],
             cols, negritas={(1, 3)} if ar[2.0] > 0 else None)
-    # 4. Conclusión
-    h.seccion("4. Conclusión")
-    h.parrafo(_conclusion(caso), size=9.5, interlinea=1.45)
-    # Firma
-    y_f = h.y + 0.1
-    h.texto(MARGEN, f"Fecha: {_fecha_larga(date.today())}", size=9, y=y_f)
-    for x, rol in ((MARGEN, "Especialista en Radiofísica Hospitalaria"),
-                   (A4[0]/2 + 0.2, "Visto bueno: médico responsable del procedimiento")):
-        h.texto(x, "Fdo.:", size=9, y=y_f + 0.36)
-        fig.add_artist(_linea(fig, x + 0.4, x + 3.1, y_f + 0.49, 0.5, TINTA, ":"))
-        h.texto(x + 0.4, rol, size=8, color=GRIS, y=y_f + 0.53)
     h.y = A4[1] - 0.9
     h.parrafo("Referencias: ICRP Publicación 85 (2000); Miller et al., J Vasc Interv Radiol 2012;23:11-18; OIEA, "
               "niveles de seguimiento de pacientes (2022); NCRP Report 168 (2010); AAPM MPPG 12.a (2022); Balter et "

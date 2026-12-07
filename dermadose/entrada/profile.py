@@ -29,7 +29,7 @@ PACKAGE_DATA = DATA_DIR
 GENERIC = PACKAGE_DATA/"perfil_generico.json"
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
 FIELDS = {
-    "device": {"name", "institution", "service", "manufacturer", "model", "tube", "notes"},
+    "device": {"name", "institution", "service", "manufacturer", "model", "notes"},
     "geometry": {"source_to_isocenter_mm", "reference_point_from_isocenter_mm", "field_size_at", "collimation",
                  "angle_signs", "source_to_detector_mm"},
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
