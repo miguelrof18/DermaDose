@@ -769,19 +769,8 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     filas, colores, negritas = _indicadores(caso)
     cols = [(MARGEN, "left"), (MARGEN + 3.55, "right"), (MARGEN + 3.75, "left"), (A4[0] - MARGEN, "right")]
     negritas = set(negritas) | {(i, 0) for i in range(len(filas))}
-    h.tabla(filas, cols, cabecera=["Indicador (SEFM-SEPR, 2020)", "Total", "Escopia / adquisición",
-                                   "Nivel de seguimiento*"], colores=colores, negritas=negritas, alto=0.2)
-    y_nota = h.y + 0.02
-    h.y = y_nota + 0.06
-    h.texto(MARGEN + 0.14, "UMBRALES DE AVISO", size=7, peso="bold", color=GRIS, alto=0.15)
-    h.parrafo("La SEFM y la SEPR (2020) piden que el sistema genere alarmas con umbrales de "
-              "aviso configurables, sin fijar sus valores. *Los niveles de esta columna son los de la SERAM y la "
-              "SEPR (2012), coincidentes con los del OIEA (2022), y se usan cuando no se dispone de la dosis pico "
-              "en piel. Valores del RDSR del equipo, sin corregir.", size=7.5, x=MARGEN + 0.14, ancho=ANCHO - 0.2,
-              interlinea=1.3)
-    h.rect(MARGEN, y_nota, ANCHO, h.y - y_nota + 0.03, borde="none", fondo="#f2f4f6").set_zorder(-1)
-    h.fig.add_artist(_linea_v(h.fig, MARGEN + 0.03, y_nota, h.y + 0.03, 2.0, "#5f6b76"))
-    h.y += 0.03
+    h.tabla(filas, cols, cabecera=["Indicador", "Total", "Escopia / adquisición", "Nivel de seguimiento"],
+            colores=colores, negritas=negritas, alto=0.2)
     h.seccion("4. Estimación dosimétrica")
     y0 = h.y
     ancho_tabla = 3.55
@@ -939,17 +928,8 @@ REFERENCIAS = [
     "Miquelez Alonso S, Peinado Montes MA, Fernández Soto JM, Ordiales Solís JM, Alejo Luque L, Almansa López JF, "
     "Font Gelabert J. Requisitos básicos para los sistemas de registro y gestión de dosis en pacientes sometidos a "
     "exploraciones de diagnóstico por imagen (grupo de trabajo SEFM-SEPR). Rev Fis Med. 2020;21(1):41-53.",
-    "Real Decreto 601/2019, de 18 de octubre, sobre justificación y optimización del uso de las radiaciones "
-    "ionizantes para la protección radiológica de las personas con ocasión de exposiciones médicas. BOE núm. 262, "
-    "de 31 de octubre de 2019.",
-    "Organismo Internacional de Energía Atómica (OIEA). Trigger levels for follow-up of patients to detect "
-    "clinically relevant tissue reactions (update 2022). Viena: OIEA; 2022.",
     "Balter S, Hopewell JW, Miller DL, Wagner LK, Zelefsky MJ. Fluoroscopically guided interventional procedures: "
     "a review of radiation effects on patients' skin and hair. Radiology. 2010;254(2):326-341.",
-    "Miller DL, Balter S, Dixon RG, et al. Quality improvement guidelines for recording patient radiation dose in "
-    "the medical record for fluoroscopically guided procedures. J Vasc Interv Radiol. 2012;23(1):11-18.",
-    "International Commission on Radiological Protection. Avoidance of radiation injuries from medical "
-    "interventional procedures. ICRP Publication 85. Ann ICRP. 2000;30(2).",
 ]
 
 
@@ -961,7 +941,9 @@ def _hoja_efectos(pdf, caso, informe_id, centro):
     h.seccion("1. Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
     h.seccion("2. Referencias")
-    for n, ref in enumerate(REFERENCIAS, 1):
+    # Solo las citadas en este informe: las de la valoración aparecen cuando la PSD llega a 2 Gy.
+    citadas = REFERENCIAS if caso["psd"] >= UMBRAL_PIEL_GY else REFERENCIAS[2:]
+    for n, ref in enumerate(citadas, 1):
         h.texto(MARGEN, f"{n}.", size=8.5, y=h.y)
         h.parrafo(ref, size=8.5, x=MARGEN + 0.25, interlinea=1.4)
         h.y += 0.05
