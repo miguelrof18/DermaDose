@@ -545,8 +545,7 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=2):
     centro = centro or "Servicio de Radiofísica Hospitalaria y Protección Radiológica"
     h.texto(MARGEN, centro, size=10, peso="bold", alto=0.19)
     xr, w = A4[0] - MARGEN - 2.05, 2.05
-    for i, (k, v) in enumerate((("N.º de informe", informe_id), ("Fecha de emisión", f"{date.today():%d/%m/%Y}"),
-                                ("Hoja", f"{pagina} de {n_paginas}"))):
+    for i, (k, v) in enumerate((("Fecha de emisión", f"{date.today():%d/%m/%Y}"), ("Hoja", f"{pagina} de {n_paginas}"))):
         yy = MARGEN - 0.04 + i*0.19
         h.rect(xr, yy, w, 0.19, borde="#b5b5b5", grosor=0.45)
         h.texto(xr + 0.06, k, size=7.5, color=GRIS, y=yy + 0.095, va="center")
