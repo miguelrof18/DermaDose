@@ -14,7 +14,7 @@ def _caso(psd, ka=0.5):
 @pytest.mark.parametrize("psd, ka, alerta, texto", [
     (0.47, 0.54, False, "no se esperan"),
     (2.4, 2.0, True, "umbral de eritema"),
-    (3.3, 3.8, True, "seguimiento clínico"),
+    (3.3, 3.8, True, "protocolo de seguimiento"),
     (1.5, 5.2, False, "no se esperan"),       # el seguimiento lo decide la PSD, no el Ka,r
 ])
 def test_valoracion_por_umbrales(psd, ka, alerta, texto):
