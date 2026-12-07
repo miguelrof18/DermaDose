@@ -12,12 +12,16 @@
       "institution": "Centro y servicio: primera línea de la cabecera del informe PDF.",
       "manufacturer": "Fabricante. Solo identifica: el cálculo no depende de la marca.",
       "model": "Modelo del equipo.",
+      "tube": "Modelo del tubo de rayos X; aparece en el informe PDF.",
+      "service": "Servicio clínico que usa la sala (p. ej., Hemodinámica, Radiología Vascular); aparece en el informe PDF.",
       "notes": "Tubo, fecha de las medidas, documentos de origen."
     },
     "name": "NOMBRE DE LA SALA",
     "institution": "Servicio de Radiofísica Hospitalaria y Protección Radiológica",
     "manufacturer": "FABRICANTE",
     "model": "MODELO",
+    "tube": "MODELO DEL TUBO",
+    "service": "SERVICIO CLÍNICO",
     "notes": ""
   },
   "geometry": {

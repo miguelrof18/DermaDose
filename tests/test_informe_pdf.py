@@ -15,12 +15,12 @@ def _caso(psd, ka=0.5):
     (0.47, 0.54, False, "no se esperan"),
     (2.4, 2.0, True, "umbral de eritema"),
     (3.3, 3.8, True, "nivel de seguimiento"),
-    (1.5, 5.2, True, "nivel de seguimiento"),
+    (1.5, 5.2, False, "no se esperan"),       # el seguimiento lo decide la PSD, no el Ka,r
 ])
 def test_valoracion_por_umbrales(psd, ka, alerta, texto):
     frase, accion, aviso = ip._valoracion(_caso(psd, ka))
     assert aviso is alerta and texto in accion
-    assert f"{psd*0.5:.1f}".replace(".", ",") in frase
+    assert f"{psd*0.5:.2f}".replace(".", ",") in frase
 
 
 def test_numeros_con_coma_y_sin_dato():
@@ -38,3 +38,16 @@ def test_informe_de_un_calculo(tmp_path):
     assert pdfs, "no se generó el informe"
     data = pdfs[0].read_bytes()
     assert data.startswith(b"%PDF") and b"/Count 2" in data
+
+
+def test_localizacion_y_datos_del_rdsr(tmp_path):
+    """El RDSR de la demo aporta los eventos; las imágenes y series salen de los eventos de adquisición."""
+    from dermadose.cli import main
+    out = tmp_path/"demo"
+    assert main(["demo", "--out", str(out), "--stage", "skin_dose"]) == 0
+    resultados = next(out.rglob("resultados.json")).parent
+    caso = ip.cargar_caso(resultados)
+    assert caso["eventos"], "no se leyeron los eventos del RDSR"
+    adq = [e for e in caso["eventos"] if not e["escopia"]]
+    assert caso["series"] == len(adq)
+    assert caso["localizacion"] is None          # superficie plana: sin localización anatómica

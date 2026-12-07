@@ -22,6 +22,8 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 |---|---|---|---|
 | `device` | `name`, `manufacturer`, `model`, `notes` | Identificación; el cálculo no depende de la marca. | Equipo genérico |
 | | `institution` | Centro y servicio; primera línea de la cabecera del informe PDF. | «Servicio de Radiofísica Hospitalaria y Protección Radiológica» |
+| | `tube` | Modelo del tubo de rayos X; aparece en el informe PDF. | No consta |
+| | `service` | Servicio clínico que usa la sala; aparece en el informe PDF. | No consta |
 | `geometry` | `source_to_isocenter_mm` | Distancia foco–isocentro (respaldo de DCM 113748). | 750 |
 | | `reference_point_from_isocenter_mm` | Punto de referencia de Ka,r medido desde el isocentro hacia el foco. | 150 (IEC 60601-2-43) |
 | | `field_size_at` | `detector` o `isocenter`: dónde da el RDSR el tamaño del campo. | `detector` |

@@ -4,12 +4,13 @@
 
 ### Informe dosimétrico en PDF de cada caso
 
-- Al terminar el cálculo de un caso (`python -m dermadose.caso`, `lote` o `run`) se escribe `resultados/informe_dosimetrico.pdf`, A4, dos hojas, tipografía con serifa:
-  - **Hoja resumen:** datos del procedimiento (del RDSR), indicadores (PSD, PSD en 1 cm², Ka,r, PKA, tiempo de escopia, piel ≥ 2 Gy) frente a los niveles de seguimiento (3 Gy, 5 Gy, 500 Gy·cm², 60 min; NCRP 168 y OIEA 2022), valoración automática, mapa posterior y firmas.
-  - **Informe dosimétrico:** vistas posterior y oblicuas, histograma dosis-área, Ka,r acumulado en el tiempo, métricas de superficie, método y limitaciones, trazabilidad (versión y huellas SHA-256) y referencias.
-  - La piel con 2 Gy o más se marca en rojo (contorno y rayado) y los valores que superan su nivel van en rojo; la PSD se da con un rango orientativo de ±50 % (AAPM MPPG 12.a).
-- `python -m dermadose.informe RESULTADOS [--rdsr] [--centro] [--salida]` rehace el informe de un caso ya calculado.
-- Nuevo campo opcional del perfil `device.institution`: centro y servicio en la cabecera del informe.
+- Al terminar el cálculo de un caso (`python -m dermadose.caso`, `lote` o `run`) se escribe `resultados/informe_dosimetrico.pdf`, A4, dos hojas, con el contenido que piden registrar la ICRP (Publicación 85), la SIR (Miller et al., 2012), el OIEA (2022) y el RD 601/2019:
+  - **Hoja resumen:** 1) identificación del procedimiento (paciente, fecha y hora, tipo, región anatómica e intención, servicio y profesional responsable, del RDSR y del perfil); 2) equipo (fabricante y modelo, sala, n.º de serie, tubo, versión del software); 3) indicadores registrados por el equipo (PKA y Ka,r con su reparto escopia/adquisición, tiempo de fluoroscopia, imágenes adquiridas y series de adquisición) frente a los niveles de seguimiento del OIEA; 4) estimación dosimétrica (PSD con rango orientativo de ±50 %, PSD en 1 cm², localización anatómica de la PSD respecto a la línea media y a la línea de los hombros, superficies y mapa posterior) y una valoración.
+  - **Informe dosimétrico:** vistas posterior y oblicuas, histograma dosis-área coloreado con la escala de la dosis, evolución del Ka,r con las series de adquisición marcadas y una tira con cada evento y su duración, métricas de superficie, conclusión redactada, firmas y referencias.
+  - Misma escala de color que el visor HTML (verde, amarillo, naranja, rojo); la piel con 2 Gy o más se marca con contorno negro y rayado, y 3 Gy con contorno discontinuo.
+  - El seguimiento clínico se recomienda a partir de una PSD de 3 Gy; entre 2 y 3 Gy se aconseja dejar constancia en la historia clínica.
+- `python -m dermadose.informe RESULTADOS [--rdsr] [--centro] [--procedimiento] [--servicio] [--medico] [--salida]` rehace el informe de un caso ya calculado y completa lo que el RDSR no trae.
+- Nuevos campos opcionales del perfil `device.institution` (cabecera del informe), `device.service` (servicio clínico) y `device.tube` (modelo del tubo).
 - Un fallo al generar el PDF no detiene el cálculo: se avisa y el resto de resultados se guardan igual.
 
 ## 0.15.0 · diciembre de 2026
