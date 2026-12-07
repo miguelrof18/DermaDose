@@ -2,7 +2,6 @@
   "extends": "generico",
   "device": {
     "name": "Azurion Hemodinámica 1",
-    "service": "Hemodinámica",
     "manufacturer": "Philips",
     "model": "Azurion 7 M20",
     "notes": "Tubo MRC 200 0407 en carcasa ROT-GS1004. Datos de Caracterizacion_Azurion.xlsx y del perfil de investigación azurion_benmakhlouf_spekpy.json."

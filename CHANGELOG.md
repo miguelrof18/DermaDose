@@ -4,6 +4,11 @@
 
 - Informe PDF con maniquí: los mapas de la piel salían moteados porque cada cara de la malla se dibujaba con un solo punto, y las caras del maniquí miden unos 120 mm² de mediana. Ahora cada cara se rellena con varios puntos según su área. En las mallas finas del TC no cambia nada.
 - Con una malla de cuerpo entero, las vistas se recortan en altura alrededor de la piel irradiada, para que el tronco no quede pequeño.
+- Equipos biplano: los totales del RDSR (PKA, Ka,r, imágenes) se suman entre los dos planos; antes solo se leía el primero. Los tiempos se toman del plano con más tiempo.
+- Hoja 2: tabla de efectos tisulares esperables por intervalo de dosis pico (Balter et al., Radiology 2010), con la fila del caso sombreada.
+- Valoración: con PSD ≥ 3 Gy indica que el paciente observe la piel entre 2 y 4 semanas después y una revisión clínica en torno al mes; con ≥ 10 Gy, valoración por Dermatología. Por debajo de 2 Gy ya no dice «no procede seguimiento».
+- Se quita el campo «Servicio» de la hoja resumen (y `--servicio`, `servicio` en `datos_informe.json` y el campo `device.service` del perfil).
+- Un `datos_informe.json` mal escrito ya no impide el informe: se avisa y se genera sin esos datos.
 
 ## 0.16.0 · diciembre de 2026
 

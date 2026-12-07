@@ -73,3 +73,8 @@ def test_malla_gruesa_se_cubre_entera():
     pts, cara = ip._muestras(m, 2.0)
     assert len(pts) > 500 and set(cara) == {0, 1}
     assert pts[:, 0].min() < 2 and pts[:, 0].max() > 38
+
+
+def test_valoracion_dosis_muy_alta_y_sin_dosis(tmp_path):
+    assert "Dermatología" in ip._valoracion({"psd": 11.0})[1]
+    assert "no procede" not in ip._valoracion({"psd": 0.3})[1]

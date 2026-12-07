@@ -7,7 +7,7 @@ región anatómica, la intención, el médico que lo realizó y la hora, el tipo
 pulsos de cada evento. Solo depende de matplotlib y, para el RDSR, de pydicom.
 
     python -m dermadose.informe CARPETA_RESULTADOS [--rdsr RDSR.dcm] [--salida informe.pdf]
-                                [--procedimiento TEXTO] [--servicio TEXTO] [--medico TEXTO]
+                                [--procedimiento TEXTO] [--medico TEXTO] [--paciente TEXTO]
 
 Contenido, según lo que piden registrar la ICRP (Publicación 85), la SIR (Miller et
 al., JVIR 2012), el OIEA (niveles de seguimiento, 2022) y el RD 601/2019 (art. 15.2):
@@ -95,6 +95,7 @@ def _leer_rdsr(path: Path | None) -> dict:
                "113725": "ka_r_gy", "113722": "kap_gy_m2", "113728": "ka_r_escopia_gy",
                "113729": "ka_r_adquisicion_gy", "113726": "kap_escopia_gy_m2", "113727": "kap_adquisicion_gy_m2"}
     regiones, medicos, protocolos = Counter(), [], Counter()
+    planos_vistos: dict = {}
 
     def codigo(item):
         try:
@@ -158,8 +159,18 @@ def _leer_rdsr(path: Path | None) -> dict:
             for sub in getattr(item, "ContentSequence", None) or []:
                 for sub2 in [sub] + list(getattr(sub, "ContentSequence", None) or []):
                     clave = totales.get(codigo(sub2))
-                    if clave and clave not in out and numero(sub2) is not None:
-                        out[clave] = numero(sub2)
+                    if clave and numero(sub2) is not None:
+                        # Equipos biplano: un acumulado por plano. Dosis, PKA e imágenes se suman;
+                        # los tiempos, no (los dos planos pueden emitir a la vez): se toma el mayor.
+                        if clave in planos_vistos.get(id(item), set()):
+                            continue
+                        planos_vistos.setdefault(id(item), set()).add(clave)
+                        if clave not in out:
+                            out[clave] = numero(sub2)
+                        elif clave.endswith("_s"):
+                            out[clave] = max(out[clave], numero(sub2))
+                        else:
+                            out[clave] += numero(sub2)
                     if codigo(sub2) == "G-C0E8" and "intencion" not in out:
                         out["intencion"] = concepto(sub2)[0]
         elif cv == "G-C0E8":
@@ -278,6 +289,8 @@ def _muestras(m, px):
     """Puntos que cubren cada cara (el centroide en mallas finas, varios por cara en mallas gruesas)."""
     P, A = np.asarray(m["patient_points_mm"], float), np.asarray(m["area_mm2"], float)
     n = np.clip(np.ceil(2*A/px**2), 1, 600).astype(int)
+    if n.sum() > 3_000_000:                                   # límite de memoria en mallas enormes y gruesas
+        n = np.maximum(1, (n*3_000_000/n.sum()).astype(int))
     if n.max() == 1 or "vertices_mm" not in m.files or m["faces"].size == 0:
         return P, np.arange(len(P))
     V, F = np.asarray(m["vertices_mm"], float), np.asarray(m["faces"], int)
@@ -416,7 +429,7 @@ def _figura_hda(ax, caso):
     """Histograma dosis-área acumulado, relleno con la escala de color de la dosis."""
     import matplotlib.pyplot as plt
     d, a = caso["dosis"].ravel(), caso["area_mm2"].ravel()
-    vmax = max(d.max(), 1e-6)
+    vmax = d.max() if d.max() > 0 else 1.0
     u = np.linspace(0, vmax, 300)
     orden = np.argsort(d)
     acumulada = np.cumsum(a[orden][::-1])[::-1]/100           # área con dosis ≥ d[orden[i]]
@@ -600,15 +613,17 @@ def _valoracion(caso) -> tuple[str, str, bool]:
     psd = caso["psd"]
     base = f"Dosis pico en piel estimada: {_num(psd)} Gy."
     if psd >= NIVELES["psd_gy"]:
-        return (base, "Supera el nivel de seguimiento de 3 Gy. Se recomienda informar al paciente, dejar constancia "
-                "de la dosis en la historia clínica y revisar la piel de la zona irradiada durante el mes siguiente "
-                "al procedimiento.", True)
+        extra = (" Por encima de 10 Gy pueden aparecer lesiones que requieren cuidados especializados: se aconseja "
+                 "valoración por Dermatología." if psd >= 10 else "")
+        return (base, "Supera el nivel de seguimiento (3 Gy). Se recomienda informar al paciente y dejar constancia de "
+                "la dosis en la historia clínica. El paciente debe observar la piel de la zona irradiada entre 2 y 4 "
+                "semanas después y consultar si aparecen cambios; se aconseja una revisión clínica de la piel en torno "
+                "al mes del procedimiento." + extra, True)
     if psd >= UMBRAL_PIEL_GY:
         return (base, "Supera el umbral de eritema transitorio (2 Gy) sin alcanzar el nivel de seguimiento (3 Gy). "
-                "Conviene dejar constancia de la dosis en la historia clínica y explicar al paciente qué signos "
-                "debe vigilar en la piel.", True)
-    return (base, "Por debajo de 2 Gy en toda la piel: no se esperan reacciones tisulares y no procede seguimiento "
-            "por este motivo.", False)
+                "Conviene dejar constancia de la dosis en la historia clínica e indicar al paciente que consulte si "
+                "nota enrojecimiento o caída del pelo en la zona irradiada en las semanas siguientes.", True)
+    return (base, "Por debajo de 2 Gy en toda la piel: no se esperan reacciones tisulares.", False)
 
 
 def _texto(v):
@@ -632,12 +647,11 @@ def _identificacion(caso, datos):
         partes = [intencion and f"{intencion}", r.get("protocolos") and "protocolo " + r["protocolos"][0]]
         procedimiento = "; ".join(p for p in partes if p) or None
     perfil = (caso["equipo"].get("_profile") or {}).get("device") or {}
-    servicio = datos.get("servicio") or _valor(perfil.get("service")) or r.get("departamento")
     medico = datos.get("medico") or ", ".join(r.get("medicos", [])) or r.get("medico_cabecera")
     return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.34), ("Sexo", _texto(sexo), 0.16),
              ("Edad", _texto(edad), 0.14), ("Fecha", fecha, 0.16), ("Hora de inicio", horas, 0.20)],
             [("Tipo de procedimiento", _texto(procedimiento), 0.66), ("Región anatómica", _texto(regiones), 0.34)],
-            [("Servicio", _texto(servicio), 0.34), ("Profesional responsable", _texto(medico), 0.66)]]
+            [("Profesional responsable", _texto(medico), 1.0)]]
 
 
 def _equipo(caso, datos=None):
@@ -694,7 +708,7 @@ def _estimacion(caso):
 
 def _mapa_posterior(fig, h, caso, vistas, x0, y0, alto, ancho_max):
     """Vista posterior con la escala del visor, el punto de la PSD y las líneas de referencia."""
-    vmax = max(caso["psd"], 1e-6)
+    vmax = caso["psd"] if caso["psd"] > 0 else 1.0
     if vistas:
         nombre, img, sombra, extent, derecha = next((v for v in vistas if v[0] in ("Posterior", "Vista 2")), vistas[0])
         ancho = alto*(extent[1] - extent[0])/(extent[3] - extent[2])
@@ -775,15 +789,61 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     pdf.savefig(fig); plt.close(fig)
 
 
+# Balter et al., Radiology 2010;254:326-341 (tabla 3): reacciones esperables en un paciente medio
+# tras una irradiación única, por intervalo de dosis pico en piel.
+EFECTOS = [
+    ("0–2", "—", "Sin efectos observables", "Sin efectos observables", "Sin efectos observables",
+     "Sin efectos observables"),
+    ("2–5", "1", "Eritema transitorio", "Depilación", "Recuperación del pelo", "Sin efectos esperables"),
+    ("5–10", "1–2", "Eritema transitorio", "Eritema, depilación",
+     "Recuperación; a dosis altas, eritema prolongado y depilación parcial permanente",
+     "Recuperación; a dosis altas, atrofia o induración dérmica"),
+    ("10–15", "2–3", "Eritema transitorio", "Eritema, depilación; posible descamación seca o húmeda",
+     "Eritema prolongado; depilación permanente", "Telangiectasias, atrofia o induración; piel frágil"),
+    ("> 15", "3–4", "Eritema transitorio; a dosis muy altas, edema y ulceración",
+     "Eritema, depilación; descamación húmeda",
+     "Atrofia dérmica, ulceración; probable intervención quirúrgica",
+     "Telangiectasias, atrofia; posible necrosis tardía; probable cirugía"),
+]
+LIMITES_EFECTOS = (0, 2, 5, 10, 15)
+
+
+def _tabla_efectos(h, psd):
+    """Tabla de reacciones tisulares por intervalo de dosis, con la fila de la PSD del caso destacada."""
+    anchos = [0.62, 0.48, 1.3, 1.45, 1.5, 1.42]
+    cab = ["Dosis (Gy)", "Grado NCI", "Inmediato (< 2 sem.)", "Precoz (2–8 sem.)", "Medio plazo (6–52 sem.)",
+           "Largo plazo (> 40 sem.)"]
+    x = [MARGEN + sum(anchos[:i]) for i in range(len(anchos))]
+    for xi, t in zip(x, cab):
+        h.texto(xi + 0.04, t, size=7, color=GRIS, y=h.y)
+    h.y += 0.17
+    h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y - 0.03, 0.6, TINTA))
+    fila_psd = max(i for i, lim in enumerate(LIMITES_EFECTOS) if psd >= lim)
+    for i, fila in enumerate(EFECTOS):
+        lineas = [textwrap.wrap(t, int((w - 0.08)*72/(7.2*0.47))) or [""] for t, w in zip(fila, anchos)]
+        alto = 0.12*max(len(l) for l in lineas) + 0.07
+        if i == fila_psd:
+            h.rect(MARGEN, h.y - 0.02, ANCHO, alto, borde="none", fondo="#e3e8ed").set_zorder(-1)
+        for xi, ls in zip(x, lineas):
+            for k, linea in enumerate(ls):
+                h.texto(xi + 0.04, linea, size=7.2, y=h.y + 0.02 + 0.12*k, peso="bold" if i == fila_psd else "normal")
+        h.y += alto
+        h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y - 0.02, 0.3, "#c4c4c4"))
+    h.y += 0.04
+    h.parrafo("Paciente medio, irradiación única (Balter et al., 2010). Sombreada: dosis pico estimada. La respuesta "
+              "varía entre pacientes y es mayor si la zona ya se había irradiado.", size=7.2, color=GRIS, interlinea=1.3)
+
+
+
 def _hoja_informe(pdf, caso, vistas, informe_id, centro):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
     _cabecera(h, caso, "Informe dosimétrico", 2, informe_id, centro)
-    vmax = max(caso["psd"], 1e-6)
+    vmax = caso["psd"] if caso["psd"] > 0 else 1.0
     # 1. Distribución espacial
     h.seccion("1. Distribución espacial de la dosis en la piel")
-    alto = 2.4
+    alto = 1.75
     if vistas:
         anchos = [(v[3][1] - v[3][0])/(v[3][3] - v[3][2])*alto for v in vistas]
         total = sum(anchos) + 0.15*(len(anchos) - 1)
@@ -807,7 +867,7 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
               "y las isodosis de la figura 1. El círculo señala la dosis pico.", size=7.5, color=GRIS)
     # 2. Histograma y evolución
     h.seccion("2. Superficie irradiada y evolución del kerma")
-    alto_g = 1.75
+    alto_g = 1.4
     y_g = h.y + 0.12
     ax1 = fig.add_axes([(MARGEN + 0.45)/A4[0], 1 - (y_g + alto_g + 0.25)/A4[1], 2.6/A4[0], (alto_g + 0.25)/A4[1]])
     _figura_hda(ax1, caso)
@@ -829,7 +889,9 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
              ["Dosis en el 2 % más expuesto (D2 %)", _num(sm.get("d2_percent_gy"), 2, "Gy"),
               "Piel con 3 Gy o más", f"{_num(ar[3.0], 0)} cm²"]],
             cols, negritas={(1, 3)} if ar[2.0] > 0 else None)
-    h.y = A4[1] - 0.9
+    h.seccion("4. Efectos tisulares según la dosis en piel")
+    _tabla_efectos(h, caso["psd"])
+    h.y = max(h.y + 0.05, A4[1] - 0.9)
     h.parrafo("Referencias: ICRP Publicación 85 (2000); Miller et al., J Vasc Interv Radiol 2012;23:11-18; OIEA, "
               "niveles de seguimiento de pacientes (2022); NCRP Report 168 (2010); AAPM MPPG 12.a (2022); Balter et "
               "al., Radiology 2010;254:326-341; Real Decreto 601/2019, art. 15.2.", size=6.5, color=GRIS,
@@ -852,12 +914,17 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
     from matplotlib.backends.backend_pdf import PdfPages
     resultados = Path(resultados)
     caso = cargar_caso(resultados, Path(rdsr) if rdsr else None, equipo)
-    completos = leer_datos_informe(resultados)
+    try:
+        completos = leer_datos_informe(resultados)
+    except ValueError as exc:
+        import sys
+        print(f"AVISO: {exc}. El informe se genera sin esos datos.", file=sys.stderr)
+        completos = {}
     completos.update({k: v for k, v in (datos or {}).items() if v})
     return _escribir(caso, resultados, salida, centro or completos.get("centro"), completos)
 
 
-CAMPOS_DATOS = ("paciente", "sexo", "edad", "procedimiento", "region", "servicio", "medico", "sala", "centro")
+CAMPOS_DATOS = ("paciente", "sexo", "edad", "procedimiento", "region", "medico", "sala", "centro")
 
 
 def leer_datos_informe(resultados) -> dict:
@@ -906,11 +973,10 @@ def main(argv=None) -> int:
     p.add_argument("--salida", type=Path)
     p.add_argument("--centro", help="Primera línea de la cabecera (centro y servicio)")
     p.add_argument("--procedimiento", help="Tipo de procedimiento, si el RDSR no lo trae")
-    p.add_argument("--servicio", help="Servicio clínico, si el perfil no lo trae")
     p.add_argument("--medico", help="Profesional responsable, si el RDSR no lo trae")
     p.add_argument("--paciente", help="Identificación del paciente (p. ej., NHC)")
     a = p.parse_args(argv)
-    datos = {k: v for k, v in (("procedimiento", a.procedimiento), ("servicio", a.servicio), ("medico", a.medico),
+    datos = {k: v for k, v in (("procedimiento", a.procedimiento), ("medico", a.medico),
                                ("paciente", a.paciente)) if v}
     ruta = generar_informe(a.resultados, rdsr=a.rdsr, salida=a.salida, centro=a.centro, datos=datos)
     print(f"Informe: {ruta}")
