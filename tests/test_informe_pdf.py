@@ -20,7 +20,7 @@ def _caso(psd, ka=0.5):
 def test_valoracion_por_umbrales(psd, ka, alerta, texto):
     frase, accion, aviso = ip._valoracion(_caso(psd, ka))
     assert aviso is alerta and texto in accion
-    assert f"{psd*0.5:.2f}".replace(".", ",") in frase
+    assert f"{psd:.2f}".replace(".", ",") in frase and "rango" not in frase
 
 
 def test_numeros_con_coma_y_sin_dato():

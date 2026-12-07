@@ -30,7 +30,6 @@ import numpy as np
 # en piel es el indicador principal; los demás solo orientan si no se dispone de ella.
 NIVELES = {"psd_gy": 3.0, "ka_r_gy": 5.0, "kap_gy_cm2": 500.0, "escopia_min": 60.0}
 UMBRAL_PIEL_GY = 2.0          # eritema transitorio (Balter et al., Radiology 2010)
-RANGO_RELATIVO = 0.5          # AAPM MPPG 12.a: estimaciones de la PSD rara vez mejores que ±50 %
 
 # Escala de color del visor HTML (salida/interactive.py y reporting.py).
 PALETA = [(0.00, "#2ca25f"), (0.33, "#ffe34d"), (0.67, "#fb8c00"), (1.00, "#d7191c")]
@@ -573,8 +572,7 @@ def _pie(fig, caso, pagina, n_paginas=2):
 def _valoracion(caso) -> tuple[str, str, bool]:
     """Frase con la PSD, recomendación y si conviene avisar (PSD ≥ 2 Gy). Seguimiento solo con PSD ≥ 3 Gy."""
     psd = caso["psd"]
-    lo, hi = psd*(1 - RANGO_RELATIVO), psd*(1 + RANGO_RELATIVO)
-    base = f"Dosis pico en piel estimada: {_num(psd)} Gy (rango orientativo {_num(lo)} – {_num(hi)} Gy)."
+    base = f"Dosis pico en piel estimada: {_num(psd)} Gy."
     if psd >= NIVELES["psd_gy"]:
         return (base, "Supera el nivel de seguimiento de 3 Gy. Se recomienda informar al paciente, dejar constancia "
                 "de la dosis en la historia clínica y revisar la piel de la zona irradiada durante el mes siguiente "
@@ -655,11 +653,9 @@ def _indicadores(caso):
 
 
 def _estimacion(caso):
-    lo, hi = caso["psd"]*(1 - RANGO_RELATIVO), caso["psd"]*(1 + RANGO_RELATIVO)
     loc = caso["localizacion"]
     sm = caso["res"].get("surface_metrics", {}).get("irradiated_surface", {})
     filas = [("Dosis pico en piel (PSD)", f"{_num(caso['psd'])} Gy"),
-             ("Rango orientativo (±50 %)", f"{_num(lo, 2)} – {_num(hi, 2)} Gy"),
              ("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
              ("Localización de la PSD", loc["texto"] if loc else NO_CONSTA),
              ("", loc["detalle"] if loc else ""),
