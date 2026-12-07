@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.13.1 · diciembre de 2026
+
+- Isodosis sin contorno blanco: las curvas de `mapa_3d.png` y del visor 3D son ahora líneas oscuras simples (azul, negro y morado para 25, 50 y 75 %), sin el halo que las rodeaba. En el visor, cada nivel es una sola traza.
+- El lanzador del ejemplo ya no pregunta el espesor de la colchoneta. Lo toma del perfil del equipo (`table.mattress_mm.loaded`; si solo está `free`, se estima como el 60 %), y `--espesor-colchoneta-mm` sigue sirviendo para cambiarlo en una ejecución. Si el perfil no lo trae, el cálculo se detiene y dice qué clave añadir.
+
 ## 0.13.0 · diciembre de 2026
 
 ### Retrodispersión en los bordes y fuera del campo (opcional)
