@@ -13,8 +13,8 @@ from dataclasses import dataclass
 import numpy as np
 
 ISODOSE_PERCENT = (25.0, 50.0, 75.0)
-# Dark/white pairs keep each curve readable over green, yellow, orange and red.
-ISODOSE_STYLE = (("#1d3fb8", "#ffffff"), ("#0b0f17", "#ffffff"), ("#ffffff", "#0b0f17"))
+# Plain dark lines without an outline: each stays readable over green, yellow, orange and red.
+ISODOSE_STYLE = ("#1d3fb8", "#0b0f17", "#6b21a8")
 
 
 @dataclass
@@ -104,7 +104,6 @@ def build_views(vertices: np.ndarray, faces: np.ndarray, *, ct_lps: bool,
 def save_surface_views(path, vertices, faces, face_dose_gy, face_normals, *, ct_lps: bool,
                        palette, no_dose_rgb=(.26, .29, .32), title: str = "") -> None:
     import matplotlib.pyplot as plt
-    from matplotlib import patheffects
     from matplotlib.lines import Line2D
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import Normalize
@@ -137,11 +136,8 @@ def save_surface_views(path, vertices, faces, face_dose_gy, face_normals, *, ct_
             xs = np.linspace(view.extent[0], view.extent[1], width, endpoint=False) + (view.extent[1]-view.extent[0])/width/2
             ys = np.linspace(view.extent[2], view.extent[3], height, endpoint=False) + (view.extent[3]-view.extent[2])/height/2
             field = np.where(valid, np.nan_to_num(pixel_dose), np.nan)
-            for level, (line, halo) in zip(levels, ISODOSE_STYLE):
-                contour = ax.contour(xs, ys, field, levels=[level], colors=[line], linewidths=1.6)
-                for artist in getattr(contour, "collections", [contour]):
-                    artist.set_path_effects([patheffects.Stroke(linewidth=3.6, foreground=halo),
-                                             patheffects.Normal()])
+            for level, line in zip(levels, ISODOSE_STYLE):
+                ax.contour(xs, ys, field, levels=[level], colors=[line], linewidths=1.8)
         peak_face = int(np.argmax(dose))
         if peak > 0 and np.any(face == peak_face):
             r, c = np.argwhere(face == peak_face)[0]
@@ -159,10 +155,8 @@ def save_surface_views(path, vertices, faces, face_dose_gy, face_normals, *, ct_
             ax.set_ylabel("z craneal TC [mm]" if ct_lps else "y craneal [mm]")
         else:
             ax.set_yticks([])
-    handles = [Line2D([], [], color=line, lw=1.6,
-                      path_effects=[patheffects.Stroke(linewidth=3.6, foreground=halo), patheffects.Normal()],
-                      label=f"{p:g} % ({level*1000:.0f} mGy)")
-               for p, level, (line, halo) in zip(ISODOSE_PERCENT, levels, ISODOSE_STYLE)]
+    handles = [Line2D([], [], color=line, lw=1.8, label=f"{p:g} % ({level*1000:.0f} mGy)")
+               for p, level, line in zip(ISODOSE_PERCENT, levels, ISODOSE_STYLE)]
     handles.append(Line2D([], [], ls="", marker="o", ms=7, mfc="white", mec="#0b0f17", mew=1.6,
                           label=f"Máximo ({peak*1000:.0f} mGy)"))
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False,

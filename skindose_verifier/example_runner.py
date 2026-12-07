@@ -214,18 +214,18 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
 
     def mattress():
         nonlocal pad_mm
+        # Never asked at run time: the mattress belongs to the equipment profile
+        # (table.mattress_mm.loaded, or .free with the 60 % estimate);
+        # --espesor-colchoneta-mm only overrides it for one run.
         source = 'explicit'
-        if pad_mm is None and interactive:
-            default = readings.get('anchura_del_colchon')
-            hint = f' [Intro = {0.6*default:g} mm estimados]' if default else ''
-            answer = input_fn(f'Espesor de colchoneta bajo carga en mm (0 sin colchoneta){hint}: ').strip()
-            pad_mm = answer.replace(',', '.') if answer else None
         if pad_mm is None and readings.get('colchoneta_bajo_carga') is not None:
             pad_mm, source = float(readings['colchoneta_bajo_carga']), 'equipment_profile_loaded_mattress'
         if pad_mm is None and readings.get('anchura_del_colchon') is not None:
             pad_mm, source = 0.6*float(readings['anchura_del_colchon']), 'estimated_60_percent_of_unloaded_mattress'
         if pad_mm is None or not math.isfinite(float(pad_mm)) or float(pad_mm) < 0:
-            raise ExampleError('Indique el espesor de colchoneta bajo carga con --espesor-colchoneta-mm.')
+            raise ExampleError('Falta el espesor de la colchoneta en el perfil del equipo: añada '
+                               'table.mattress_mm.loaded (bajo carga, en mm; 0 sin colchoneta) o use '
+                               '--espesor-colchoneta-mm.')
         return float(pad_mm), source
 
     def shoulders():

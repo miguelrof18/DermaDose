@@ -167,14 +167,12 @@
     const isodoseToggle = document.getElementById("show-isodose");
     const isodoseLevelsInput = document.getElementById("isodose-levels");
     const isodoseStatus = document.getElementById("isodose-status");
-    // Each level is a dark or white line over a contrasting halo, so it reads
-    // over green, yellow, orange and red alike.
-    const isodoseColors = ["#1d3fb8", "#0b0f17", "#ffffff", "#c026d3", "#0e7490", "#ffffff", "#7c2d12", "#0b0f17"];
-    const isodoseHalos = ["#ffffff", "#ffffff", "#0b0f17", "#ffffff", "#ffffff", "#c026d3", "#ffffff", "#ffe34d"];
+    // Plain dark lines without an outline: each reads over green, yellow, orange and red.
+    const isodoseColors = ["#1d3fb8", "#0b0f17", "#6b21a8", "#c026d3", "#0e7490", "#1e3a8a", "#7c2d12", "#374151"];
     const isodoseTraceCount = isodoseColors.length;
     // Curves are lifted off the skin along the vertex normal: drawn exactly on
     // the surface, the mesh hides them in patches (depth-buffer ties).
-    const ISODOSE_LIFT_HALO_MM = 1.0, ISODOSE_LIFT_LINE_MM = 1.8;
+    const ISODOSE_LIFT_MM = 1.8;
     let vertexNormals = null;
     function getVertexNormals() {
       if (vertexNormals) return vertexNormals;
@@ -448,20 +446,17 @@
       const lift = mm => ({x:x.map((v,i)=>v===null?null:v+mm*nx[i]),
                            y:y.map((v,i)=>v===null?null:v+mm*ny[i]),
                            z:z.map((v,i)=>v===null?null:v+mm*nz[i])});
-      return {halo:lift(ISODOSE_LIFT_HALO_MM), line:lift(ISODOSE_LIFT_LINE_MM)};
+      return lift(ISODOSE_LIFT_MM);
     }
     function ensureIsodoseLayer() {
       if (!faceIndices) return Promise.resolve();
       if (isodoseTraceIndices.length) return Promise.resolve();
       if (isodoseLayerPromise) return isodoseLayerPromise;
-      // Two traces per level: halo (even index) and line (odd index).
-      const traces = isodoseColors.flatMap((color,index) => [
-        {type:"scatter3d", mode:"lines", name:"Isodosis " + (index+1) + " (contorno)",
-         x:[], y:[], z:[], visible:false, showlegend:false, hoverinfo:"skip",
-         line:{color:isodoseHalos[index],width:9}},
-        {type:"scatter3d", mode:"lines", name:"Isodosis " + (index+1),
-         x:[], y:[], z:[], visible:false, showlegend:false, hoverinfo:"skip",
-         line:{color,width:4}}]);
+      // One trace per level.
+      const traces = isodoseColors.map((color,index) =>
+        ({type:"scatter3d", mode:"lines", name:"Isodosis " + (index+1),
+          x:[], y:[], z:[], visible:false, showlegend:false, hoverinfo:"skip",
+          line:{color,width:5}}));
       isodoseLayerPromise = Plotly.addTraces(graph,traces).then(() => {
         const first = graph.data.length-traces.length;
         isodoseTraceIndices = Array.from({length:traces.length},(_,i)=>first+i);
@@ -498,18 +493,18 @@
       const key = [chosen,percentages.join(","),activeCuts.map(c=>`${c.axis}:${c.value}:${c.side}`).join("|")].join("/");
       if (key !== isodoseCacheKey) {
         const segments = percentages.map(percent=>contourSegments(peak*percent/100,vertexDose,activeCuts));
-        const part = i => segments[i>>1]?.[i%2 ? "line" : "halo"];
-        const count = 2*isodoseTraceCount;
+        const part = i => segments[i];
+        const count = isodoseTraceCount;
         isodoseCache = {
           x:Array.from({length:count},(_,i)=>part(i)?.x||[]),
           y:Array.from({length:count},(_,i)=>part(i)?.y||[]),
           z:Array.from({length:count},(_,i)=>part(i)?.z||[]),
-          visible:Array.from({length:count},(_,i)=>(i>>1)<percentages.length)
+          visible:Array.from({length:count},(_,i)=>i<percentages.length)
         };
         isodoseCacheKey = key;
       }
       Plotly.restyle(graph,isodoseCache,isodoseTraceIndices);
-      const labels = percentages.map((value,index)=>`<span style="color:${isodoseColors[index]};text-shadow:0 0 2px ${isodoseHalos[index]},0 0 2px ${isodoseHalos[index]}">● ${value}%</span>`).join(" &nbsp; ");
+      const labels = percentages.map((value,index)=>`<span style="color:${isodoseColors[index]}">● ${value}%</span>`).join(" &nbsp; ");
       isodoseStatus.innerHTML = `Niveles del máximo interpolado del modo seleccionado: ${labels}`;
     }
     function inspectPoint(index) {
