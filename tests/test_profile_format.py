@@ -58,9 +58,11 @@ def test_errors_are_explicit():
         to_internal({"geometry": {"sod": 750}})
     with pytest.raises(InputError, match="collimation"):
         to_internal({"geometry": {"collimation": "hexagonal"}})
-    with pytest.raises(InputError, match="tablas espectrales"):
-        to_internal({"beam": {"anode_angle_deg": 7, "fixed_filtration_mm_al": 3.3},
-                     "dosimetry": {"surface_factors": "spectral"}})
+    # Spectral tables that cannot be found or built (no SpekPy here) do not stop the run.
+    internal = to_internal({"beam": {"anode_angle_deg": 7, "fixed_filtration_mm_al": 3.3},
+                            "dosimetry": {"surface_factors": "spectral"}})
+    assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
+    assert any("tablas espectrales" in w for w in internal["_profile"]["warnings"])
 
 
 def test_mattress_and_generic_file():

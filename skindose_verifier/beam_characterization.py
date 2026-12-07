@@ -78,20 +78,17 @@ def _measurements(measured) -> list[dict]:
     return rows
 
 
-def fit_fixed_filtration(measured, anode_angle_deg: float, al_with_cu_mm: float = 0.) -> dict:
-    """Fixed aluminium that reproduces the HVL measured without copper; HVL with copper check it.
+def _fit(rows, al_with_cu_mm, hvl_fn, bounds, *, what_to_check: str) -> dict:
+    """Aluminium that reproduces the HVL without copper; the HVL with copper check it.
 
     Objective: mean over tube voltages of (HVL_model/HVL_measured - 1)², with the
     readings of each voltage averaged first, so repeated voltages do not dominate.
+    ``hvl_fn(kvp, total_al, cu)`` returns the model HVL, or None outside its domain.
     """
     from scipy.optimize import minimize_scalar
-    rows = _measurements(measured)
-    angle = float(anode_angle_deg)
-    if not 0 < angle < 90:
-        raise InputError("beam.anode_angle_deg debe estar entre 0 y 90°.")
     free = defaultdict(list)
     for r in rows:
-        if r["cu_mm"] == 0:
+        if r["cu_mm"] == 0 and hvl_fn(r["kvp"], sum(bounds)/2, 0.) is not None:
             free[r["kvp"]].append(r["hvl_mm_al"])
     if len(free) < 2:
         raise InputError("Para ajustar el aluminio fijo hacen falta CHR sin Cu a dos tensiones distintas como mínimo "
@@ -99,19 +96,23 @@ def fit_fixed_filtration(measured, anode_angle_deg: float, al_with_cu_mm: float 
     groups = {kvp: sum(v)/len(v) for kvp, v in free.items()}
 
     def loss(al):
-        return sum((_hvl(kvp, al, 0., angle)/hvl - 1)**2 for kvp, hvl in groups.items())/len(groups)
+        return sum((hvl_fn(kvp, al, 0.)/hvl - 1)**2 for kvp, hvl in groups.items())/len(groups)
 
-    opt = minimize_scalar(loss, bounds=AL_BOUNDS_MM, method="bounded", options={"xatol": 1e-3})
+    opt = minimize_scalar(loss, bounds=bounds, method="bounded", options={"xatol": 1e-3})
     al = float(opt.x)
-    if not opt.success or min(al - AL_BOUNDS_MM[0], AL_BOUNDS_MM[1] - al) < 0.01:
-        raise InputError(f"No hay un aluminio fijo entre {AL_BOUNDS_MM[0]:g} y {AL_BOUNDS_MM[1]:g} mm que reproduzca "
-                         "las CHR sin Cu; revise las medidas y el ángulo del ánodo.")
+    if not opt.success or min(al - bounds[0], bounds[1] - al) < 0.01:
+        raise InputError(f"No hay un aluminio fijo entre {bounds[0]:g} y {bounds[1]:g} mm que reproduzca las CHR sin Cu; "
+                         f"revise {what_to_check}.")
     report, warnings, stops = [], [], []
     for r in rows:
         total = al + (float(al_with_cu_mm) if r["cu_mm"] > 0 else 0.)
-        model = _hvl(r["kvp"], total, r["cu_mm"], angle)
+        model = hvl_fn(r["kvp"], total, r["cu_mm"])
+        role = ("ajuste" if r["kvp"] in groups else "fuera del ajuste") if r["cu_mm"] == 0 else "comprobacion"
+        if model is None:
+            report.append(dict(kvp=r["kvp"], cu_mm=r["cu_mm"], total_al_mm=round(total, 4), measured_mm_al=r["hvl_mm_al"],
+                               model_mm_al=None, relative_difference=None, role=role + " (sin datos del modelo)"))
+            continue
         diff = model/r["hvl_mm_al"] - 1
-        role = "ajuste" if r["cu_mm"] == 0 else "comprobacion"
         report.append(dict(kvp=r["kvp"], cu_mm=r["cu_mm"], total_al_mm=round(total, 4), measured_mm_al=r["hvl_mm_al"],
                            model_mm_al=round(model, 4), relative_difference=round(diff, 4), role=role))
         text = (f"CHR a {r['kvp']:g} kV y {r['cu_mm']:g} mm Cu: medida {r['hvl_mm_al']:g} mm Al, modelo {model:.2f} mm Al "
@@ -119,20 +120,60 @@ def fit_fixed_filtration(measured, anode_angle_deg: float, al_with_cu_mm: float 
         if abs(diff) > HVL_STOP:
             stops.append(text)
         elif abs(diff) > HVL_WARNING:
-            warnings.append(text + "; revise el filtro declarado o el ángulo del ánodo.")
+            warnings.append(text + f"; revise {what_to_check}.")
     if stops:
         raise InputError("La caracterización del haz no reproduce las CHR medidas (más del "
-                         f"{100*HVL_STOP:g} %): " + "; ".join(stops) + ". Suele indicar un filtro mal declarado "
-                         "(al_with_cu_filter_mm, Cu del haz) o un ángulo del ánodo equivocado.")
+                         f"{100*HVL_STOP:g} %): " + "; ".join(stops) + f". Revise {what_to_check}.")
     if len(groups) < 3:
         warnings.append(f"Aluminio ajustado con CHR sin Cu a solo {len(groups)} tensiones; se recomiendan tres o cuatro.")
     if not any(r["cu_mm"] > 0 for r in rows):
         warnings.append("No hay CHR con filtro de Cu: el ajuste no se ha podido comprobar con ellas.")
-    return {"fixed_filtration_mm_al": round(al, 4), "anode_angle_deg": angle, "al_with_cu_filter_mm": float(al_with_cu_mm),
+    return {"fixed_filtration_mm_al": round(al, 4), "al_with_cu_filter_mm": float(al_with_cu_mm),
             "objective": "media por tensión de (CHR_modelo/CHR_medida - 1)^2, solo CHR sin Cu",
             "rms_fit_relative": round(math.sqrt(opt.fun), 5), "fit_voltages_kvp": sorted(groups),
-            "hvl": report, "warnings": warnings, "spekpy_version": spekpy_version(),
+            "hvl": report, "warnings": warnings}
+
+
+def fit_fixed_filtration(measured, anode_angle_deg: float, al_with_cu_mm: float = 0.) -> dict:
+    """Fixed aluminium from the HVL, with SpekPy spectra of the declared anode angle."""
+    rows = _measurements(measured)
+    angle = float(anode_angle_deg)
+    if not 0 < angle < 90:
+        raise InputError("beam.anode_angle_deg debe estar entre 0 y 90°.")
+    fit = _fit(rows, al_with_cu_mm, lambda kvp, al, cu: _hvl(kvp, al, cu, angle), AL_BOUNDS_MM,
+               what_to_check="el filtro declarado (al_with_cu_filter_mm, Cu del haz) y el ángulo del ánodo")
+    return {**fit, "anode_angle_deg": angle, "spekpy_version": spekpy_version(),
             "generator": "SpekPy, blanco W, dk = 0.5 keV, datos NIST"}
+
+
+def fit_with_benmakhlouf_table3(measured, al_with_cu_mm: float = 0.) -> dict:
+    """Fixed aluminium from the HVL listed in table 3 of Benmakhlouf et al. (no SpekPy, no anode angle).
+
+    The aluminium is interpolated between the table's families (2.5–5.1 mm) and
+    is used with the table's own B and f; tube voltages outside 50–150 kV do not
+    enter the fit.
+    """
+    from .table_attenuation import HVLTable
+    table = HVLTable(Path(__file__).resolve().parent/"data"/"benmakhlouf_2011")
+    families = sorted(table.families)
+
+    def hvl(kvp, al, cu):
+        try:
+            return table.at(kvp, cu, al)
+        except InputError:
+            return None
+    fit = _fit(_measurements(measured), al_with_cu_mm, hvl, (families[0] + 1e-4, families[-1] - 1e-4),
+               what_to_check="las medidas y el filtro declarado; si el tubo es muy distinto de los de la tabla, "
+                             "declare beam.fixed_filtration_mm_al o use SpekPy con el ángulo del ánodo")
+    with_filter = fit["fixed_filtration_mm_al"] + float(al_with_cu_mm)
+    uncovered = [cu for cu in (0.1, 0.2, 0.3, 0.4, 0.6, 0.9) if hvl(80., with_filter, cu) is None]
+    if uncovered:
+        fit["warnings"].append(
+            f"La tabla 3 de Benmakhlouf no cubre {with_filter:.2f} mm de Al con "
+            + ", ".join(f"{c:g}" for c in uncovered) + " mm de Cu: si el equipo usa esos filtros, sus eventos "
+            "se detendrán por estar fuera del dominio de la tabla (con SpekPy y el ángulo del ánodo no ocurre).")
+    return {**fit, "anode_angle_deg": None, "spekpy_version": None,
+            "generator": "CHR de la tabla 3 de Benmakhlouf et al. 2011 (espectros SpekCalc de tungsteno)"}
 
 
 def fitted_filtration(measured, anode_angle_deg, al_with_cu_mm=0., *, cache: Path | None = None) -> dict:

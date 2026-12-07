@@ -21,7 +21,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `angle_signs` | `[±1, ±1]`: signo de los ángulos primario y secundario frente al convenio DICOM (+1: detector a la izquierda del paciente y hacia la cabecera). | `[1, 1]` |
 | | `source_to_detector_mm` | Respaldo si el RDSR no da DCM 113750. | 1200 |
 | `beam` | `anode_angle_deg` | Ángulo del ánodo, de la placa del tubo o del manual de servicio. No se ajusta. | 12 |
-| | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae; si no, 2,5 |
+| | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae (con SpekPy y el ángulo, o con las CHR de la tabla 3 de Benmakhlouf); si no, 2,5 |
 | | `al_with_cu_filter_mm` | Al que el equipo añade con cada filtro de Cu. | 0 |
 | | `hvl_measured` | Lista de `{kvp, cu_mm, hvl_mm_al}`. Sin `fixed_filtration_mm_al`, las CHR sin Cu fijan el aluminio y las con Cu lo comprueban (ver [Caracterizar el haz de una sala](#caracterizar-el-haz-de-una-sala)). Siempre se comparan con las tablas usadas; una diferencia mayor del 5 % da un aviso. | — |
 | | `spectral_dataset` | Carpeta de tablas de B y f propias, relativa al perfil (la escribe `--caracterizar --tablas`). | Una del paquete con el mismo ánodo y Al; si no hay, se generan para el tubo y se guardan en caché (requiere SpekPy) |
@@ -33,7 +33,7 @@ Ejemplo completo: `config/perfil_azurion_hemodinamica_1.json`.
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
-| `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae `hvl_measured` sin aluminio fijo; si no, `benmakhlouf_2011` |
+| `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
 | | `scatter_kernel` | `true` o `{margin_mm, grid_mm, length_cm}`: reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
 
 Comprobar un perfil y ver la configuración interna que genera:
@@ -101,8 +101,29 @@ procedencia, de modo que las ejecuciones siguientes no vuelvan a ajustar. Con
 `beam.spectral_dataset`, para llevarlas a un ordenador sin SpekPy.
 
 Generar las tablas requiere SpekPy (`python -m pip install -e ".[spectral]"`).
-Sin él, declare `fixed_filtration_mm_al` y use
-`dosimetry.surface_factors = "benmakhlouf_2011"`, o use tablas ya generadas.
+
+### Si falta algo
+
+Lo que falte en el perfil nunca detiene el cálculo: los factores pasan a ser
+los de la tabla 3 de Benmakhlouf et al. y un aviso en `configuration_warnings`
+dice por qué.
+
+| Situación | Factores | Aluminio fijo |
+|---|---|---|
+| Sin CHR | Tabla 3 de Benmakhlouf | El declarado o, si no hay, 2,5 mm (supuesto) |
+| CHR sin ángulo del ánodo, o `surface_factors = "benmakhlouf_2011"` | Tabla 3 de Benmakhlouf | Estimado con las CHR que da la propia tabla (2,5–5,1 mm), interpolando entre familias |
+| Ángulo y CHR, pero sin SpekPy o con CHR que no se reproducen (más del 10 %) | Tabla 3 de Benmakhlouf | Estimado con las CHR de la tabla |
+| CHR que tampoco reproduce la tabla | Tabla 3 de Benmakhlouf | 2,5 mm (supuesto) |
+| Ángulo y CHR, con SpekPy | Tablas del espectro del tubo | Ajustado con SpekPy |
+
+La tabla 3 solo tiene aluminio total de 2,5 a 5,1 mm y no todos los filtros de
+Cu en cada familia (con 4,1 mm, hasta 0,2 mm de Cu; con 5,1 mm, sin Cu). Si el
+aluminio fijo más el que acompaña al Cu queda fuera, los eventos con ese filtro
+se detienen por estar fuera del dominio de la tabla; el aviso del perfil lo
+anticipa. Con SpekPy y el ángulo del ánodo no ocurre.
+
+`--caracterizar` sí exige el ángulo y SpekPy, y se detiene con el motivo si el
+ajuste no reproduce las CHR.
 
 ### Qué medir
 

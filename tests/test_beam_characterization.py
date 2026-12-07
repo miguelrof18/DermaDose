@@ -81,8 +81,16 @@ def test_each_voltage_weighs_the_same():
 def test_copper_checks_warn_above_5_percent_and_stop_above_10():
     warn = bc.fit_fixed_filtration(measured(noise={5: 1.07}), 12., 1.0)
     assert any("80 kV y 0.4 mm Cu" in w for w in warn["warnings"])
-    with pytest.raises(InputError, match="filtro mal declarado"):
+    with pytest.raises(InputError, match="filtro declarado"):
         bc.fit_fixed_filtration(measured(noise={5: 1.12}), 12., 1.0)
+
+
+def test_in_a_run_a_failed_check_falls_back_instead_of_stopping(tmp_path):
+    path, data = _profile(tmp_path)
+    data["beam"]["hvl_measured"] = measured(noise={5: 1.12})
+    internal = to_internal(data, tmp_path)
+    assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
+    assert any("no se pudo caracterizar el haz con SpekPy" in w for w in internal["_profile"]["warnings"])
 
 
 def test_the_angle_is_not_fitted_and_a_wrong_angle_shifts_the_aluminium():
@@ -153,10 +161,50 @@ def test_declared_aluminium_is_used_as_is(tmp_path):
     assert beam["origin"] == "declarado en el perfil" and beam["fixed_filtration_mm_al"] == 3.0
 
 
-def test_fit_needs_a_declared_angle(tmp_path):
-    data = {"beam": {"hvl_measured": measured()}}
-    with pytest.raises(InputError, match="anode_angle_deg"):
-        to_internal(data, tmp_path)
+def _table3_hvl(al, kvp, cu=0.):
+    from skindose_verifier.table_attenuation import HVLTable
+    return HVLTable(Path(spectral.__file__).parent/"data"/"benmakhlouf_2011").at(kvp, cu, al)
+
+
+def test_without_anode_angle_the_run_uses_benmakhlouf_and_estimates_al_from_its_hvl(tmp_path):
+    hvl = [{"kvp": k, "cu_mm": 0, "hvl_mm_al": round(_table3_hvl(3.4, k), 3)} for k in (60, 80, 100, 120)]
+    data = {"beam": {"hvl_measured": hvl}}
+    internal = to_internal(data, tmp_path)                     # no error: nothing stops the run
+    beam = internal["_profile"]["beam_characterization"]
+    assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
+    assert beam["origin"] == "estimado con las CHR de la tabla 3 de Benmakhlouf"
+    assert beam["fixed_filtration_mm_al"] == pytest.approx(3.4, abs=0.02)
+    assert internal["surface_factors"]["inherent_al_mm"] == pytest.approx(3.4, abs=0.02)
+    assert any("no declara el ángulo" in w for w in internal["_profile"]["warnings"])
+    assert CALLS["n"] == 0                                     # SpekPy was never needed
+
+
+def test_without_spekpy_the_run_falls_back_to_benmakhlouf(tmp_path, monkeypatch):
+    def no_spekpy(*a, **k):
+        raise InputError("Instale SpekPy: python -m pip install spekpy==2.5.4")
+    monkeypatch.setattr(spectral, "generate_spectrum", no_spekpy)
+    hvl = [{"kvp": k, "cu_mm": 0, "hvl_mm_al": round(_table3_hvl(3.1, k), 3)} for k in (60, 80, 100)]
+    data = {"beam": {"anode_angle_deg": {"value": 12, "source": "placa"}, "hvl_measured": hvl}}
+    internal = to_internal(data, tmp_path)
+    assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
+    assert internal["_profile"]["beam_characterization"]["fixed_filtration_mm_al"] == pytest.approx(3.1, abs=0.02)
+    assert any("SpekPy" in w for w in internal["_profile"]["warnings"])
+
+
+def test_hvl_that_fit_nothing_still_do_not_stop_the_run(tmp_path):
+    data = {"beam": {"hvl_measured": [{"kvp": 80, "cu_mm": 0, "hvl_mm_al": 20.}, {"kvp": 100, "cu_mm": 0, "hvl_mm_al": 25.}]}}
+    internal = to_internal(data, tmp_path)
+    beam = internal["_profile"]["beam_characterization"]
+    assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
+    assert beam["origin"] == "valor del perfil genérico (supuesto)" and beam["fixed_filtration_mm_al"] == 2.5
+    assert any("Tampoco se pudo estimar" in w for w in internal["_profile"]["warnings"])
+
+
+def test_without_hvl_nothing_changes(tmp_path):
+    internal = to_internal({"device": {"name": "x"}}, tmp_path)
+    assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
+    assert internal["_profile"]["beam_characterization"]["origin"] == "valor del perfil genérico (supuesto)"
+    assert CALLS["n"] == 0
 
 
 def test_caracterizar_writes_a_profile_that_does_not_fit_again(tmp_path, capsys):
