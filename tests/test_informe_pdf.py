@@ -61,3 +61,15 @@ def test_datos_informe_json_completa_y_valida(tmp_path):
     (caso/"datos_informe.json").write_text(json.dumps({"paciente_id": "NHC 1"}), encoding="utf-8")
     with pytest.raises(ValueError, match="campos desconocidos"):
         ip.leer_datos_informe(res)
+
+
+def test_malla_gruesa_se_cubre_entera():
+    """En una malla de caras grandes (maniquí) cada cara se muestrea en varios puntos, no solo en su centroide."""
+    import numpy as np
+    V = np.array([[0, 0, 0], [40, 0, 0], [0, 0, 40], [40, 0, 40]], float)
+    F = np.array([[0, 1, 2], [1, 3, 2]])
+    m = {"patient_points_mm": V[F].mean(1), "area_mm2": np.array([800.0, 800.0]), "vertices_mm": V, "faces": F}
+    m = type("M", (dict,), {"files": property(lambda self: list(self))})(m)
+    pts, cara = ip._muestras(m, 2.0)
+    assert len(pts) > 500 and set(cara) == {0, 1}
+    assert pts[:, 0].min() < 2 and pts[:, 0].max() > 38

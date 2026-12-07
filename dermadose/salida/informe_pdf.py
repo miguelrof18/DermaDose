@@ -274,15 +274,46 @@ def _localizacion(caso):
 
 
 # ----------------------------------------------------------------- figuras
+def _muestras(m, px):
+    """Puntos que cubren cada cara (el centroide en mallas finas, varios por cara en mallas gruesas)."""
+    P, A = np.asarray(m["patient_points_mm"], float), np.asarray(m["area_mm2"], float)
+    n = np.clip(np.ceil(2*A/px**2), 1, 600).astype(int)
+    if n.max() == 1 or "vertices_mm" not in m.files or m["faces"].size == 0:
+        return P, np.arange(len(P))
+    V, F = np.asarray(m["vertices_mm"], float), np.asarray(m["faces"], int)
+    cara = np.repeat(np.arange(len(F)), n)
+    r = np.random.default_rng(0).random((len(cara), 2))
+    fuera = r.sum(1) > 1
+    r[fuera] = 1 - r[fuera]
+    a, b, c = V[F[cara, 0]], V[F[cara, 1]], V[F[cara, 2]]
+    pts = a + r[:, :1]*(b - a) + r[:, 1:]*(c - a)
+    unicos = n == 1
+    pts[unicos[cara]] = P[cara[unicos[cara]]]
+    return pts, cara
+
+
 def _vista(caso: dict, direccion, px=2.0):
     """Raster de la vista de la malla desde `direccion` (del paciente al observador)."""
     m = caso["mapa"]
-    P, N, D = m["patient_points_mm"], m["normals"], caso["dosis"].ravel()
+    D = caso["dosis"].ravel()
+    N = np.asarray(m["normals"], float)
+    P, cara = _muestras(m, px)
     v = np.asarray(direccion, float); v /= np.linalg.norm(v)
     derecha = np.cross(-v, [0, 0, 1.0]); derecha /= np.linalg.norm(derecha)
-    h, prof, nd, z = P @ derecha, P @ v, N @ v, P[:, 2]
-    h0, z0 = h.min() - 6, z.min() - 6
-    W, H = int(np.ceil((h.max() + 6 - h0)/px)), int(np.ceil((z.max() + 6 - z0)/px))
+    h, prof, z = P @ derecha, P @ v, P[:, 2]
+    nd = (N @ v)[cara]
+    # Encuadre: en un cuerpo entero (maniquí) se recorta en altura alrededor de la piel irradiada.
+    zmin, zmax = z.min(), z.max()
+    irradiada = D[cara] > 0.02*max(D.max(), 1e-12)
+    if irradiada.any() and zmax - zmin > 900:
+        zi0, zi1 = z[irradiada].min(), z[irradiada].max()
+        alto = max(zi1 - zi0 + 300, 600)
+        centro = (zi0 + zi1)/2
+        zmin, zmax = max(zmin, centro - alto/2), min(zmax, centro + alto/2)
+        dentro = (z >= zmin) & (z <= zmax)
+        P, cara, h, prof, z, nd = P[dentro], cara[dentro], h[dentro], prof[dentro], z[dentro], nd[dentro]
+    h0, z0 = h.min() - 6, zmin - 6
+    W, H = int(np.ceil((h.max() + 6 - h0)/px)), int(np.ceil((zmax + 6 - z0)/px))
     lin = ((z - z0)/px).astype(int)*W + ((h - h0)/px).astype(int)
     from scipy import ndimage
     silueta = np.zeros(H*W, bool); silueta[lin] = True
@@ -292,7 +323,7 @@ def _vista(caso: dict, direccion, px=2.0):
     ultimo = np.r_[lin[orden][1:] != lin[orden][:-1], True]
     sel = orden[ultimo]
     dimg = np.full(H*W, np.nan); simg = np.full(H*W, np.nan)
-    dimg[lin[sel]] = D[sel]; simg[lin[sel]] = nd[sel]
+    dimg[lin[sel]] = D[cara[sel]]; simg[lin[sel]] = nd[sel]
     dimg, simg = dimg.reshape(H, W), simg.reshape(H, W)
     if np.isnan(dimg).all():
         return None
