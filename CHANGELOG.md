@@ -6,7 +6,8 @@
 - Con una malla de cuerpo entero, las vistas se recortan en altura alrededor de la piel irradiada, para que el tronco no quede pequeño.
 - Equipos biplano: los totales del RDSR (PKA, Ka,r, imágenes) se suman entre los dos planos; antes solo se leía el primero. Los tiempos se toman del plano con más tiempo.
 - Hoja 2: tabla de efectos tisulares esperables por intervalo de dosis pico (Balter et al., Radiology 2010), con la fila del caso sombreada.
-- Valoración: con PSD ≥ 3 Gy indica que el paciente observe la piel entre 2 y 4 semanas después y una revisión clínica en torno al mes; con ≥ 10 Gy, valoración por Dermatología. Por debajo de 2 Gy ya no dice «no procede seguimiento».
+- Mapas: las isodosis de 2 y 3 Gy son líneas nítidas con halo blanco (continua y discontinua) sobre un mapa suavizado unos 3 mm, en lugar del rayado, que se veía emborronado.
+- Valoración: con PSD ≥ 3 Gy recomienda una revisión clínica de la piel en torno al mes; con ≥ 10 Gy, valoración por Dermatología. Por debajo de 2 Gy ya no dice «no procede seguimiento».
 - Se quita el campo «Servicio» de la hoja resumen (y `--servicio`, `servicio` en `datos_informe.json` y el campo `device.service` del perfil).
 - Un `datos_informe.json` mal escrito ya no impide el informe: se avisa y se genera sin esos datos.
 
@@ -17,7 +18,7 @@
 - Al terminar el cálculo de un caso (`python -m dermadose.caso`, `lote` o `run`) se escribe `resultados/informe_dosimetrico.pdf`, A4, dos hojas, con el contenido que piden registrar la ICRP (Publicación 85), la SIR (Miller et al., 2012), el OIEA (2022) y el RD 601/2019:
   - **Hoja resumen:** 1) identificación del procedimiento (paciente, fecha y hora de inicio, tipo, región anatómica, servicio y profesional responsable, del RDSR y del perfil); 2) equipo (fabricante y modelo, sala); 3) indicadores registrados por el equipo (PKA y Ka,r con su reparto escopia/adquisición, tiempo de fluoroscopia, imágenes adquiridas y series de adquisición) frente a los niveles de seguimiento del OIEA; 4) estimación dosimétrica (PSD, PSD en 1 cm², localización anatómica de la PSD respecto a la línea media y a la línea de los hombros, superficies y mapa posterior) y una valoración.
   - **Informe dosimétrico:** vistas posterior y oblicuas, histograma dosis-área, evolución del Ka,r con las series de adquisición marcadas y una tira con cada evento y su duración y métricas de superficie.
-  - Misma escala de color que el visor HTML (verde, amarillo, naranja, rojo); la piel con 2 Gy o más se marca con contorno negro y rayado, y 3 Gy con contorno discontinuo.
+  - Misma escala de color que el visor HTML (verde, amarillo, naranja, rojo); las isodosis de 2 y 3 Gy se dibujan con línea continua y discontinua.
   - El seguimiento clínico se recomienda a partir de una PSD de 3 Gy; entre 2 y 3 Gy se aconseja dejar constancia en la historia clínica.
 - `python -m dermadose.informe RESULTADOS [--rdsr] [--centro] [--procedimiento] [--servicio] [--medico] [--salida]` rehace el informe de un caso ya calculado y completa lo que el RDSR no trae.
 - Nuevos campos opcionales del perfil `device.institution` (cabecera del informe) y `device.service` (servicio clínico).

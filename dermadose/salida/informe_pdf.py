@@ -359,16 +359,16 @@ def _dibujar_mapa(ax, img, sombra, extent, vmax, titulo=None):
     col = cmap(np.clip(np.nan_to_num(img)/vmax, 0, 1)); col[..., :3] *= (0.80 + 0.20*s[..., None])
     rgba[con] = col[con]
     ax.imshow(rgba, origin="lower", extent=extent, interpolation="nearest")
-    suave = ndimage.gaussian_filter(np.nan_to_num(img), 0.7)
+    # Isodosis de 2 y 3 Gy: líneas nítidas con halo blanco, sobre un mapa suavizado ~3 mm para que no se dentren.
+    from matplotlib import patheffects
+    suave = ndimage.gaussian_filter(np.nan_to_num(img), 1.5)
     X = extent[0] + (np.arange(img.shape[1]) + .5)*(extent[1] - extent[0])/img.shape[1]
     Z = extent[2] + (np.arange(img.shape[0]) + .5)*(extent[3] - extent[2])/img.shape[0]
-    with plt.rc_context({"hatch.color": TINTA, "hatch.linewidth": 0.5}):
-        if suave.max() >= UMBRAL_PIEL_GY:
-            ax.contourf(X, Z, suave, levels=[UMBRAL_PIEL_GY, 1e9], colors="none", hatches=["////"], zorder=3)
-            ax.contour(X, Z, suave, levels=[UMBRAL_PIEL_GY], colors=TINTA, linewidths=1.1, zorder=4)
-    if suave.max() >= NIVELES["psd_gy"]:
-        ax.contour(X, Z, suave, levels=[NIVELES["psd_gy"]], colors=TINTA, linewidths=1.1,
-                   linestyles="dashed", zorder=4)
+    halo = [patheffects.Stroke(linewidth=2.6, foreground="white"), patheffects.Normal()]
+    for nivel, estilo in ((UMBRAL_PIEL_GY, "solid"), (NIVELES["psd_gy"], (0, (3.5, 1.8)))):
+        if suave.max() >= nivel:
+            cs = ax.contour(X, Z, suave, levels=[nivel], colors=TINTA, linewidths=1.1, linestyles=[estilo], zorder=4)
+            cs.set(path_effects=halo)
     ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
     for lado in ax.spines.values():
         lado.set_visible(False)
@@ -615,10 +615,9 @@ def _valoracion(caso) -> tuple[str, str, bool]:
     if psd >= NIVELES["psd_gy"]:
         extra = (" Por encima de 10 Gy pueden aparecer lesiones que requieren cuidados especializados: se aconseja "
                  "valoración por Dermatología." if psd >= 10 else "")
-        return (base, "Supera el nivel de seguimiento (3 Gy). Se recomienda informar al paciente y dejar constancia de "
-                "la dosis en la historia clínica. El paciente debe observar la piel de la zona irradiada entre 2 y 4 "
-                "semanas después y consultar si aparecen cambios; se aconseja una revisión clínica de la piel en torno "
-                "al mes del procedimiento." + extra, True)
+        return (base, "Supera el nivel de seguimiento (3 Gy). Se recomienda informar al paciente, dejar constancia de "
+                "la dosis en la historia clínica y realizar una revisión clínica de la piel en torno al mes del "
+                "procedimiento." + extra, True)
     if psd >= UMBRAL_PIEL_GY:
         return (base, "Supera el umbral de eritema transitorio (2 Gy) sin alcanzar el nivel de seguimiento (3 Gy). "
                 "Conviene dejar constancia de la dosis en la historia clínica e indicar al paciente que consulte si "
@@ -770,8 +769,7 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     alto = _mapa_posterior(fig, h, caso, vistas, MARGEN + ancho_tabla + 0.45, y0, 2.2, ANCHO - ancho_tabla - 1.15)
     h.y = y0 + alto + 0.15
     h.parrafo("Figura 1. Mapa de la dosis acumulada en la piel del paciente. El círculo señala la dosis pico. "
-              "Las zonas con 2 Gy o más se delimitan con contorno negro y rayado, y las de 3 Gy o más con contorno "
-              "discontinuo.", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
+              "Línea continua: isodosis de 2 Gy; línea discontinua: isodosis de 3 Gy.", size=7.5, color=GRIS, x=MARGEN + ancho_tabla + 0.2,
               ancho=ANCHO - ancho_tabla - 0.2, interlinea=1.3)
     h.y = max(h.y, fin_tabla) - 0.02
     # Valoración
