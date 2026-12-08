@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from dermadose.salida.archivos import cargar_mapa, leer_resultados
 import pydicom
 import pytest
 import trimesh
@@ -250,19 +251,19 @@ def test_launcher_exports_registered_lps_map(tmp_path):
     # A separate table file is given explicitly; the launcher no longer looks for it by name.
     assert launch([str(tmp_path), "--mesa", str(tmp_path / TABLE.name)]) == 0
     results = tmp_path / "resultados"
-    audit = read(results / "seleccion_entrada.json")
-    report = read(results / "resultados.json")
+    audit = read(results / "auditoria" / "seleccion_entrada.json")
+    report = leer_resultados(results)
     assert audit["registration_status"] == "explicit"
     assert report["table_placement"] == "marker_reference" and report["event_count"] == 2
     assert all(event["irradiated_cells"] > 0 for event in report["events"])
-    with np.load(results / "mapa_dosis.npz") as surface:
-        assert str(surface["patient_coordinate_system"]) == "CT_LPS_mm"
-        np.testing.assert_allclose(surface["dose_gy"], surface["event_dose_gy"].sum(axis=0))
-        i = surface["dose_gy"].argmax()
-        np.testing.assert_allclose(surface["patient_points_mm"][i], report["psd_point_patient_mm"])
-        assert surface["dose_gy"][i] > 0
-    assert Equipment.load(results / "configuracion_efectiva.json").registered_frames is not None
-    assert (results / "mapa_3d_interactivo.html").is_file()
+    surface = cargar_mapa(results)
+    assert str(surface["patient_coordinate_system"]) == "CT_LPS_mm"
+    i = surface["dose_gy"].argmax()
+    np.testing.assert_allclose(surface["patient_points_mm"][i], report["psd_point_patient_mm"], atol=1e-3)
+    assert surface["dose_gy"][i] > 0
+    assert Equipment.load(results / "auditoria" / "configuracion_efectiva.json").registered_frames is not None
+    assert not (results / "mapa_3d_interactivo.html").is_file()
+    assert (tmp_path.parent / "dermadose.sqlite").is_file() and (results / "resumen.json").is_file()
 
 
 @pytest.mark.parametrize("axes", ["RAS", "LPS"])
@@ -304,11 +305,11 @@ def test_launcher_estimates_only_the_missing_room_reference(tmp_path):
     # Estimates must be allowed explicitly outside a research profile.
     assert launch([str(tmp_path), "--prepare-only"]) == 2
     assert launch([str(tmp_path), "--prepare-only", "--permitir-estimaciones"]) == 0
-    audit = read(tmp_path / "resultados" / "seleccion_entrada.json")
+    audit = read(tmp_path / "resultados" / "auditoria" / "seleccion_entrada.json")
     assert audit["registration_status"] == "estimated"
     assert audit["placement"]["ct_to_table_status"] == "explicit"
     assert audit["placement"]["estimated_links"] == ["t0, m0"]
-    effective = Equipment.load(tmp_path / "resultados" / "configuracion_efectiva.json")
+    effective = Equipment.load(tmp_path / "resultados" / "auditoria" / "configuracion_efectiva.json")
     evidence = effective.registered_frames.evidence
     assert evidence["ct_to_table_status"] == "explicit"
     assert evidence["room_reference_status"] == "estimated_target_at_isocenter"

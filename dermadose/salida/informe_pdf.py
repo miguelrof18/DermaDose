@@ -1,7 +1,7 @@
 """Informe dosimétrico en PDF de un caso: hoja resumen e informe dosimétrico (dos hojas A4).
 
 Se genera a partir de lo que deja el cálculo en la carpeta de resultados
-(``resultados.json``, ``mapa_dosis.npz`` y ``configuracion_efectiva.json``) y del RDSR
+(``auditoria/resultados.json.gz``, ``mapa_dosis.npz`` y ``auditoria/configuracion_efectiva.json``) y del RDSR
 del procedimiento, del que se leen los indicadores registrados por el equipo, la
 región anatómica, la intención, el médico que lo realizó y la hora, el tipo y los
 pulsos de cada evento. Solo depende de matplotlib y, para el RDSR, de pydicom.
@@ -205,18 +205,17 @@ def _leer_rdsr(path: Path | None) -> dict:
 
 def cargar_caso(resultados: Path, rdsr: Path | None = None, equipo: dict | None = None) -> dict:
     resultados = Path(resultados)
-    res = json.loads((resultados/"resultados.json").read_text(encoding="utf-8"))
-    mapa = np.load(resultados/"mapa_dosis.npz", allow_pickle=False)
-    seleccion = {}
-    if (resultados/"seleccion_entrada.json").is_file():
-        seleccion = json.loads((resultados/"seleccion_entrada.json").read_text(encoding="utf-8"))
+    from dermadose.salida.archivos import cargar_mapa, leer_json_auditoria, leer_resultados
+    res = leer_resultados(resultados)
+    mapa = cargar_mapa(resultados)
+    seleccion = leer_json_auditoria(resultados, "seleccion_entrada.json")
     if rdsr is None:
         ruta = seleccion.get("rdsr")
         rdsr = Path(ruta) if ruta and Path(ruta).is_file() else None
     if rdsr is None and len(dcm := sorted(resultados.glob("*.dcm"))) == 1:
         rdsr = dcm[0]                                       # demo: el RDSR sintético queda junto a los resultados
-    if equipo is None and (resultados/"configuracion_efectiva.json").is_file():
-        equipo = json.loads((resultados/"configuracion_efectiva.json").read_text(encoding="utf-8"))
+    if equipo is None:
+        equipo = leer_json_auditoria(resultados, "configuracion_efectiva.json") or None
     audit = res.get("audit", {})
     dosis = np.asarray(mapa["dose_gy"], dtype=float)
     area = np.asarray(mapa["area_mm2"], dtype=float)
@@ -291,7 +290,7 @@ def _muestras(m, px):
     n = np.clip(np.ceil(2*A/px**2), 1, 600).astype(int)
     if n.sum() > 3_000_000:                                   # límite de memoria en mallas enormes y gruesas
         n = np.maximum(1, (n*3_000_000/n.sum()).astype(int))
-    if n.max() == 1 or "vertices_mm" not in m.files or m["faces"].size == 0:
+    if n.max() == 1 or "vertices_mm" not in m or m["faces"].size == 0:
         return P, np.arange(len(P))
     V, F = np.asarray(m["vertices_mm"], float), np.asarray(m["faces"], int)
     cara = np.repeat(np.arange(len(F)), n)
@@ -1129,7 +1128,7 @@ def incrustar_en_visor(visor: Path, pdf: Path) -> bool:
 def main(argv=None) -> int:
     import argparse
     p = argparse.ArgumentParser(description="Genera el informe dosimétrico en PDF de un caso ya calculado.")
-    p.add_argument("resultados", type=Path, help="Carpeta con resultados.json y mapa_dosis.npz")
+    p.add_argument("resultados", type=Path, help="Carpeta de resultados del caso")
     p.add_argument("--rdsr", type=Path, help="RDSR del caso (por defecto, el de seleccion_entrada.json)")
     p.add_argument("--salida", type=Path)
     p.add_argument("--centro", help="Primera línea de la cabecera (centro y servicio)")

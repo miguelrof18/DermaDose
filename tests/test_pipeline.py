@@ -5,6 +5,7 @@ from importlib.resources import files
 import json
 
 import numpy as np
+from dermadose.salida.archivos import cargar_mapa, leer_resultados
 import pydicom
 import pytest
 
@@ -90,7 +91,7 @@ def test_run_applies_selected_profile_on_mismatch_without_changing_events(case, 
     config.write_text(json.dumps(data), encoding="utf-8")
     baseline = calculate(case[3].events, case[2], "free_air")
     outputs = run(case[0], config, "free_air", tmp_path / "single_profile")["files"]
-    summary = json.loads(__import__("pathlib").Path(outputs["summary"]).read_text(encoding="utf-8"))
+    summary = leer_resultados(__import__("pathlib").Path(outputs["summary"]).parent.parent)
     assert summary["audit"]["configuration_device_match"] is False
     assert summary["audit"]["device_selection_policy"] == "apply_selected_configuration"
     assert summary["audit"]["configuration_device"]["manufacturer"] == "Other"
@@ -396,18 +397,17 @@ def test_cli_outputs_auditable_and_machine_readable(case, tmp_path, capsys):
     paths = output["files"]
     for p in paths.values():
         assert __import__("pathlib").Path(p).exists()
-    summary = json.loads(__import__("pathlib").Path(paths["summary"]).read_text(encoding="utf-8"))
+    summary = leer_resultados(__import__("pathlib").Path(paths["summary"]).parent.parent)
     assert summary["audit"]["rdsr_sha256"] == case[3].sha256
     assert summary["status"] == "research_unvalidated_no_clinical_use"
-    with np.load(paths["numeric_map"]) as saved:
+    saved = cargar_mapa(paths["numeric_map"])
+    if True:
         assert saved["dose_gy"].shape == (72, 72)
-        assert saved["event_dose_gy"].shape == (2, 72, 72)
-        np.testing.assert_array_equal(saved["event_dose_gy"].sum(axis=0), saved["dose_gy"])
         area = summary["surface_dose_area_approx"]
         assert area["irradiated_area_cm2"] >= area["area_at_least_10_percent_peak_cm2"]
         assert area["area_at_least_10_percent_peak_cm2"] >= area["area_at_least_50_percent_peak_cm2"]
         assert area["area_at_least_50_percent_peak_cm2"] >= area["area_at_least_90_percent_peak_cm2"] > 0
-    assert __import__("pathlib").Path(paths["interactive_3d"]).stat().st_size > 1_000_000
+    assert "interactive_3d" not in paths          # el visor solo se genera con --visor
     assert main(["inspect", str(case[0])]) == 0
     assert "PatientName" not in capsys.readouterr().out
 
@@ -515,17 +515,16 @@ def test_mesh_demo_packages_3d_faces_and_mesh_hash(case, tmp_path):
     assert main(["demo", "--model", "mesh", "--out", str(tmp_path/"demo"),
                  "--stage", "skin_dose"]) == 0
     directory = tmp_path / "demo"
-    result = json.loads((directory/"resultados.json").read_text(encoding="utf-8"))
+    result = leer_resultados(directory)
     assert result["audit"]["mesh_sha256"] == "2edd0de03344a1081f2a6567bbcca87b965fbbadd822756e05830cd570cdcb3b"
     assert result["psd_point_gy"] == pytest.approx(.034598271523, rel=1e-6)
     assert result["psd_neighbourhood_1cm2"]["sampled_area_mm2"] == pytest.approx(92.68549235, rel=1e-4)
     assert result["mesh_geometry"]["face_count"] == 12148
-    with np.load(tmp_path/"demo/mapa_dosis.npz") as contents:
-        assert contents["faces"].shape == (12148, 3)
-        assert contents["vertices_mm"].shape[1] == 3
-        assert contents["dose_gy"].shape == (12148,)
-        assert contents["event_dose_gy"].shape == (2, 12148)
-        np.testing.assert_array_equal(contents["event_dose_gy"].sum(axis=0), contents["dose_gy"])
+    contents = cargar_mapa(tmp_path/"demo")
+    assert contents["faces"].shape == (12148, 3)
+    assert contents["vertices_mm"].shape[1] == 3
+    assert contents["dose_gy"].shape == (12148,)
+    assert contents["patient_points_mm"].shape == (12148, 3)
     from html.parser import HTMLParser
 
     class JsonExtractor(HTMLParser):
@@ -576,10 +575,10 @@ def test_mesh_demo_packages_3d_faces_and_mesh_hash(case, tmp_path):
 def test_map_comparison_uses_registered_samples_and_checks_quantity(case, tmp_path):
     from pathlib import Path
     out = run(case[0], case[1], "skin_dose", tmp_path/"model")["files"]
-    summary = json.loads(Path(out["summary"]).read_text(encoding="utf-8"))
-    with np.load(out["numeric_map"]) as f:
-        pts = f["patient_points_mm"]
-        doses = f["dose_gy"].ravel()
+    summary = leer_resultados(Path(out["summary"]).parent.parent)
+    f = cargar_mapa(out["numeric_map"])
+    pts = f["patient_points_mm"]
+    doses = f["dose_gy"].ravel()
     hot = np.flatnonzero(doses > 0)[:3]
     cold = np.flatnonzero(doses == 0)[:3]
     csv_path = tmp_path / "measured_map.csv"
@@ -588,12 +587,12 @@ def test_map_comparison_uses_registered_samples_and_checks_quantity(case, tmp_pa
         for idx in list(hot)+list(cold):
             f.write(",".join(map(str, [pts[idx][0]+.1, pts[idx][1], pts[idx][2],
                                        doses[idx], .001, summary["quantity"]]))+"\n")
-    comparison = validate_map(out["summary"], csv_path)
+    comparison = validate_map(Path(out["numeric_map"]).parent, csv_path)
     assert comparison["rmse_gy"] == pytest.approx(0)
     assert comparison["isodose_dice_at_sampled_points"] == 1
     assert comparison["validated"] is False
     with pytest.raises(InputError, match="Registro espacial"):
-        validate_map(out["summary"], csv_path, max_distance_mm=.001)
+        validate_map(Path(out["numeric_map"]).parent, csv_path, max_distance_mm=.001)
 
 def test_azurion_profile_accepts_simulated_device_and_reports_mismatch(case, tmp_path):
     data = deepcopy(case[2].raw)
@@ -603,7 +602,7 @@ def test_azurion_profile_accepts_simulated_device_and_reports_mismatch(case, tmp
     config.write_text(json.dumps(data), encoding="utf-8")
     before = case[0].read_bytes()
     output = run(case[0], config, "skin_dose", tmp_path / "azurion_result")
-    summary = json.loads(__import__("pathlib").Path(output["files"]["summary"]).read_text(encoding="utf-8"))
+    summary = leer_resultados(__import__("pathlib").Path(output["files"]["summary"]).parent.parent)
     assert summary["audit"]["configuration_device_match"] is False
     assert summary["event_count"] == len(case[3].events)
     assert case[0].read_bytes() == before

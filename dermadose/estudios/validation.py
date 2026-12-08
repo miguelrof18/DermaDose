@@ -72,11 +72,15 @@ def validate_map(results_path: str | Path, measurements_path: str | Path,
     """
     if not (0 < threshold_fraction < 1) or not (max_distance_mm > 0 and math.isfinite(max_distance_mm)):
         raise InputError("Umbral o tolerancia espacial inválidos.")
+    from dermadose.salida.archivos import cargar_mapa, leer_resultados
     report_path = Path(results_path)
-    result = json.loads(report_path.read_text(encoding="utf-8"))
-    with np.load(report_path.parent/"mapa_dosis.npz", allow_pickle=False) as contents:
-        model_points = np.asarray(contents["patient_points_mm"], dtype=float)
-        doses = np.asarray(contents["dose_gy"], dtype=float).ravel()
+    # Acepta la carpeta de resultados, resultados.json (organización anterior) o el .json.gz de auditoría.
+    folder = report_path if report_path.is_dir() else (
+        report_path.parent.parent if report_path.parent.name == "auditoria" else report_path.parent)
+    result = leer_resultados(folder)
+    contents = cargar_mapa(folder)
+    model_points = np.asarray(contents["patient_points_mm"], dtype=float)
+    doses = np.asarray(contents["dose_gy"], dtype=float).ravel()
     if len(doses) != len(model_points) or len(doses) == 0:
         raise InputError("Malla de resultados inconsistente.")
     with Path(measurements_path).open(encoding="utf-8-sig", newline="") as f:
