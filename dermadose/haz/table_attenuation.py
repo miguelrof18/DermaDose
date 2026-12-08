@@ -109,6 +109,34 @@ def equivalent_thickness_mm(target_transmission: float, hvl_mm_al: float,
     return -math.log(target_transmission)/mu*10.
 
 
+# --- Modelo de DeLorenzo et al. (Med Phys 2018;45:1425-32, doi:10.1002/mp.12803) -------------
+# Transmisión de haz ancho de mesa y colchoneta (con la dispersión hacia delante), medida con
+# el campo definido sobre la mesa. Parametrización de SkinDose2D (TableTransmision.m), que
+# cita ese artículo: T = f_kVCu(kV, Cu) · f_área(A) · f_ángulo(alfa).
+DELORENZO_SOURCE = ("DeLorenzo MC, Yang K, Li X, Liu B. Med Phys 2018;45(4):1425-32 (doi:10.1002/mp.12803), "
+                    "en la parametrización de SkinDose2D (TableTransmision.m)")
+DELORENZO_AREA_MAX_M2 = 0.058
+# Eje de área (cm²) del factor tabulado: constante por encima de 580 cm², como el ajuste.
+AREA_AXIS_CM2 = [0.01, 1.] + [float(a) for a in range(10, 590, 10)] + [600., 1e4, 1e7]
+
+
+def delorenzo_kv_cu(kvp, cu_mm) -> np.ndarray:
+    kvp, cu = np.asarray(kvp, dtype=float), np.asarray(cu_mm, dtype=float)
+    return 1 + 0.1321*np.log(1.5892*kvp + 0.1321) + 5.043e-2*np.log(1.5892*cu + 5.043e-2)
+
+
+def delorenzo_area(area_cm2) -> np.ndarray:
+    a = np.minimum(np.asarray(area_cm2, dtype=float)/1e4, DELORENZO_AREA_MAX_M2)
+    return -12.47*a**2 + 1.7081*a + 0.4890
+
+
+def delorenzo_angle(angle_deg) -> np.ndarray:
+    """Término angular. SkinDose2D lo devuelve igual a 1 desde 80°, lo que produce un salto
+    de 0,71 a 1; aquí se mantiene su valor de 80° (igual que la ley de camino del tablero)."""
+    a = np.minimum(np.abs(np.asarray(angle_deg, dtype=float)), ANGLE_LIMIT_DEG)
+    return -4.90e-05*a**2 + 3.07e-04*a + 1.0
+
+
 class HVLTable:
     """First HVL (mm Al) of a surface-factor dataset as a function of (kVp, Cu, total Al).
 
@@ -220,6 +248,42 @@ def table_total_factor(hvl: HVLTable, fixed_al_mm: float, thickness_mm: float,
     }
 
 
+def delorenzo_factor(hvl: HVLTable, fixed_al_mm: float, al_with_cu_mm: float = 0., angle_step_deg: float = 1.) -> dict:
+    """``table_total`` de DeLorenzo sobre (kvp, filtration_mm_cu, table_angle_deg, field_area_cm2).
+
+    Usa la rejilla de tensiones y cobre de las CHR solo para tener los mismos ejes que el
+    resto de modelos; la transmisión no depende de la CHR.
+    """
+    kvp, cu, _ = hvl.grid(fixed_al_mm, al_with_cu_mm)
+    angles = np.arange(0., 90. + angle_step_deg/2, angle_step_deg)
+    area = np.asarray(AREA_AXIS_CM2)
+    grid = (delorenzo_kv_cu(kvp[:, None, None, None], cu[None, :, None, None])
+            * delorenzo_angle(angles)[None, None, :, None] * delorenzo_area(area)[None, None, None, :])
+    return {"axes": {"kvp": kvp.tolist(), "filtration_mm_cu": cu.tolist(), "table_angle_deg": angles.tolist(),
+                     "field_area_cm2": area.tolist()},
+            "grid": np.round(grid, 6).tolist(), "identifier": "DELORENZO-2018",
+            "provenance": f"delorenzo_2018: T = f_kVCu · f_area · f_angle; {DELORENZO_SOURCE}. Ajuste genérico de "
+                          "haz ancho de mesas y colchonetas de otros equipos; área del campo en la piel, constante "
+                          "por encima de 580 cm²; término angular mantenido desde 80°.",
+            "relative_standard_uncertainty": 0.10}
+
+
+def with_field_size(factor: dict, reference_area_cm2: float) -> dict:
+    """Multiplica un ``table_total`` por el factor de área de DeLorenzo normalizado a ``reference_area_cm2``."""
+    if not 0 < reference_area_cm2:
+        raise InputError("El área de referencia del campo debe ser positiva.")
+    area = np.asarray(AREA_AXIS_CM2)
+    ratio = delorenzo_area(area)/float(delorenzo_area(reference_area_cm2))
+    grid = np.asarray(factor["grid"])[..., None]*ratio
+    out = dict(factor)
+    out["axes"] = {**factor["axes"], "field_area_cm2": area.tolist()}
+    out["grid"] = np.round(grid, 6).tolist()
+    out["identifier"] = factor["identifier"] + "+AREA"
+    out["provenance"] = (f"{factor['provenance']} × f_area(A)/f_area({reference_area_cm2:g} cm²) de "
+                         f"{DELORENZO_SOURCE}: efecto del tamaño de campo (dispersión en la mesa).")
+    return out
+
+
 PACKAGE_DATA = DATA_DIR
 
 
@@ -238,7 +302,8 @@ def hvl_dataset_directory(surface_factors: dict, base_directory: Path) -> Path:
 
 
 TABLE_ATTENUATION_KEYS = {"model", "t0_reference", "kvp_ref", "cu_ref", "thickness_mm", "al_with_cu_mm",
-                          "density_g_cm3", "provenance", "identifier", "mattress"}
+                          "density_g_cm3", "provenance", "identifier", "mattress", "field_area_ref_cm2"}
+TABLE_MODELS = ("hvl_carbon_fibre", "delorenzo_2018", "hvl_carbon_fibre_field_size")
 
 
 def expand_table_attenuation(data: dict, base_directory: Path) -> None:
@@ -251,8 +316,8 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
     spec = data.pop("table_attenuation", None)
     if spec is None:
         return
-    if not isinstance(spec, dict) or spec.get("model") != "hvl_carbon_fibre":
-        raise InputError("table_attenuation.model debe ser 'hvl_carbon_fibre'.")
+    if not isinstance(spec, dict) or spec.get("model") not in TABLE_MODELS:
+        raise InputError(f"table_attenuation.model debe ser uno de {list(TABLE_MODELS)}.")
     unknown = set(spec) - TABLE_ATTENUATION_KEYS
     if unknown:
         raise InputError(f"table_attenuation: claves desconocidas {sorted(unknown)}.")
@@ -262,12 +327,23 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
         raise InputError(f"table_attenuation excluye {sorted(clash)}: doble conteo de la mesa.")
     if not spec.get("provenance"):
         raise InputError("table_attenuation requiere procedencia.")
+    if spec["model"] == "delorenzo_2018":
+        sf = data.get("surface_factors") or {}
+        hvl = HVLTable(hvl_dataset_directory(sf, base_directory))
+        factor = delorenzo_factor(hvl, float(sf["inherent_al_mm"]), float(spec.get("al_with_cu_mm", 0.)))
+        factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
+        factors["table_total"] = factor
+        data["factors"] = factors
+        data["_table_attenuation"] = dict(spec)
+        return
     out = profile_with_hvl_table(data, base_directory, thickness_mm=spec.get("thickness_mm"),
                                  t0_reference=spec.get("t0_reference"), kvp_ref=float(spec.get("kvp_ref", 70.)),
                                  cu_ref=float(spec.get("cu_ref", .4)), al_with_cu_mm=float(spec.get("al_with_cu_mm", 0.)),
                                  density_g_cm3=float(spec.get("density_g_cm3", CARBON_FIBRE_DENSITY_G_CM3)),
                                  mattress=spec.get("mattress"))
     factor = out["factors"]["table_total"]
+    if spec["model"] == "hvl_carbon_fibre_field_size":
+        factor = with_field_size(factor, float(spec.get("field_area_ref_cm2", 300.)))
     factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
     if spec.get("identifier"):
         factor["identifier"] = str(spec["identifier"])

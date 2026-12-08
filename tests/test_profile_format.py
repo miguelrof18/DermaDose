@@ -83,7 +83,7 @@ def test_template_loads_and_equals_the_generic_profile():
     generic = to_internal({"extends": "generico"})
     for block in ("geometry", "factors", "surface_factors", "table_attenuation"):
         assert template.get(block) == generic.get(block), block
-    assert template["_profile"]["beam_characterization"]["fixed_filtration_mm_al"] == 2.5
+    assert template["_profile"]["beam_characterization"]["fixed_filtration_mm_al"] == 3.1
 
 
 def test_template_documents_every_field():

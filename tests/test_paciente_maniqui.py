@@ -49,3 +49,33 @@ def test_colchoneta_conserva_masa_por_area():
     comprimida = float(transmission(6.32, 39, density_g_cm3=.05*65/39, material="polyurethane"))
     assert abs(libre - comprimida) < 1e-12 and 0.9 < libre < 0.96
     assert 0.80 < float(transmission(6.32, 6.)) < 0.83
+
+
+def test_tres_modelos_de_mesa():
+    import copy, json
+    from pathlib import Path
+    from dermadose.entrada.profile import to_internal
+    from dermadose.entrada.config import Factor
+    from dermadose.haz.table_attenuation import expand_table_attenuation, delorenzo_angle
+    base = json.load(open("equipos/azurion_hemodinamica_1.json"))
+    t = {}
+    for m in ("chr", "delorenzo", "chr_campo"):
+        d = copy.deepcopy(base); d["table"]["transmission"]["model"] = m
+        i = to_internal(d, Path("equipos")); expand_table_attenuation(i, Path("equipos"))
+        f = Factor.from_dict("table_total", i["factors"]["table_total"])
+        t[m] = lambda **c: float(f.evaluate(**{"kvp": 70, "filtration_mm_cu": .4, "table_angle_deg": 0.,
+                                                "field_area_cm2": 300., **c}))
+        t[m] = (t[m](), t[m](field_area_cm2=100.), t[m](field_area_cm2=5e4))
+    assert abs(t["chr"][0] - .80) < 2e-3 and t["chr"][0] == t["chr"][1]
+    assert abs(t["chr_campo"][0] - .80) < 2e-3 and t["chr_campo"][1] < t["chr_campo"][0] < t["chr_campo"][2]
+    assert abs(t["delorenzo"][0] - .848) < 2e-3
+    assert abs(float(delorenzo_angle(85.)) - float(delorenzo_angle(80.))) < 1e-12   # sin salto a 1
+
+
+def test_perfil_generico_aluminio():
+    import json
+    from dermadose import DATA_DIR
+    from pathlib import Path
+    g = json.loads((Path(DATA_DIR)/"perfil_generico.json").read_text())
+    assert g["beam"]["fixed_filtration_mm_al"] == 3.1
+    assert g["dosimetry"]["aluminium_fallback"] == "nearest_family"

@@ -37,7 +37,7 @@ FIELDS = {
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
     "patient": {"posture", "shoulders_from_head_edge_mm"},
-    "dosimetry": {"surface_factors", "scatter_kernel"},
+    "dosimetry": {"surface_factors", "scatter_kernel", "aluminium_fallback"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
 HVL_TOLERANCE = 0.05
@@ -356,6 +356,8 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         surface = {"provider": "benmakhlouf_2011", "inherent_al_mm": fixed,
                    "aluminium_interpolation": "linear_between_families",
                    "provenance": "Benmakhlouf et al. 2011, tabla 3", **common}
+        if str(_value(dos.get("aluminium_fallback", "none"))) == "nearest_family":
+            surface["aluminium_fallback"] = "nearest_family"
     else:
         raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral' o 'benmakhlouf_2011'.")
     hvl_rows, hvl_warnings = _hvl_report(beam, directory)
@@ -365,12 +367,21 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     kernel = dos.get("scatter_kernel", False)
 
     tr = tab["transmission"]
-    attenuation = {"model": "hvl_carbon_fibre", "al_with_cu_mm": with_cu, "density_g_cm3": 1.78}
-    if "t0" not in tr and "thickness_mm" not in tr:
+    model = str(_value(tr.get("model", "chr"))).lower()
+    models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018", "chr_campo": "hvl_carbon_fibre_field_size"}
+    if model not in models:
+        raise InputError(f"Perfil: table.transmission.model debe ser uno de {list(models)}.")
+    attenuation = {"model": models[model], "al_with_cu_mm": with_cu, "density_g_cm3": 1.78}
+    if model == "chr_campo":
+        attenuation["field_area_ref_cm2"] = float(_value(tr.get("field_area_cm2", 300.)))
+    if model == "delorenzo":
+        attenuation.update(identifier="DELORENZO-2018",
+                           provenance=(_source(tr) or "Ajuste genérico de DeLorenzo et al. (2018), no medido en esta mesa"))
+    elif "t0" not in tr and "thickness_mm" not in tr:
         raise InputError("Perfil: table.transmission necesita t0 (transmisión de tablero y colchoneta) o "
                          "thickness_mm (espesor equivalente de carbono del tablero).")
     # thickness_mm prevalece: un t0 heredado del perfil genérico (extends) no lo anula.
-    if "thickness_mm" not in tr:
+    elif "thickness_mm" not in tr:
         attenuation.update(t0_reference=float(_value(tr["t0"])), kvp_ref=float(_value(tr.get("kvp", 70))),
                            cu_ref=float(_value(tr.get("cu_mm", 0.4))),
                            identifier=f"HVL-CARBON-T{float(_value(tr['t0'])):.2f}",
@@ -392,6 +403,8 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
                 "density_source": (_source(density) if density is not None else None)
                 or f"supuesta: espuma de poliuretano de {MATTRESS_DENSITY} g/cm3 sin comprimir"}
 
+    if model == "chr_campo":
+        attenuation["identifier"] += f"+AREA{attenuation['field_area_ref_cm2']:g}"
     posture = pat.get("posture", "supine_head_first")
     if posture not in POSTURES:
         raise InputError(f"Perfil: patient.posture debe ser uno de {list(POSTURES)}.")
