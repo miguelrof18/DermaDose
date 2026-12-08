@@ -290,21 +290,33 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         y_low = float(trunk[:, 1].max())             # y del tablero hacia abajo: punto más bajo del tronco
         # El extremo del cuerpo más próximo al borde de cabecera del tablero (z_T máxima) queda
         # en ese borde: la cabeza con la cabeza primero y los pies con los pies primero.
-        anchor_t_coords = np.array([x_mid, y_low, float(vt[:, 2].max())])
+        by_shoulders = table.get('phantom_anchor') == 'shoulders' and head_first  # pies primero: los pies al borde
+        if by_shoulders:
+            # Como Radimetrics: la parte superior de los hombros a una distancia fija del borde de cabecera.
+            if 'posterior_shoulder_midline_mm' not in metadata:
+                raise ExampleError('El maniquí no documenta posterior_shoulder_midline_mm: no se puede anclar por los hombros.')
+            offset, offset_source = shoulders()
+            end_z = float((rotation @ np.asarray(metadata['posterior_shoulder_midline_mm'], dtype=float))[2])
+        else:
+            end_z = float(vt[:, 2].max())
+        anchor_t_coords = np.array([x_mid, y_low, end_z])
         anchor = rotation.T @ anchor_t_coords
         head_z = -offset
         registration = {'mesh_sha256': audit['mesh_sha256'], 'anchor_ct_lps_mm': anchor.tolist(),
                         'anchor_table_mm': [0., -pad, head_z], 'rotation_table_from_ct': rotation.tolist(),
-                        'anchor_definition': 'head_apex_lateral_centre_lowest_back',
+                        'anchor_definition': ('shoulder_top_lateral_centre_lowest_back' if by_shoulders
+                                              else 'head_apex_lateral_centre_lowest_back'),
                         'support_lateral_half_width_mm': TRUNK_HALF_WIDTH_MM,
                         'status': 'estimated_phantom_head_at_table_edge',
                         'estimate': {'method': 'phantom_head_at_table_edge', 'mattress_mm': pad,
                                      'mattress_source': pad_source, 'body_end_from_table_edge_mm': offset,
                                      'head_first': head_first, 'intervention_pose': pose,
                                      'hypotheses': [f"Maniquí {audit.get('phantom')} de referencia, no la anatomía del paciente.",
-                                                    ('Vértice de la cabeza' if head_first else 'Extremo de los pies') +
-                                                    ' en el borde de cabecera del tablero' +
-                                                    (f' menos {offset:g} mm' if offset else '') + '.',
+                                                    (f'Parte superior de los hombros a {offset:g} mm del borde de cabecera del tablero (como Radimetrics).'
+                                                     if by_shoulders else
+                                                     ('Vértice de la cabeza' if head_first else 'Extremo de los pies') +
+                                                     ' en el borde de cabecera del tablero' +
+                                                     (f' menos {offset:g} mm' if offset else '') + '.'),
                                                     'Centrado lateralmente en el tablero (punto medio de su anchura).',
                                                     'Apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media).']}}
         placement_status = registration['status']

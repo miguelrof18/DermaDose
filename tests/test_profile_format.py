@@ -110,3 +110,23 @@ def test_example_case_profile_extends_the_azurion_profile():
     direct = to_internal(json.loads(AZURION.read_text(encoding="utf8")), AZURION.parent)
     assert via_example["geometry"] == direct["geometry"]
     assert via_example["surface_factors"] == direct["surface_factors"]
+
+
+def test_radimetrics_emulation_profile():
+    """Perfil para comparar con Radimetrics: 5 mm de carbono, sin colchoneta, hombros a 400 mm."""
+    path = ROOT/"equipos"/"azurion_hemodinamica_1_radimetrics.json"
+    internal = to_internal(json.loads(path.read_text(encoding="utf8")), path.parent)
+    att = internal["table_attenuation"]
+    assert att["thickness_mm"] == 5 and att["density_g_cm3"] == 1.78 and "mattress" not in att
+    table = internal["geometry"]["table_calibration"]
+    assert table["phantom_anchor"] == "shoulders"
+    assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
+    readings = table["radimetrics"]["other_readings_mm"]
+    assert readings["shoulder_to_head"] == 400 and readings["colchoneta_bajo_carga"] == 0
+    assert internal["factors"]["cf"]["value"] == 1.0
+    assert internal["geometry"]["source_to_isocenter_mm"] == 810       # heredado de la sala
+
+
+def test_phantom_anchor_is_checked():
+    with pytest.raises(InputError, match="phantom_anchor"):
+        to_internal({"extends": "generico", "patient": {"phantom_anchor": "pies"}})

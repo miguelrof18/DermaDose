@@ -69,8 +69,9 @@ def test_tres_modelos_de_mesa():
         t[m] = lambda **c: float(f.evaluate(**{"kvp": 70, "filtration_mm_cu": .4, "table_angle_deg": 0.,
                                                 "field_area_cm2": 300., **c}))
         t[m] = (t[m](), t[m](field_area_cm2=100.), t[m](field_area_cm2=5e4))
-    assert abs(t["chr"][0] - .80) < 2e-3 and t["chr"][0] == t["chr"][1]
-    assert abs(t["chr_campo"][0] - .80) < 2e-3 and t["chr_campo"][1] < t["chr_campo"][0] < t["chr_campo"][2]
+    # 4 mm de carbono + 65 mm de colchoneta (0,05 g/cm3) a 70 kV y 0,4 mm Cu: T0 ≈ 0,816
+    assert abs(t["chr"][0] - .816) < 2e-3 and t["chr"][0] == t["chr"][1]
+    assert abs(t["chr_campo"][0] - .816) < 2e-3 and t["chr_campo"][1] < t["chr_campo"][0] < t["chr_campo"][2]
     assert abs(t["delorenzo"][0] - .848) < 2e-3
     assert abs(float(delorenzo_angle(85.)) - float(delorenzo_angle(80.))) < 1e-12   # sin salto a 1
 

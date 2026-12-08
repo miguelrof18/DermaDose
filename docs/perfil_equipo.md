@@ -34,7 +34,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `hvl_measured` | Lista de `{kvp, cu_mm, hvl_mm_al}`. Sin `fixed_filtration_mm_al`, las CHR sin Cu fijan el aluminio y las con Cu lo comprueban (ver [Caracterizar el haz de una sala](#caracterizar-el-haz-de-una-sala)). Siempre se comparan con las tablas usadas; una diferencia mayor del 5 % da un aviso. | — |
 | | `spectral_dataset` | Carpeta de tablas de B y f propias, relativa al perfil (la escribe `--caracterizar --tablas`). | Una del paquete con el mismo ánodo y Al; si no hay, se generan para el tubo y se guardan en caché (requiere SpekPy) |
 | `calibration` | `cf` | Número, o lista `[{kvp, cf}]`. | 1,0 |
-| `table` | `size_mm` | Largo, ancho y espesor del tablero. | `[2500, 500, 30]` |
+| `table` | `size_mm` | Largo, ancho y espesor del tablero. Si `transmission.thickness_mm` existe, el espesor de la mesa es ese, también para la geometría. | `[2500, 500, 30]` |
 | | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m dermadose.calibrar_mesa` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
 | | `reference` | `{isocenter_on_table_mm, readings_mm}`: el isocentro en el tablero para unas lecturas. | Se estima (técnica isocéntrica) |
 | | `aluminium_fallback` (bloque `dosimetry`) | Con `benmakhlouf_2011`: `nearest_family` usa la familia de Al más próxima que cubra el cobre del evento si el Al fijo más el del RDSR no está tabulado; `none` rechaza el evento. | `nearest_family` en el perfil genérico |
@@ -42,6 +42,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
+| | `phantom_anchor` | Parte del maniquí ICRP que se alinea con el borde de cabecera: `head` (vértice de la cabeza, a `head_from_head_edge_mm`) o `shoulders` (parte superior de los hombros, a `shoulders_from_head_edge_mm`, como Radimetrics). Con los pies primero, siempre los pies. | `head` |
 | `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
 | | `scatter_kernel` | `true` o `{margin_mm, grid_mm, length_cm}`: reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
 

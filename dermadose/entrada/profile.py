@@ -36,7 +36,7 @@ FIELDS = {
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
-    "patient": {"posture", "shoulders_from_head_edge_mm", "head_from_head_edge_mm"},
+    "patient": {"posture", "shoulders_from_head_edge_mm", "head_from_head_edge_mm", "phantom_anchor"},
     "dosimetry": {"surface_factors", "scatter_kernel", "aluminium_fallback"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
@@ -103,6 +103,19 @@ def load_with_parents(data: dict, base_directory: Path, _depth: int = 0, *, incl
         base.pop("extends", None)
         return _merge(base, own) if include_generic else own
     return _merge(load_with_parents(base, path.parent, _depth + 1, include_generic=include_generic), own)
+
+
+def _phantom_anchor(patient: dict) -> str:
+    """Qué parte del maniquí se alinea con el borde de cabecera del tablero.
+
+    'head' (por defecto): el vértice de la cabeza, a head_from_head_edge_mm del borde.
+    'shoulders': la parte superior de los hombros, a shoulders_from_head_edge_mm del borde
+    (la opción «shoulder to table head distance» de Radimetrics).
+    """
+    anchor = str(_value(patient.get("phantom_anchor", "head"))).lower()
+    if anchor not in ("head", "shoulders"):
+        raise InputError("Perfil: patient.phantom_anchor debe ser 'head' o 'shoulders'.")
+    return anchor
 
 
 def _check_fields(profile: dict) -> None:
@@ -315,6 +328,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         "id": f"{dev.get('name', 'equipo')}-mesa", "name": f"Mesa de {dev.get('name', 'equipo')}",
         "source": "perfil de equipo (formato simplificado)",
         "length_mm": size[0], "width_mm": size[1], "thickness_mm": size[2],
+        "phantom_anchor": _phantom_anchor(pat),
         "positive_primary_detector": "left" if signs[0] == 1 else "right",
         "positive_secondary_detector": "cranial" if signs[1] == 1 else "caudal",
         "motion_matrix_i_per_mm": _value(tab["readings_to_motion"]),
@@ -390,6 +404,10 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
                            + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
     else:
         carbon = _positive(_value(tr["thickness_mm"]), "table.transmission.thickness_mm")
+        # El espesor declarado es el de la mesa: la geometría (qué rayos la cruzan) usa el mismo,
+        # no el tercer valor de size_mm.
+        table["thickness_mm"] = carbon
+        table["thickness_source"] = "table.transmission.thickness_mm"
         attenuation.update(thickness_mm=carbon, identifier=f"HVL-CARBON-{carbon:g}MM",
                            provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
                            + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
