@@ -46,6 +46,6 @@ def test_xcat_en_catalogo():
 def test_colchoneta_conserva_masa_por_area():
     from dermadose.haz.table_attenuation import mattress_transmission, transmission
     libre = float(mattress_transmission(6.32, 65, .05))
-    comprimida = float(transmission(6.32, 39, .05*65/39, material="polyurethane"))
+    comprimida = float(transmission(6.32, 39, density_g_cm3=.05*65/39, material="polyurethane"))
     assert abs(libre - comprimida) < 1e-12 and 0.9 < libre < 0.96
     assert 0.80 < float(transmission(6.32, 6.)) < 0.83
