@@ -189,7 +189,7 @@ def _leer_rdsr(path: Path | None) -> dict:
     out["regiones"] = [r for r, _ in regiones.most_common() if r]
     out["medicos"] = medicos
     out["protocolos"] = [p for p, _ in protocolos.most_common()]
-    for campo, clave in (("PatientID", "paciente"), ("PatientSex", "sexo"), ("PatientAge", "edad"),
+    for campo, clave in (("PatientID", "paciente"), ("PatientSex", "sexo"), ("PatientAge", "edad"), ("PatientWeight", "peso"),
                          ("StationName", "estacion"), ("StudyDescription", "estudio"),
                          ("PerformedProcedureStepDescription", "estudio"),
                          ("Manufacturer", "fabricante"), ("ManufacturerModelName", "modelo"),
@@ -653,14 +653,29 @@ def _texto(v):
     return v if v not in (None, "") else NO_CONSTA
 
 
+def _numero_es(valor):
+    """Peso en texto con coma decimal y sin ceros sobrantes; None si no es un número."""
+    if valor in (None, ""):
+        return None
+    try:
+        x = float(str(valor).replace(",", "."))
+    except ValueError:
+        return None
+    return f"{x:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
 def _identificacion(caso, datos):
     r, ev = caso["rdsr"], caso["eventos"]
     tiempos = sorted(e["t"] for e in ev if e["t"])
     fecha = f"{tiempos[0]:%d/%m/%Y}" if tiempos else NO_CONSTA
     horas = f"{tiempos[0]:%H:%M}" if tiempos else NO_CONSTA
-    sexo = datos.get("sexo") or {"M": "Varón", "F": "Mujer", "O": "Otro"}.get(r.get("sexo", ""), r.get("sexo"))
+    from dermadose.entrada.paciente import sexo as _sexo
+    bruto = datos.get("sexo") or r.get("sexo")
+    sexo = {"M": "Varón", "F": "Mujer"}.get(_sexo(bruto), bruto)
     edad = datos.get("edad") or r.get("edad")
-    edad = None if edad is None else str(edad)
+    edad = None if edad in (None, "") else str(edad).strip()
+    if edad and edad.replace(",", ".").replace(".", "", 1).isdigit():
+        edad = f"{edad} años"
     if edad and edad[-1] in "YMWD" and edad[:-1].isdigit():
         edad = f"{int(edad[:-1])} " + {"Y": "años", "M": "meses", "W": "semanas", "D": "días"}.get(edad[-1], "")
     regiones = datos.get("region") or ", ".join(REGIONES.get(x.lower(), x) for x in r.get("regiones", [])) or None
@@ -671,8 +686,10 @@ def _identificacion(caso, datos):
         procedimiento = "; ".join(p for p in partes if p) or None
     perfil = (caso["equipo"].get("_profile") or {}).get("device") or {}
     medico = datos.get("medico") or ", ".join(r.get("medicos", [])) or r.get("medico_cabecera")
-    return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.34), ("Sexo", _texto(sexo), 0.16),
-             ("Edad", _texto(edad), 0.14), ("Fecha", fecha, 0.16), ("Hora de inicio", horas, 0.20)],
+    peso = _numero_es(datos.get("peso") or r.get("peso"))
+    return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.28), ("Sexo", _texto(sexo), 0.12),
+             ("Edad", _texto(edad), 0.13), ("Peso", _texto(peso and f"{peso} kg"), 0.13), ("Fecha", fecha, 0.15),
+             ("Hora de inicio", horas, 0.19)],
             [("Tipo de procedimiento", _texto(procedimiento), 0.66), ("Región anatómica", _texto(regiones), 0.34)],
             [("Profesional responsable", _texto(medico), 1.0)]]
 
@@ -1047,7 +1064,7 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
     return _escribir(caso, resultados, salida, centro or completos.get("centro"), completos)
 
 
-CAMPOS_DATOS = ("paciente", "sexo", "edad", "procedimiento", "nrd", "region", "medico", "sala", "centro")
+CAMPOS_DATOS = ("paciente", "sexo", "edad", "peso", "talla", "procedimiento", "nrd", "region", "medico", "sala", "centro")
 
 
 def leer_datos_informe(resultados) -> dict:

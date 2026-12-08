@@ -188,9 +188,14 @@ def test_measured_board_and_missing_references(tmp_path):
     with pytest.raises(InputError, match="113751.113753"):
         normalize(only_iso, eq)
     ev = normalize(read_rdsr(path).events[0], eq)
-    for code, value in (("113754", 10), ("113759", M0[0] + 1)):
-        with pytest.raises(InputError, match=code):
-            eq.validate_event(replace(ev, original={**ev.original, "table_motion": {code: [value]}}), "free_air")
+    with pytest.raises(InputError, match="113759"):
+        eq.validate_event(replace(ev, original={**ev.original, "table_motion": {"113759": [M0[0] + 1]}}), "free_air")
+    # Inclinación o giro de la mesa: aviso, no error.
+    tilted = replace(ev, original={**ev.original, "table_motion": {"113754": [10.]}})
+    eq.validate_event(tilted, "free_air")
+    from dermadose.entrada.rdsr import table_angle_warnings
+    assert "inclinación cabeza-pies hasta 10.0°" in table_angle_warnings([tilted, ev])[0]
+    assert table_angle_warnings([ev]) == []
     with pytest.raises(InputError, match="Plano"):
         eq.geometry_for("113621")
     registration["frame_of_reference_uid"] = "2.25.999"

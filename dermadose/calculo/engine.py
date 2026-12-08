@@ -84,6 +84,11 @@ class Calculation:
 GEOMETRY_CACHE_BYTES = 256 * 2**20
 
 
+def _table_angle_warnings(events):
+    from dermadose.entrada.rdsr import table_angle_warnings
+    return table_angle_warnings(events)
+
+
 def _projection_bytes(geo: Projection) -> int:
     return int(sum(getattr(geo, name).nbytes for name in (
         "visible_mask", "distance_mm", "table_intersection_mask", "table_angle_deg", "field_area_cm2",
@@ -614,6 +619,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         "assumptions": [_collimation_assumption(events) + "; perfil uniforme salvo beam_profile calibrado",
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
+                        *_table_angle_warnings(events),
                         "Mapa calculado sobre puntos de superficie; sin transporte Monte Carlo"] + (
                             [("Malla de caras de resolución desigual. La precisión física del registro requiere verificación independiente."
                               if equipment.registered_frames else

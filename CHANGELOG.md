@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.17.0 · diciembre de 2026
+
+- Datos del paciente: edad, sexo, peso y talla se leen del RDSR (cabecera DICOM y plantilla TID 10030) y de `datos_informe.json` (campos nuevos `peso` en kg y `talla` en cm), que prevalece porque los RDSR anonimizados suelen venir sin ellos. Cada valor guarda su origen en `seleccion_entrada.json` (`patient`). El informe muestra el peso junto al sexo y la edad.
+- Elección del maniquí antropomórfico según el paciente: `--mesh auto` (u opción 3 del modo interactivo). Se buscan maniquíes (STL + JSON con anclaje de hombros y bloque `maniqui`: sexo, intervalo de edad, peso y talla) en `dermadose/data`, en `--maniquies CARPETA` y en `DERMADOSE_MANIQUIES`; se elige por edad, después por sexo y por último el más próximo en peso y talla. La elección, sus criterios y los avisos quedan en `seleccion_entrada.json` (`phantom_selection`). Véase `docs/maniquies.md`.
+- Mesa inclinada o girada (DCM 113754–113756, 128763–128765): ya no detiene el cálculo. Se calcula con el tablero nivelado y sin giro y se avisa en la consola, en `rdsr_warnings` y en las hipótesis de `resultados.json`, con el número de eventos afectados y el ángulo máximo. Un movimiento de la mesa durante la exposición sigue deteniéndolo.
+
 ## 0.16.2 · diciembre de 2026
 
 - Anexo del informe: comparación con los niveles de referencia para diagnóstico (NRD) españoles de cardiología intervencionista de adultos (Sánchez et al., Phys Med 2020): PKA, Ka,r, tiempo de fluoroscopia e imágenes adquiridas frente al NRD de coronariografía (39 Gy·cm², 530 mGy, 6,7 min, 760 imágenes) o de ICP (78 Gy·cm², 1300 mGy, 15 min, 1300 imágenes). Solo aparece cuando el tipo de procedimiento se reconoce (`procedimiento` o `nrd` en `datos_informe.json`, `--procedimiento`, o la descripción del estudio en el RDSR); la referencia se añade entonces a la lista.
