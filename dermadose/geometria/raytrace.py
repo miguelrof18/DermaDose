@@ -60,12 +60,39 @@ def visible_faces(vertices, faces, face_normals, source_mm, target_faces, *,
     if np.any(target_depth <= 0):
         return None
     tri = np.flatnonzero(facing)
+    # A triangle that lies entirely farther from the source than every target cannot
+    # occlude any of them (an occluder is on the source-target segment). Dropping
+    # those keeps far parts of a whole-body mesh (legs, arms) from straddling the
+    # focal plane and disabling the projective test.
+    dist_v = np.linalg.norm(relative, axis=1)
+    corners_t = relative[faces[tri]]
+    edge = np.max(np.linalg.norm(corners_t - np.roll(corners_t, 1, axis=1), axis=2), axis=1)
+    reach = float(np.linalg.norm(centroid, axis=1).max())
+    tri = tri[dist_v[faces[tri]].min(axis=1) - edge <= reach]
     tri_depth = depth_v[faces[tri]]
     scale = float(np.max(np.abs(depth_v)))
     eps_depth = 1e-9*scale
     in_front = tri_depth.max(axis=1) > eps_depth
-    if np.any(in_front & (tri_depth.min(axis=1) <= eps_depth)):
-        return None  # a source-facing triangle straddles the focal plane
+    straddle = in_front & (tri_depth.min(axis=1) <= eps_depth)
+    if np.any(straddle):
+        # A triangle that reaches the focal plane is ~90° off the beam axis; it can only
+        # occlude a target if it enters the cone of the targets. Its angular radius seen
+        # from the source is bounded by asin(edge / nearest distance).
+        unit = axis/np.linalg.norm(axis)
+        cone = float(np.max(np.arccos(np.clip((centroid/np.linalg.norm(centroid, axis=1)[:, None]) @ unit, -1, 1))))
+        sel = np.flatnonzero(straddle)
+        corners_s = relative[faces[tri[sel]]]
+        cen = corners_s.mean(axis=1)
+        dcen = np.linalg.norm(cen, axis=1)
+        dmin = np.linalg.norm(corners_s, axis=2).min(axis=1)
+        edge_s = np.max(np.linalg.norm(corners_s - np.roll(corners_s, 1, axis=1), axis=2), axis=1)
+        theta = np.arccos(np.clip((cen @ unit)/np.maximum(dcen, 1e-12), -1, 1))
+        radius = np.arcsin(np.clip(edge_s/np.maximum(dmin, 1e-12), 0, 1))
+        outside = (dmin > 0) & (theta - radius > cone + 1e-6)
+        if not np.all(outside):
+            return None  # a source-facing triangle straddles the focal plane inside the beam
+        keep_tri = np.ones(len(tri), dtype=bool); keep_tri[sel] = False
+        tri, tri_depth, in_front = tri[keep_tri], tri_depth[keep_tri], in_front[keep_tri]
     tri = tri[in_front & (tri_depth.min(axis=1) < target_depth.max())]
     # Central projection of vertices and targets onto the plane w = 1.
     tu = (centroid @ a)/target_depth
