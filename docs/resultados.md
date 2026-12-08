@@ -8,13 +8,13 @@ Desde la versión 0.21.0 cada caso deja sus resultados en `CASO/resultados/`, co
 | `informe_dosimetrico.pdf` | Informe para la historia clínica |
 | `resumen.json` | Métricas principales en un nivel (la fila del caso en la base) |
 | `eventos.csv` | Un evento por fila: Ka,r, PKA, dosis máxima y dosis en el punto de la PSD |
+| `histograma_dosis_area.csv` | Histograma dosis-área acumulado: área que recibe al menos cada nivel de dosis (también en la tabla `hda` de la base y en `figuras/histograma_dosis_area.png`) |
 | `mapa_dosis.npz` | Mapa acumulado (float32) y malla (vértices y caras); `dermadose.salida.archivos.cargar_mapa` recupera puntos, normales y áreas |
 | `figuras/` | `mapa_3d.png`, `histograma_dosis_area.png` |
 | `auditoria/` | `resultados.json.gz` (todas las métricas, hipótesis y trazabilidad), `configuracion_efectiva.json`, `seleccion_entrada.json`, `diagnostico_geometria.json` |
 | `mapa_3d_interactivo.html` | Solo con `--visor` (hasta 70 MB) |
 
-Ya no se guardan los mapas de cada evento ni `RESUMEN.md`, `mapa_2d.png` o el CSV del
-histograma (sus datos están en `resultados.json.gz` y en la base).
+Ya no se guardan los mapas de cada evento, `RESUMEN.md` ni `mapa_2d.png`.
 
 ## Base SQLite
 
@@ -46,4 +46,5 @@ antiguos a la organización compacta y exportar CSV:
 python -m dermadose.base CARPETA_DE_CASOS --compactar --csv
 ```
 
-`--compactar` borra el visor HTML y los mapas por evento de los casos antiguos.
+`--compactar` borra el visor HTML y los mapas por evento de los casos antiguos; conserva el
+CSV del histograma dosis-área.

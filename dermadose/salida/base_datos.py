@@ -201,8 +201,8 @@ def compactar_resultados(resultados: Path, *, quitar_visor: bool = True) -> int:
     """Pasa una carpeta de resultados de la organización anterior a la actual. Devuelve los bytes ahorrados.
 
     Comprime resultados.json en auditoria/, mueve allí los JSON de auditoría y las figuras a figuras/,
-    reescribe el mapa en float32 sin los mapas por evento y quita RESUMEN.md, mapa_2d.png, el CSV del
-    histograma y, con ``quitar_visor``, el visor HTML (se regenera recalculando con --visor).
+    reescribe el mapa en float32 sin los mapas por evento y quita RESUMEN.md, mapa_2d.png y, con
+    ``quitar_visor``, el visor HTML (se regenera recalculando con --visor).
     """
     from dermadose.salida.archivos import AUDITORIA, FIGURAS, escribir_json
     import json as _json
@@ -219,7 +219,7 @@ def compactar_resultados(resultados: Path, *, quitar_visor: bool = True) -> int:
     for n in ("mapa_3d.png", "histograma_dosis_area.png"):
         if (resultados/n).is_file():
             (resultados/n).replace(resultados/FIGURAS/n)
-    for n in ("RESUMEN.md", "mapa_2d.png", "histograma_dosis_area.csv") + (("mapa_3d_interactivo.html",) if quitar_visor else ()):
+    for n in ("RESUMEN.md", "mapa_2d.png") + (("mapa_3d_interactivo.html",) if quitar_visor else ()):
         if (resultados/n).is_file():
             (resultados/n).unlink()
     npz = resultados/"mapa_dosis.npz"
@@ -261,7 +261,7 @@ def main(argv=None) -> int:
     p.add_argument("--csv", action="store_true", help="Exportar también las tablas a CSV en la carpeta")
     p.add_argument("--compactar", action="store_true",
                    help="Pasar antes los resultados antiguos a la organización compacta (borra el visor HTML, "
-                        "los mapas por evento, RESUMEN.md, mapa_2d.png y el CSV del histograma)")
+                        "los mapas por evento, RESUMEN.md y mapa_2d.png)")
     a = p.parse_args(argv)
     carpeta = a.carpeta.resolve()
     base = a.base or carpeta/NOMBRE_BASE

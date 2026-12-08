@@ -41,8 +41,7 @@ def save_results(calculation: Calculation, directory: str | Path, *, audit: dict
         writer.writeheader()
         writer.writerows(rows)
     # Ficheros de la organización anterior que ya no se escriben: se retiran para no mezclar versiones.
-    for old in ("resultados.json", "RESUMEN.md", "mapa_2d.png", "mapa_3d.png", "histograma_dosis_area.csv",
-                "histograma_dosis_area.png") + (() if viewer else ("mapa_3d_interactivo.html",)):
+    for old in ("resultados.json", "RESUMEN.md", "mapa_2d.png", "mapa_3d.png", "histograma_dosis_area.png") + (() if viewer else ("mapa_3d_interactivo.html",)):
         if (directory/old).is_file():
             (directory/old).unlink()
     import matplotlib
@@ -86,6 +85,11 @@ def save_results(calculation: Calculation, directory: str | Path, *, audit: dict
         plt.close(fig)
     from dermadose.salida.interactive import save_interactive
     histogram = calculation.summary["surface_metrics"]["cumulative_dose_area_histogram"]
+    dah_path = directory/"histograma_dosis_area.csv"
+    with dah_path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["dose_threshold_gy", "area_at_least_cm2"])
+        writer.writerows(zip(histogram["dose_gy"], histogram["area_at_least_cm2"]))
     fig, axis = plt.subplots(figsize=(7, 4))
     areas = list(histogram["area_at_least_cm2"])
     # At 0+, restrict plotting to irradiated area. CSV retains A(D>=0).
@@ -96,7 +100,7 @@ def save_results(calculation: Calculation, directory: str | Path, *, audit: dict
     dah_image = directory/FIGURAS/"histograma_dosis_area.png"
     fig.savefig(dah_image, dpi=150); plt.close(fig)
     files = {"summary": json_path, "numeric_map": raw_path, "events": csv_path, "map_3d": map3_path,
-             "dose_area_plot": dah_image}
+             "dose_area_csv": dah_path, "dose_area_plot": dah_image}
     if viewer:
         interactive_path = directory/"mapa_3d_interactivo.html"
         save_interactive(calculation, interactive_path)

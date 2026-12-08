@@ -2,7 +2,7 @@
 
 ## 0.21.0 · diciembre de 2026
 
-- Resultados compactos y organizados (`docs/resultados.md`): en `resultados/` quedan el informe PDF, `resumen.json`, `eventos.csv` (ahora con la dosis de cada evento en el punto de la PSD) y `mapa_dosis.npz`; las figuras en `figuras/` y la trazabilidad en `auditoria/` (`resultados.json.gz` comprimido y los JSON de configuración, selección y diagnóstico). El mapa se guarda en float32 y, con malla, solo con vértices y caras; ya no se guardan los mapas de cada evento. Caso real con TC: de 107 MB a 5,7 MB.
+- Resultados compactos y organizados (`docs/resultados.md`): en `resultados/` quedan el informe PDF, `resumen.json`, `eventos.csv` (ahora con la dosis de cada evento en el punto de la PSD), `histograma_dosis_area.csv` y `mapa_dosis.npz`; las figuras en `figuras/` y la trazabilidad en `auditoria/` (`resultados.json.gz` comprimido y los JSON de configuración, selección y diagnóstico). El mapa se guarda en float32 y, con malla, solo con vértices y caras; ya no se guardan los mapas de cada evento. Caso real con TC: de 107 MB a 5,7 MB.
 - El visor 3D interactivo solo se genera con `--visor` (en `dermadose.caso` y `dermadose.lote`); `--open-viewer` lo genera y lo abre. La demostración lo sigue generando.
 - Base SQLite común (`dermadose.sqlite` en la carpeta de los casos, o `--base`): tablas `casos`, `eventos` y `hda` y vista `v_seguimiento`; cada caso se añade o sustituye al terminar. `python -m dermadose.base CARPETA [--compactar] [--csv]` la reconstruye, pasa los casos antiguos a la organización nueva y exporta CSV.
 - Las lecturas (informe, validación de mapas, comparación de maniquíes) aceptan la organización nueva y la anterior.
