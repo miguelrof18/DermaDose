@@ -117,11 +117,10 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     from dermadose.entrada.paciente import datos_paciente, leer_datos_caso
     patient_data = datos_paciente(dicom, leer_datos_caso(folder))
     if interactive and mesh is None:
-        answer = input_fn('Superficie: 1 = maniquí ICRP adulto según el sexo del paciente, '
-                          '2 = malla propia de la carpeta, 3 = maniquí XCAT (pruebas): ').strip()
-        if answer not in ('1', '2', '3'):
-            raise ExampleError('Seleccione 1, 2 o 3.')
-        mesh = {'1': 'icrp', '2': 'patient', '3': 'xcat'}[answer]
+        answer = input_fn('Superficie: 1 = Maniquí ICRP, 2 = malla propia de la carpeta: ').strip()
+        if answer not in ('1', '2'):
+            raise ExampleError('Seleccione 1 o 2.')
+        mesh = {'1': 'icrp', '2': 'patient'}[answer]
     if mesh in ('icrp', 'fantoma', 'maniqui'):
         mesh = 'auto'
     phantom_selection = None
