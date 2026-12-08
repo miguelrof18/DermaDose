@@ -17,6 +17,11 @@ hombre, con aviso. El XCAT queda solo para pruebas y la demostración (`--mesh x
   17 mm por debajo de las nalgas y, si apoyaran ellas, la espalda flotaría sobre la
   colchoneta. Se ignora además el 1 cm² más profundo, como en la comprobación de apoyo.
 
+Con `patient.phantom_anchor: "shoulders"` el maniquí se ancla por la parte superior de los hombros
+(el punto `posterior_shoulder_midline_mm` de su JSON) a `patient.shoulders_from_head_edge_mm` del borde
+de cabecera, en lugar de por la cabeza. Es como coloca Radimetrics sus maniquíes cuando se configura la
+«shoulder to table head distance»; lo usa el perfil `equipos/azurion_hemodinamica_1_radimetrics.json`.
+
 Con la TC del paciente se mantiene la colocación por `registro_tc.json` o por el punto diana.
 
 ## Datos del paciente

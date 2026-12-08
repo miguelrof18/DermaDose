@@ -42,6 +42,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
+| | `phantom_anchor` | Parte del maniquí ICRP que se alinea con el borde de cabecera: `head` (vértice de la cabeza, a `head_from_head_edge_mm`) o `shoulders` (parte superior de los hombros, a `shoulders_from_head_edge_mm`, como Radimetrics). Con los pies primero, siempre los pies. | `head` |
 | `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
 | | `scatter_kernel` | `true` o `{margin_mm, grid_mm, length_cm}`: reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
 

@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.22.0 · diciembre de 2026
+
+- Nuevo perfil `equipos/azurion_hemodinamica_1_radimetrics.json` para comparar DermaDose con el módulo de dosis máxima en piel de Radimetrics (Bayer) en el Azurion. Sigue el documento técnico de Bayer (G.COM.RI.11.2016.0815, 2016) con la configuración de Radimetrics de la sala (hoja «Calibración Radimetrics» de Caracterizacion_Azurion.xlsx): mesa de 30 mm de fibra de carbono (1,78 g/cm³) con T = exp(−μ(CHR)·ρ·d) y d = 30 mm/cos θ, sin colchoneta (ni atenuación ni espesor bajo el paciente), maniquí apoyado en el tablero con la parte superior de los hombros a 400 mm de la cabecera y sin factor de calibración del Ka,r. Hereda del perfil de la sala el haz (mismas CHR que la tabla de Radimetrics) y la geometría de la mesa. Sin núcleo de dispersión.
+- `patient.phantom_anchor` en el perfil: `"head"` (por defecto, vértice de la cabeza en el borde de cabecera) o `"shoulders"` (parte superior de los hombros a `shoulders_from_head_edge_mm` del borde, como la opción «shoulder to table head distance» de Radimetrics). Con los pies primero se mantiene el anclaje por los pies.
+- Caso del maniquí ICRP AM (RDSR anonimizado de 99 eventos, Ka,r 538 mGy): PSD 442 mGy con el perfil de la sala y 195 mGy con el de Radimetrics. La diferencia la da casi toda la mesa: 30 mm de carbono transmiten 0,31–0,39 según la CHR, frente a T0 = 0,80 medida con mesa y colchoneta.
+
 ## 0.21.0 · diciembre de 2026
 
 - Resultados compactos y organizados (`docs/resultados.md`): en `resultados/` quedan el informe PDF, `resumen.json`, `eventos.csv` (ahora con la dosis de cada evento en el punto de la PSD), `histograma_dosis_area.csv` y `mapa_dosis.npz`; las figuras en `figuras/` y la trazabilidad en `auditoria/` (`resultados.json.gz` comprimido y los JSON de configuración, selección y diagnóstico). El mapa se guarda en float32 y, con malla, solo con vértices y caras; ya no se guardan los mapas de cada evento. Caso real con TC: de 107 MB a 5,7 MB.

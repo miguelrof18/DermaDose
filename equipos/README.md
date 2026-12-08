@@ -6,6 +6,7 @@ calibración del kerma, la mesa y la colchoneta, y los factores dosimétricos.
 | Fichero | Qué es |
 |---|---|
 | `azurion_hemodinamica_1.json` | Philips Azurion 7 M20 de Hemodinámica 1, con el origen de cada dato. |
+| `azurion_hemodinamica_1_radimetrics.json` | El mismo Azurion modelado como Radimetrics (Bayer): mesa de 30 mm de carbono sin colchoneta, hombros a 400 mm de la cabecera y sin calibración del Ka,r. Solo para comparar con Radimetrics, no para la dosis de referencia. |
 | `plantilla_equipo.json` | Plantilla para una sala nueva: todos los campos con su valor por defecto y una nota `_ayuda` en cada bloque. |
 
 ## Sala nueva
