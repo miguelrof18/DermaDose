@@ -40,6 +40,9 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
     events = report.events
     # Device labels are recorded, but the chosen configuration always applies.
     device_match = equipment.matches_device(report.manufacturer, report.model)
+    if not quiet:
+        for warning in report.warnings:
+            _console("AVISO: " + warning)
     destination.mkdir(parents=True, exist_ok=True)
     def save_geometry_diagnostic(diagnostic):
         (destination / "diagnostico_geometria.json").write_text(

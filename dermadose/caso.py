@@ -65,7 +65,8 @@ def choose(paths, label, requested=None, interactive=False, input_fn=input):
 
 def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
                     interactive=False, input_fn=input,
-                    data_directory=None, table_calibration=None, ct_registration=None, pad_mm=None):
+                    data_directory=None, table_calibration=None, ct_registration=None, pad_mm=None,
+                    phantom_dirs=()):
     """Select the inputs of a case folder; placement is resolved in ``place_patient``."""
     folder = Path(folder).resolve()
     if not folder.is_dir():
@@ -109,24 +110,38 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
                            'y retire la copia antigua de la carpeta del caso.')
     dicom = choose([p for p in entries if p.suffix.lower()=='.dcm'], 'RDSR (.dcm)', local(rdsr), interactive, input_fn)
     candidates = [p for p in entries if p.suffix.lower()=='.stl']
+    from dermadose.entrada.paciente import datos_paciente, leer_datos_caso
+    patient_data = datos_paciente(dicom, leer_datos_caso(folder))
     if interactive and mesh is None:
-        answer = input_fn('Superficie: 1 = maniquí XCAT, 2 = malla propia de la carpeta: ').strip()
-        if answer not in ('1', '2'):
-            raise ExampleError('Seleccione 1 o 2.')
-        mesh = 'xcat' if answer == '1' else 'patient'
-    use_xcat = mesh == 'xcat'
-    if use_xcat:
+        answer = input_fn('Superficie: 1 = maniquí XCAT, 2 = malla propia de la carpeta, '
+                          '3 = maniquí elegido según edad, sexo y peso del paciente: ').strip()
+        if answer not in ('1', '2', '3'):
+            raise ExampleError('Seleccione 1, 2 o 3.')
+        mesh = {'1': 'xcat', '2': 'patient', '3': 'auto'}[answer]
+    phantom_selection = None
+    if mesh == 'auto':
+        from dermadose.geometria.maniquies import elegir
+        try:
+            phantom_selection = elegir(patient_data, phantom_dirs)
+        except ValueError as exc:
+            raise ExampleError(str(exc)) from exc
+        for warning in phantom_selection['avisos']:
+            print('AVISO: ' + warning)
+        print(f"Maniquí elegido: {phantom_selection['nombre']} ({'; '.join(phantom_selection['criterios'])}).")
+    use_phantom = mesh in ('xcat', 'auto')
+    if use_phantom:
         if ct_registration is not None:
             raise ExampleError('El registro TC pertenece a la malla propia.')
-        selected = resources/'xcat_wholebody_body.stl'
+        selected = Path(phantom_selection['stl']) if phantom_selection else resources/'xcat_wholebody_body.stl'
     else:
         selected = choose(candidates, 'malla STL del paciente', local(mesh) if mesh not in (None, 'patient') else None, interactive, input_fn)
     selected = selected.resolve()
     if not selected.is_file():
         raise ExampleError(f'No existe la malla: {selected}')
+    phantom_name = (phantom_selection['nombre'] if phantom_selection else 'XCAT50') if use_phantom else selected.stem
     previous = data.get('patient', {})
     # The registration defines units, axes and origin of the surface (CT LPS, mm).
-    data['patient'] = {'type': 'mesh', 'mesh_path': str(selected), 'phantom_name': 'XCAT50' if use_xcat else selected.stem,
+    data['patient'] = {'type': 'mesh', 'mesh_path': str(selected), 'phantom_name': phantom_name,
                        'resolution_mm': previous.get('resolution_mm', 5), 'thickness_mm': previous.get('thickness_mm', 220),
                        **{k: previous[k] for k in ('mesh_max_edge_mm', 'mesh_refinement_roi_mm', 'mesh_max_faces') if k in previous}}
     data.pop('phantom', None)  # legacy blocks must not replace the selected STL
@@ -134,7 +149,7 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     if table_calibration is not None:
         geometry['table_calibration'] = str(Path(table_calibration).resolve())
     registration_file = None
-    if not use_xcat:
+    if not use_phantom:
         if ct_registration is not None:
             registration_file = Path(ct_registration).resolve()
         elif (folder/'registro_tc.json').is_file():
@@ -157,7 +172,9 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         sf['dataset_directory'] = str(directory.resolve())
     audit = dict(source_config=str(config_path), source_config_sha256=sha256(config_path.read_bytes()).hexdigest(),
                  rdsr=str(dicom), mesh=str(selected), mesh_sha256=digest,
-                 mesh_choice='xcat' if use_xcat else 'patient_stl',
+                 mesh_choice='xcat' if use_phantom else 'patient_stl',
+                 phantom=phantom_name if use_phantom else None, phantom_selection=phantom_selection,
+                 patient=patient_data,
                  registration_file=None if registration_file is None else str(registration_file),
                  pad_mm=None if pad_mm is None else float(pad_mm),
                  dataset_directory=sf.get('dataset_directory'))
@@ -255,16 +272,17 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         pad, pad_source = mattress()
         distance, distance_source = shoulders()
         anchor = np.asarray(metadata['posterior_shoulder_midline_mm'], dtype=float)
+        phantom = audit.get('phantom') or 'XCAT50'
         registration = {'mesh_sha256': audit['mesh_sha256'], 'anchor_ct_lps_mm': anchor.tolist(),
                         'anchor_table_mm': [0., -pad, -distance], 'rotation_table_from_ct': rotation.tolist(),
                         'anchor_definition': 'posterior_shoulder_midline', 'status': 'estimated_xcat_shoulder_anchor',
                         'estimate': {'method': 'xcat_posterior_shoulder_anchor', 'mattress_mm': pad,
                                      'mattress_source': pad_source, 'shoulder_distance_mm': distance,
                                      'shoulder_distance_source': distance_source, 'intervention_pose': pose,
-                                     'hypotheses': ['Fantoma XCAT de referencia, no la anatomía del paciente.',
+                                     'hypotheses': [f'Maniquí {phantom} de referencia, no la anatomía del paciente.',
                                                     'Línea media centrada en el tablero.']}}
         placement_status = registration['status']
-        estimates.append('M_T<-C (XCAT)')
+        estimates.append(f'M_T<-C ({phantom})')
     else:
         require_estimates('registro_tc.json')
         pad, pad_source = mattress()
@@ -313,6 +331,9 @@ def main(argv=None):
     parser.add_argument('--examples-root', type=Path)
     for name in ('config','rdsr','mesh'):
         parser.add_argument('--'+name)
+    parser.add_argument('--maniquies', type=Path, action='append', default=[],
+                        help='Carpeta adicional de maniquíes (STL + JSON con bloque «maniqui»); '
+                             'se usa con --mesh auto')
     parser.add_argument('--espesor-colchoneta-mm', type=float, help='Espesor efectivo de la colchoneta bajo carga')
     parser.add_argument('--distancia-hombros-mm', type=float, help='Distancia de la cabecera del tablero al plano de hombros')
     parser.add_argument('--evento-referencia', default='kerma_weighted',
@@ -341,7 +362,8 @@ def main(argv=None):
             folder = args.examples_root/('ejemplo'+number.zfill(2))
         data, audit = prepare_example(folder, config=args.config, rdsr=args.rdsr, mesh=args.mesh,
                                       interactive=args.interactive, table_calibration=args.mesa,
-                                      ct_registration=args.registro_tc, pad_mm=args.espesor_colchoneta_mm)
+                                      ct_registration=args.registro_tc, pad_mm=args.espesor_colchoneta_mm,
+                                      phantom_dirs=args.maniquies)
         from dermadose.entrada.config import Equipment
         from dermadose.entrada.rdsr import read_rdsr
         from dermadose.entrada.research_policy import prepare_events

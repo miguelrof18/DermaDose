@@ -108,16 +108,43 @@ TABLE_END_START = {"113759": "table_long", "113760": "table_lat", "113761": "tab
                    "128769": "table_x_iso", "128770": "table_y_iso", "128771": "table_z_iso"}
 
 
+TABLE_ANGLE_NAMES = {"113754": "inclinación cabeza-pies", "113755": "giro horizontal", "113756": "inclinación lateral",
+                     "128763": "inclinación cabeza-pies", "128764": "giro horizontal", "128765": "inclinación lateral"}
+
+
+def table_angle_warnings(events) -> list[str]:
+    """Avisos de mesa inclinada o girada. No detienen el cálculo: se calcula como si
+    el tablero estuviera nivelado y sin giro, y el aviso queda en los resultados."""
+    worst, count = {}, 0
+    for event in events:
+        tilted = False
+        for code, values in event.original.get("table_motion", {}).items():
+            if code not in TABLE_ANGLES:
+                continue
+            for v in values:
+                if v is not None and abs(v) > 1e-6:
+                    tilted = True
+                    name = TABLE_ANGLE_NAMES[code]
+                    worst[name] = max(worst.get(name, 0.), abs(v))
+        count += tilted
+    if not count:
+        return []
+    detail = ", ".join(f"{name} hasta {value:.1f}°" for name, value in worst.items())
+    return [f"Mesa inclinada o girada en {count} de {len(events)} eventos ({detail}). El cálculo supone el "
+            "tablero nivelado y sin giro; la dosis y su localización en esos eventos son menos fiables."]
+
+
 def check_level_stationary_table(event):
+    """La mesa no debe moverse durante la exposición. La inclinación y el giro solo avisan
+    (``table_angle_warnings``)."""
     for code, values in event.original.get("table_motion", {}).items():
         if code in TABLE_ANGLES:
-            expected = 0.
-        else:
-            start = event.original.get(TABLE_END_START[code], [])
-            expected = start[0]["value"] if start else None
+            continue
+        start = event.original.get(TABLE_END_START[code], [])
+        expected = start[0]["value"] if start else None
         if expected is None or any(v is None or not math.isclose(v, expected, rel_tol=0., abs_tol=1e-6)
                                    for v in values):
-            raise InputError(f"Evento {event.uid}: DCM {code} incompatible con el registro de mesa nivelada, sin giro y quieta durante la exposición.")
+            raise InputError(f"Evento {event.uid}: DCM {code} indica que la mesa se movió durante la exposición.")
 
 
 def filter_stack(item: Dataset, uid: str) -> tuple[float | None, list[dict], str]:
@@ -398,6 +425,7 @@ def read_rdsr(path: str | Path) -> RDSRData:
                 sum(known), total, abs_tol=1e-7, rel_tol=0.02
             ):
                 warnings.append(f"Suma por evento de {field} difiere del total acumulado; revisar alcance/planos.")
+    warnings += table_angle_warnings(events)
     return RDSRData(events, str(getattr(dataset, "Manufacturer", "")),
                     str(getattr(dataset, "ManufacturerModelName", "")),
                     sha256(path.read_bytes()).hexdigest(), totals["ka_r"], totals["kap"], tuple(warnings))
