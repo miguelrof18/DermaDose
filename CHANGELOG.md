@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.18.1 · diciembre de 2026
+
+- Perfil del Azurion: tablero de 5 mm de carbono equivalente (antes 6 mm) más la colchoneta. Total a 70 kV y 0,4 mm Cu: 0,843 × 0,935 = 0,788. Con 6 mm, los 16 casos del Azurion de Gañán Mora et al. (2024) quedaban con una diferencia media de −6,6 % (9 fuera de ±6,5 %); con 5 mm, −3,2 % (DE 2,2 %; 1 fuera de ±6,5 %, máximo 6,9 %). PSD del caso real con TC: 460 mGy (442 con 6 mm; 468 con T0 = 0,80).
+
 ## 0.18.0 · diciembre de 2026
 
 - Transmisión de la mesa a partir del espesor de carbono: `table.transmission.thickness_mm` en el perfil simplificado. T0 deja de suponerse y sale del modelo de la CHR para cada kV, filtro y ángulo. Si el perfil da `thickness_mm`, prevalece sobre un `t0` heredado.
