@@ -38,8 +38,7 @@
                            "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"},
     "reference": {"isocenter_on_table_mm": [-232.5, -155.0, -202.5], "readings_mm": [88, 694, 887],
                   "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"},
-    "transmission": {"thickness_mm": {"value": 6, "source": "Supuesto: espesor equivalente de carbono del tablero (sin colchoneta), no medido"},
-                     "mattress_density_g_cm3": {"value": 0.05, "source": "Supuesto: espuma de poliuretano sin comprimir"}},
+    "transmission": {"t0": 0.80, "kvp": 70, "cu_mm": 0.4},
     "mattress_mm": {"free": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"},
                     "loaded": 39}
   },
