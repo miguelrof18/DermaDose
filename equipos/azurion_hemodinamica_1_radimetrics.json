@@ -11,6 +11,14 @@
     }
   },
   "table": {
+    "size_mm": {
+      "value": [
+        3160,
+        500,
+        5
+      ],
+      "source": "Largo y ancho de la hoja Calibración Radimetrics (B6, C6); espesor de 5 mm, el que se configurará en Radimetrics, que usa un único espesor para la geometría de la mesa y su atenuación"
+    },
     "transmission": {
       "model": "chr",
       "thickness_mm": {
