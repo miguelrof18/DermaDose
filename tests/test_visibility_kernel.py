@@ -113,5 +113,17 @@ def test_occluded_sphere_is_hidden_and_focal_plane_falls_back():
     visible, _ = visible_faces(vertices, faces, normals, source, front)
     assert np.all(visible[front < len(f)])          # the near sphere is seen
     assert not np.any(visible[front >= len(f)])     # the far one is fully hidden behind it
-    # A source-facing triangle that reaches the focal plane disables the kernel.
-    assert visible_faces(vertices, faces, normals, np.array([0., 0., 105.]), front[:3]) is None
+    # A source-facing triangle that reaches the focal plane disables the kernel, unless it
+    # lies outside the cone of the targets (then it cannot occlude them): either way the
+    # answer must match the reference ray tracer.
+    src = np.array([0., 0., 105.])
+    result = visible_faces(vertices, faces, normals, src, front[:3])
+    if result is not None:
+        import trimesh
+        from dermadose.geometria.raytrace import first_hits
+        mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+        first, _ = first_hits(mesh, src, vertices[faces[front[:3]]].mean(axis=1))
+        assert np.array_equal(result[0], first == front[:3])
+    # Far parts of a body that cross the focal plane outside the beam no longer disable it.
+    wide = np.flatnonzero(np.einsum("ij,ij->i", normals, -(vertices[faces].mean(axis=1)-source)) > 1e-9)
+    assert visible_faces(vertices, faces, normals, source, wide) is not None
