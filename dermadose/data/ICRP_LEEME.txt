@@ -2,7 +2,10 @@ Maniquíes de referencia de malla de la ICRP, adultos (ICRP Publication 145, 202
 
 icrp145_am.stl / icrp145_af.stl: superficie externa de la piel (grupo 12200_Skin_surface)
 de MRCP_AM.obj y MRCP_AF.obj de los ficheros electrónicos de la publicación, pasada de cm
-a mm, en ejes LPS sin rotar. Cada JSON documenta la huella del OBJ de origen, el anclaje y
+a mm, en ejes LPS sin rotar, y subdividida una vez fuera del programa: bisección de las
+aristas de más de 5 mm (AM: 82 000 → 459 906 caras; AF: 76 966 → 404 836; área por
+triángulo de unos 4 mm², máximo 10,6 mm²). Conserva área y volumen; no añade detalle
+anatómico, solo puntos de cálculo. Cada JSON documenta la huella del OBJ de origen, el anclaje y
 la estatura y masa de referencia (ICRP Publication 89).
 
 Fuente: ICRP, 2020. Adult mesh-type reference computational phantoms. ICRP Publication 145.
