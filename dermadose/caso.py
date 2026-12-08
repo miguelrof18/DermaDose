@@ -9,7 +9,8 @@ hipótesis declarada que queda en configuracion_efectiva.json y en los resultado
 
 * M_T<-C: registro_tc.json (DermaDose Surface o marcas) o, si falta, estimación
   automática (postura del RDSR, punto diana del TC, colchoneta y distancia a la
-  cabecera). El XCAT usa su anclaje posterior de hombros.
+  cabecera). Los maniquíes ICRP se colocan con la cabeza en el borde del tablero,
+  centrados y apoyados en la colchoneta; el XCAT (solo pruebas), por sus hombros.
 * t_0, m_0: marcador medido del perfil de mesa o, si falta, punto diana en el
   isocentro en el evento de referencia.
 * S: perfil de mesa; una lectura sin caracterizar detiene el cálculo si cambia.
@@ -28,6 +29,9 @@ import numpy as np
 from dermadose import DATA_DIR
 from dermadose.entrada.profile import is_simple_profile, to_internal
 from dermadose.entrada.research_policy import research_policy
+
+
+TRUNK_HALF_WIDTH_MM = 150.
 
 
 class ExampleError(ValueError):
@@ -113,11 +117,13 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
     from dermadose.entrada.paciente import datos_paciente, leer_datos_caso
     patient_data = datos_paciente(dicom, leer_datos_caso(folder))
     if interactive and mesh is None:
-        answer = input_fn('Superficie: 1 = maniquí XCAT, 2 = malla propia de la carpeta, '
-                          '3 = maniquí elegido según edad, sexo y peso del paciente: ').strip()
+        answer = input_fn('Superficie: 1 = maniquí ICRP adulto según el sexo del paciente, '
+                          '2 = malla propia de la carpeta, 3 = maniquí XCAT (pruebas): ').strip()
         if answer not in ('1', '2', '3'):
             raise ExampleError('Seleccione 1, 2 o 3.')
-        mesh = {'1': 'xcat', '2': 'patient', '3': 'auto'}[answer]
+        mesh = {'1': 'icrp', '2': 'patient', '3': 'xcat'}[answer]
+    if mesh in ('icrp', 'fantoma', 'maniqui'):
+        mesh = 'auto'
     phantom_selection = None
     if mesh == 'auto':
         from dermadose.geometria.maniquies import elegir
@@ -172,7 +178,7 @@ def prepare_example(folder, *, config=None, rdsr=None, mesh=None,
         sf['dataset_directory'] = str(directory.resolve())
     audit = dict(source_config=str(config_path), source_config_sha256=sha256(config_path.read_bytes()).hexdigest(),
                  rdsr=str(dicom), mesh=str(selected), mesh_sha256=digest,
-                 mesh_choice='xcat' if use_phantom else 'patient_stl',
+                 mesh_choice=('phantom' if phantom_selection else 'xcat') if use_phantom else 'patient_stl',
                  phantom=phantom_name if use_phantom else None, phantom_selection=phantom_selection,
                  patient=patient_data,
                  registration_file=None if registration_file is None else str(registration_file),
@@ -203,7 +209,8 @@ def _mesh_vertices_lps(mesh_path, metadata):
 
 
 def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad_mm=None,
-                  shoulder_distance_mm=None, reference_event='kerma_weighted', allow_estimates=None, support_check=True):
+                  shoulder_distance_mm=None, reference_event='kerma_weighted', allow_estimates=None, support_check=True,
+                  head_offset_mm=None):
     """Resolve M_T<-C and the room reference (t_0, m_0) into ``data``; return the placement audit."""
     from dermadose.geometria.placement import (CHEST_BELOW_SHOULDERS_MM, estimate_ct_registration, estimate_room_reference,
                             pose_rotation, select_target)
@@ -267,6 +274,44 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         registration = _settings(audit['registration_file'], base, 'ct_registration')
         registration = resolve_registration_pose(registration, events, interactive=interactive, input_fn=input_fn)
         placement_status = 'explicit'
+    elif audit['mesh_choice'] == 'phantom':
+        # Maniquí: cabeza en el borde de cabecera del tablero, centrado lateral y apoyado en
+        # la colchoneta por su punto más posterior (el ajuste de apoyo lo afina).
+        require_estimates('la colocación del maniquí en el tablero')
+        pad, pad_source = mattress()
+        offset = head_offset_mm if head_offset_mm is not None else readings.get('head_to_edge', 0.)
+        offset = float(offset or 0.)
+        vt = vertices_lps() @ rotation.T            # ejes del tablero, origen arbitrario
+        x_mid = .5*(vt[:, 0].min() + vt[:, 0].max())
+        # Apoyo en el tronco: franja central de ±150 mm; las manos de los brazos colgando
+        # quedan más bajas que la espalda (17 mm en el ICRP AM) y no sostienen el cuerpo.
+        trunk = vt[np.abs(vt[:, 0] - x_mid) <= TRUNK_HALF_WIDTH_MM]
+        head_first = float((rotation @ np.array([0., 0., 1.]))[2]) > 0
+        apex_c = vertices_lps()[int(np.argmax(vertices_lps() @ np.array([0., 0., 1.])))]   # vértice más craneal
+        y_low = float(trunk[:, 1].max())             # y del tablero hacia abajo: punto más bajo del tronco
+        apex_t = rotation @ apex_c
+        anchor_t_coords = np.array([x_mid, y_low, apex_t[2]])
+        anchor = rotation.T @ anchor_t_coords
+        length = float(table.get('length_mm', 0.))
+        head_z = -offset if head_first else -(length - offset)
+        if not head_first and not length:
+            raise ExampleError('Con el paciente con los pies primero hace falta la longitud del tablero (table.size_mm).')
+        registration = {'mesh_sha256': audit['mesh_sha256'], 'anchor_ct_lps_mm': anchor.tolist(),
+                        'anchor_table_mm': [0., -pad, head_z], 'rotation_table_from_ct': rotation.tolist(),
+                        'anchor_definition': 'head_apex_lateral_centre_lowest_back',
+                        'support_lateral_half_width_mm': TRUNK_HALF_WIDTH_MM,
+                        'status': 'estimated_phantom_head_at_table_edge',
+                        'estimate': {'method': 'phantom_head_at_table_edge', 'mattress_mm': pad,
+                                     'mattress_source': pad_source, 'head_from_table_edge_mm': offset,
+                                     'head_first': head_first, 'intervention_pose': pose,
+                                     'hypotheses': [f"Maniquí {audit.get('phantom')} de referencia, no la anatomía del paciente.",
+                                                    'Vértice de la cabeza en el borde del tablero ' +
+                                                    ('de cabecera' if head_first else 'de los pies') +
+                                                    (f' menos {offset:g} mm' if offset else '') + '.',
+                                                    'Centrado lateralmente en el tablero (punto medio de su anchura).',
+                                                    'Apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media).']}}
+        placement_status = registration['status']
+        estimates.append(f"M_T<-C ({audit.get('phantom')})")
     elif audit['mesh_choice'] == 'xcat':
         require_estimates('el registro del XCAT en el tablero')
         pad, pad_source = mattress()
@@ -336,6 +381,8 @@ def main(argv=None):
                              'se usa con --mesh auto')
     parser.add_argument('--espesor-colchoneta-mm', type=float, help='Espesor efectivo de la colchoneta bajo carga')
     parser.add_argument('--distancia-hombros-mm', type=float, help='Distancia de la cabecera del tablero al plano de hombros')
+    parser.add_argument('--distancia-cabeza-mm', type=float,
+                        help='Maniquí ICRP: distancia del vértice de la cabeza al borde del tablero (0 por defecto)')
     parser.add_argument('--evento-referencia', default='kerma_weighted',
                         help="Evento para estimar t0/m0 si no hay marcador: kerma_weighted (posición de trabajo, "
                              "por defecto), first, max_kerma o su número")
@@ -377,7 +424,7 @@ def main(argv=None):
                                       pad_mm=args.espesor_colchoneta_mm, shoulder_distance_mm=args.distancia_hombros_mm,
                                       reference_event=args.evento_referencia,
                                       allow_estimates=True if args.permitir_estimaciones else None,
-                                      support_check=not args.sin_ajuste_apoyo)
+                                      support_check=not args.sin_ajuste_apoyo, head_offset_mm=args.distancia_cabeza_mm)
         except (ValueError, OSError) as exc:
             audit.update(registration_status='insufficient_information', registration_note=str(exc))
             (destination/'seleccion_entrada.json').write_text(json.dumps(audit, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')

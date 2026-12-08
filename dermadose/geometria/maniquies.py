@@ -8,6 +8,10 @@ tablero) lleva el bloque::
     "maniqui": {"nombre": "ICRP_AF", "sexo": "F", "edad_min": 18, "edad_max": 120,
                 "peso_kg": 60, "talla_cm": 163}
 
+Por defecto son los adultos de la ICRP (Publicación 145): hombre (AM) y mujer (AF); sin
+sexo conocido se usa el hombre. El XCAT sigue en ``dermadose/data`` pero no entra en el
+catálogo (``"catalogo": false``): solo se usa con ``--mesh xcat``.
+
 Se buscan en ``dermadose/data``, en las carpetas de ``--maniquies`` y en las de la
 variable de entorno ``DERMADOSE_MANIQUIES`` (separadas por ``os.pathsep``), para usar
 mallas con licencia propia (ICRP 145, etc.) sin copiarlas en el repositorio.
@@ -19,7 +23,7 @@ Regla de elección, en este orden:
    pero cede ante uno del mismo sexo.
 4. El más próximo en peso y talla: distancia con 10 kg y 10 cm como unidad.
 Si un criterio deja la lista vacía se relaja y se avisa. Sin datos del paciente se
-usa el XCAT de referencia.
+usa el hombre adulto de la ICRP.
 """
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ from pathlib import Path
 
 from dermadose import DATA_DIR
 
-MANIQUI_POR_DEFECTO = "xcat_wholebody_body.stl"
+MANIQUI_POR_DEFECTO = "icrp145_am.stl"   # sin sexo conocido: hombre adulto de la ICRP
 ESCALA_PESO_KG = 10.
 ESCALA_TALLA_CM = 10.
 
@@ -54,9 +58,11 @@ def catalogo(carpetas=()) -> list[dict]:
             if not isinstance(datos, dict) or "posterior_shoulder_midline_mm" not in datos:
                 continue
             m = datos.get("maniqui") or {}
+            if m.get("catalogo") is False:      # XCAT: solo con --mesh xcat
+                continue
             vistos.add(stl.resolve())
             out.append({"stl": str(stl.resolve()),
-                        "nombre": m.get("nombre") or ("XCAT50" if stl.name == MANIQUI_POR_DEFECTO else stl.stem),
+                        "nombre": m.get("nombre") or stl.stem,
                         "sexo": (str(m["sexo"]).upper()[:1] if m.get("sexo") else None),
                         "edad_min": float(m.get("edad_min", 18)), "edad_max": float(m.get("edad_max", 120)),
                         "peso_kg": m.get("peso_kg"), "talla_cm": m.get("talla_cm")})
@@ -74,12 +80,15 @@ def elegir(paciente: dict, carpetas=()) -> dict:
     avisos, criterios = [], []
     sexo, edad = paciente.get("sexo"), paciente.get("edad_anios")
     peso, talla = paciente.get("peso_kg"), paciente.get("talla_cm")
-    if sexo is None and edad is None and peso is None and talla is None:
-        defecto = next((m for m in lista if Path(m["stl"]).name == MANIQUI_POR_DEFECTO), lista[0])
-        avisos.append("Sin edad, sexo, peso ni talla del paciente (ni en el RDSR ni en datos_informe.json): "
-                      f"se usa el maniquí de referencia {defecto['nombre']}.")
-        return {"stl": defecto["stl"], "nombre": defecto["nombre"], "criterios": ["sin datos del paciente"],
-                "avisos": avisos, "candidatos": [m["nombre"] for m in lista]}
+    if sexo is None:
+        # Sin sexo conocido se usa el hombre adulto, con aviso.
+        avisos.append("Sexo del paciente desconocido (ni en el RDSR ni en datos_informe.json): se usa el "
+                      "maniquí de hombre adulto.")
+        sexo = "M"
+        if edad is None and peso is None and talla is None:
+            defecto = next((m for m in lista if Path(m["stl"]).name == MANIQUI_POR_DEFECTO), lista[0])
+            return {"stl": defecto["stl"], "nombre": defecto["nombre"], "criterios": ["sin datos del paciente"],
+                    "avisos": avisos, "candidatos": [m["nombre"] for m in lista]}
     pool = lista
     if edad is not None:
         dentro = [m for m in pool if m["edad_min"] <= edad <= m["edad_max"]]

@@ -26,21 +26,24 @@ def _maniqui(carpeta, nombre, **m):
 
 
 def test_eleccion(tmp_path):
-    _maniqui(tmp_path, "AM", sexo="M", peso_kg=73, talla_cm=176)
-    _maniqui(tmp_path, "AF", sexo="F", peso_kg=60, talla_cm=163)
+    _maniqui(tmp_path, "AM", sexo="M", peso_kg=74, talla_cm=176)
+    _maniqui(tmp_path, "AF", sexo="F", peso_kg=62, talla_cm=163)
     _maniqui(tmp_path, "AF_obesa", sexo="F", peso_kg=95, talla_cm=163)
     _maniqui(tmp_path, "Nino10", sexo=None, edad_min=5, edad_max=15, peso_kg=32, talla_cm=138)
     elegir = lambda **p: maniquies.elegir(p, [tmp_path])["nombre"]
     assert elegir(sexo="F", edad_anios=60, peso_kg=62, talla_cm=None) == "AF"
     assert elegir(sexo="F", edad_anios=60, peso_kg=90, talla_cm=None) == "AF_obesa"
-    assert elegir(sexo="M", edad_anios=50, peso_kg=None, talla_cm=None) == "AM"
+    assert elegir(sexo="M", edad_anios=50, peso_kg=74, talla_cm=None) == "AM"
     assert elegir(sexo="M", edad_anios=10, peso_kg=30, talla_cm=None) == "Nino10"
     sin = maniquies.elegir({"sexo": None, "edad_anios": None, "peso_kg": None, "talla_cm": None}, [tmp_path])
-    assert sin["nombre"] == "XCAT50" and sin["avisos"]
+    assert sin["nombre"] == "ICRP145_AM" and sin["avisos"]
 
 
-def test_xcat_en_catalogo():
-    assert any(m["nombre"] == "XCAT50" for m in maniquies.catalogo())
+def test_catalogo_icrp_sin_xcat():
+    nombres = {m["nombre"] for m in maniquies.catalogo()}
+    assert nombres == {"ICRP145_AM", "ICRP145_AF"}
+    assert maniquies.elegir({"sexo": "F", "edad_anios": None, "peso_kg": None, "talla_cm": None})["nombre"] == "ICRP145_AF"
+    assert maniquies.elegir({"sexo": "M", "edad_anios": None, "peso_kg": None, "talla_cm": None})["nombre"] == "ICRP145_AM"
 
 
 def test_colchoneta_conserva_masa_por_area():

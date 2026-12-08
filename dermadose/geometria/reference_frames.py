@@ -208,6 +208,13 @@ def support_adjustment(registration, vertices_lps, faces) -> dict:
     if vertices.ndim != 2 or vertices.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3 or not len(faces):
         raise InputError("Malla inválida para comprobar el apoyo sobre la colchoneta.")
     triangles = (vertices @ transform[:3, :3].T + transform[:3, 3])[faces]
+    band = base.get("support_lateral_half_width_mm")
+    if band is not None:
+        # Maniquí: apoyo en el tronco; los brazos colgando no sostienen el cuerpo.
+        keep = np.abs(triangles[:, :, 0].mean(axis=1)) <= float(band)
+        if not np.any(keep):
+            raise InputError("Ninguna cara en la franja central del tablero para el apoyo.")
+        triangles, faces = triangles[keep], faces[keep]
     area = .5*np.linalg.norm(np.cross(triangles[:, 1]-triangles[:, 0], triangles[:, 2]-triangles[:, 0]), axis=1)
     depth = triangles[:, :, 1].mean(axis=1) + mattress          # > 0: below the mattress top
     order = np.argsort(-depth, kind="stable")
@@ -225,6 +232,7 @@ def support_adjustment(registration, vertices_lps, faces) -> dict:
         "support_point_ct_lps_mm": vertices[faces[support_face]].mean(axis=0).tolist(),
         "tolerance_mm": SUPPORT_TOLERANCE_MM,
         "ignored_deepest_area_mm2": SUPPORT_OUTLIER_AREA_MM2,
+        "lateral_half_width_mm": None if band is None else float(band),
     }
     if abs(support_depth) > MAX_SUPPORT_SHIFT_MM:
         raise InputError(

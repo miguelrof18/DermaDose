@@ -1,0 +1,11 @@
+Maniquíes de referencia de malla de la ICRP, adultos (ICRP Publication 145, 2020)
+
+icrp145_am.stl / icrp145_af.stl: superficie externa de la piel (grupo 12200_Skin_surface)
+de MRCP_AM.obj y MRCP_AF.obj de los ficheros electrónicos de la publicación, pasada de cm
+a mm, en ejes LPS sin rotar. Cada JSON documenta la huella del OBJ de origen, el anclaje y
+la estatura y masa de referencia (ICRP Publication 89).
+
+Fuente: ICRP, 2020. Adult mesh-type reference computational phantoms. ICRP Publication 145.
+Ann. ICRP 49(3).
+Se incluyen en DermaDose por decisión de sus responsables; la ICRP no publica condiciones
+de redistribución de estos ficheros. Compruébese con la ICRP antes de otros usos.

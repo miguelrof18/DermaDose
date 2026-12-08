@@ -1,5 +1,23 @@
 # Maniquíes antropomórficos y datos del paciente
 
+Desde la versión 0.20.0 los maniquíes del programa son los adultos de referencia de la ICRP
+(Publicación 145), hombre (`icrp145_am`) y mujer (`icrp145_af`): solo su superficie externa
+de piel, en `dermadose/data`. Se eligen por el sexo del paciente; sin sexo conocido, el
+hombre, con aviso. El XCAT queda solo para pruebas y la demostración (`--mesh xcat`).
+
+## Colocación del maniquí en el tablero
+
+- **Cabeza–pies:** el vértice de la cabeza queda en el borde de cabecera del tablero
+  (`patient.head_from_head_edge_mm` en el perfil o `--distancia-cabeza-mm` lo separan; 0 por
+  defecto). Con el paciente con los pies primero, en el borde de los pies.
+- **Lateral:** centrado en el tablero (punto medio de su anchura).
+- **Vertical:** apoyado en la colchoneta por el punto más posterior del tronco, dentro de
+  ±150 mm de la línea media. Los brazos colgando no cuentan: en el ICRP AM las manos quedan
+  17 mm por debajo de las nalgas y, si apoyaran ellas, la espalda flotaría sobre la
+  colchoneta. Se ignora además el 1 cm² más profundo, como en la comprobación de apoyo.
+
+Con la TC del paciente se mantiene la colocación por `registro_tc.json` o por el punto diana.
+
 ## Datos del paciente
 
 DermaDose toma sexo, edad, peso y talla de, por orden de preferencia:
@@ -13,7 +31,7 @@ Los RDSR anonimizados suelen llegar sin estos datos. El resultado y el origen de
 ## Elección del maniquí (`--mesh auto`)
 
 ```
-python -m dermadose.caso CARPETA_DEL_CASO --mesh auto [--maniquies CARPETA]
+python -m dermadose.caso CARPETA_DEL_CASO --mesh icrp [--maniquies CARPETA]   # también --mesh auto
 ```
 
 Cada maniquí es un STL en mm con un JSON del mismo nombre:

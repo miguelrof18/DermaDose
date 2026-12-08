@@ -16,6 +16,7 @@
     "edad_max": 120,
     "peso_kg": null,
     "talla_cm": null,
-    "nota": "Maniquí de referencia por defecto. Sexo, peso y talla sin documentar en el STL distribuido: se usa cuando no hay otro adecuado."
+    "nota": "Ya no se usa por defecto (0.20.0): solo con --mesh xcat, para pruebas y la demostración.",
+    "catalogo": false
   }
 }
