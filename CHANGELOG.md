@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.18.1 · diciembre de 2026
+
+- Perfil del Azurion: vuelve a la transmisión conjunta de mesa y colchoneta, T0 = 0,80 a 70 kV y 0,4 mm Cu, como hasta la 0.17.0. Separar tablero y colchoneta con valores supuestos empeoraba la concordancia con las 27 medidas de Gañán Mora et al. (2024), hechas con la cámara sobre la mesa y la colchoneta: diferencia media −2,3 % y RMS 4,3 % con T0 = 0,80, frente a −3,9 % y 5,3 % con 5 mm de carbono más la colchoneta (−6,6 % en el Azurion con 6 mm). El modelo de tablero y colchoneta (`thickness_mm`, `mattress_density_g_cm3`) sigue disponible para cuando haya datos medidos de la mesa.
+- El núcleo de retrodispersión sigue desactivado por defecto (`dosimetry.scatter_kernel: false`; se activa con `--dispersion-fuera-campo`).
+
 ## 0.18.0 · diciembre de 2026
 
 - Transmisión de la mesa a partir del espesor de carbono: `table.transmission.thickness_mm` en el perfil simplificado. T0 deja de suponerse y sale del modelo de la CHR para cada kV, filtro y ángulo. Si el perfil da `thickness_mm`, prevalece sobre un `t0` heredado.
