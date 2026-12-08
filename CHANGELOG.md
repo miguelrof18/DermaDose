@@ -3,7 +3,7 @@
 ## 0.20.0 · diciembre de 2026
 
 - Maniquíes de la ICRP en lugar del XCAT: superficie de piel de los adultos de referencia de la Publicación 145 (`icrp145_am.stl`, `icrp145_af.stl`, en mm y LPS, con su JSON y `ICRP_LEEME.txt`). Con `--mesh icrp` (u opción 1 del modo interactivo) se elige por el sexo del RDSR o de `datos_informe.json`: hombre → AM, mujer → AF; sin sexo, AM con aviso. El XCAT sigue en el paquete solo para pruebas y la demostración (`--mesh xcat`, opción 3) y no entra en el catálogo.
-- Colocación de los maniquíes: vértice de la cabeza en el borde de cabecera del tablero (o en el de los pies con el paciente con los pies primero), centrado lateralmente y apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media; los brazos no sostienen el cuerpo). Nuevo `patient.head_from_head_edge_mm` en el perfil y `--distancia-cabeza-mm` para separar la cabeza del borde. La comprobación de apoyo usa la misma franja.
+- Colocación de los maniquíes: extremo que entra primero (la cabeza, o los pies con el paciente con los pies primero) en el borde de cabecera del tablero, centrado lateralmente y apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media; los brazos no sostienen el cuerpo). Nuevo `patient.head_from_head_edge_mm` en el perfil y `--distancia-cabeza-mm` para separar la cabeza del borde. La comprobación de apoyo usa la misma franja.
 - Caso del maniquí (RDSR anonimizado de 99 eventos): PSD 421 mGy con el ICRP AF y 439 mGy con el AM (458 mGy con el XCAT colocado por los hombros).
 
 ## 0.19.0 · diciembre de 2026

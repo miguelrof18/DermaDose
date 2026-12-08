@@ -7,9 +7,10 @@ hombre, con aviso. El XCAT queda solo para pruebas y la demostración (`--mesh x
 
 ## Colocación del maniquí en el tablero
 
-- **Cabeza–pies:** el vértice de la cabeza queda en el borde de cabecera del tablero
-  (`patient.head_from_head_edge_mm` en el perfil o `--distancia-cabeza-mm` lo separan; 0 por
-  defecto). Con el paciente con los pies primero, en el borde de los pies.
+- **Cabeza–pies:** el extremo del cuerpo que entra primero queda en el borde de cabecera del
+  tablero: el vértice de la cabeza con la cabeza primero y los pies con los pies primero
+  (postura del RDSR). `patient.head_from_head_edge_mm` en el perfil o `--distancia-cabeza-mm`
+  lo separan del borde; 0 por defecto.
 - **Lateral:** centrado en el tablero (punto medio de su anchura).
 - **Vertical:** apoyado en la colchoneta por el punto más posterior del tronco, dentro de
   ±150 mm de la línea media. Los brazos colgando no cuentan: en el ICRP AM las manos quedan

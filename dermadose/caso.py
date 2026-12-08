@@ -287,26 +287,23 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         # quedan más bajas que la espalda (17 mm en el ICRP AM) y no sostienen el cuerpo.
         trunk = vt[np.abs(vt[:, 0] - x_mid) <= TRUNK_HALF_WIDTH_MM]
         head_first = float((rotation @ np.array([0., 0., 1.]))[2]) > 0
-        apex_c = vertices_lps()[int(np.argmax(vertices_lps() @ np.array([0., 0., 1.])))]   # vértice más craneal
         y_low = float(trunk[:, 1].max())             # y del tablero hacia abajo: punto más bajo del tronco
-        apex_t = rotation @ apex_c
-        anchor_t_coords = np.array([x_mid, y_low, apex_t[2]])
+        # El extremo del cuerpo más próximo al borde de cabecera del tablero (z_T máxima) queda
+        # en ese borde: la cabeza con la cabeza primero y los pies con los pies primero.
+        anchor_t_coords = np.array([x_mid, y_low, float(vt[:, 2].max())])
         anchor = rotation.T @ anchor_t_coords
-        length = float(table.get('length_mm', 0.))
-        head_z = -offset if head_first else -(length - offset)
-        if not head_first and not length:
-            raise ExampleError('Con el paciente con los pies primero hace falta la longitud del tablero (table.size_mm).')
+        head_z = -offset
         registration = {'mesh_sha256': audit['mesh_sha256'], 'anchor_ct_lps_mm': anchor.tolist(),
                         'anchor_table_mm': [0., -pad, head_z], 'rotation_table_from_ct': rotation.tolist(),
                         'anchor_definition': 'head_apex_lateral_centre_lowest_back',
                         'support_lateral_half_width_mm': TRUNK_HALF_WIDTH_MM,
                         'status': 'estimated_phantom_head_at_table_edge',
                         'estimate': {'method': 'phantom_head_at_table_edge', 'mattress_mm': pad,
-                                     'mattress_source': pad_source, 'head_from_table_edge_mm': offset,
+                                     'mattress_source': pad_source, 'body_end_from_table_edge_mm': offset,
                                      'head_first': head_first, 'intervention_pose': pose,
                                      'hypotheses': [f"Maniquí {audit.get('phantom')} de referencia, no la anatomía del paciente.",
-                                                    'Vértice de la cabeza en el borde del tablero ' +
-                                                    ('de cabecera' if head_first else 'de los pies') +
+                                                    ('Vértice de la cabeza' if head_first else 'Extremo de los pies') +
+                                                    ' en el borde de cabecera del tablero' +
                                                     (f' menos {offset:g} mm' if offset else '') + '.',
                                                     'Centrado lateralmente en el tablero (punto medio de su anchura).',
                                                     'Apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media).']}}
@@ -382,7 +379,7 @@ def main(argv=None):
     parser.add_argument('--espesor-colchoneta-mm', type=float, help='Espesor efectivo de la colchoneta bajo carga')
     parser.add_argument('--distancia-hombros-mm', type=float, help='Distancia de la cabecera del tablero al plano de hombros')
     parser.add_argument('--distancia-cabeza-mm', type=float,
-                        help='Maniquí ICRP: distancia del vértice de la cabeza al borde del tablero (0 por defecto)')
+                        help='Maniquí ICRP: distancia de la cabeza (o de los pies, con los pies primero) al borde de cabecera del tablero (0 por defecto)')
     parser.add_argument('--evento-referencia', default='kerma_weighted',
                         help="Evento para estimar t0/m0 si no hay marcador: kerma_weighted (posición de trabajo, "
                              "por defecto), first, max_kerma o su número")
