@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.19.0 · diciembre de 2026
+
+- Tres modelos de transmisión de mesa y colchoneta, a elegir en el perfil con `table.transmission.model`:
+  - `chr` (por defecto, el de versiones anteriores): atenuación exponencial en fibra de carbono según la CHR del haz y el camino 1/cos θ, anclada en T0.
+  - `delorenzo`: ajuste empírico de haz ancho de DeLorenzo et al. (Med Phys 2018), en la parametrización de SkinDose2D, función de kV, Cu, área del campo en la piel (constante desde 580 cm²) y ángulo. El término angular se mantiene en su valor de 80° más allá, en lugar de saltar a 1 como en SkinDose2D.
+  - `chr_campo`: el modelo `chr` multiplicado por el factor de área de DeLorenzo normalizado al área con la que se midió T0 (`field_area_cm2`, 300 cm² si falta).
+- En los 27 casos de Gañán Mora et al. (2024), con los demás factores iguales, el RMS de la diferencia es 4,4 % (DeLorenzo), 4,3 % (CHR) y 4,1 % (combinado); anclados en el caso base de cada equipo, 3,3 %, 3,8 % y 3,3 %. El perfil del Azurion sigue con `chr`.
+
 ## 0.18.1 · diciembre de 2026
 
 - Perfil del Azurion: vuelve a la transmisión conjunta de mesa y colchoneta, T0 = 0,80 a 70 kV y 0,4 mm Cu, como hasta la 0.17.0. Separar tablero y colchoneta con valores supuestos empeoraba la concordancia con las 27 medidas de Gañán Mora et al. (2024), hechas con la cámara sobre la mesa y la colchoneta: diferencia media −2,3 % y RMS 4,3 % con T0 = 0,80, frente a −3,9 % y 5,3 % con 5 mm de carbono más la colchoneta (−6,6 % en el Azurion con 6 mm). El modelo de tablero y colchoneta (`thickness_mm`, `mattress_density_g_cm3`) sigue disponible para cuando haya datos medidos de la mesa.
