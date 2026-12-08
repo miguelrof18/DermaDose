@@ -43,6 +43,9 @@ POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_
 HVL_TOLERANCE = 0.05
 
 
+MATTRESS_DENSITY = 0.05   # g/cm3, espuma de poliuretano sin comprimir (supuesta si el perfil no la da)
+
+
 def is_simple_profile(data: Any) -> bool:
     """True for the simplified format: no internal 'factors' block and at least one profile block."""
     return isinstance(data, dict) and "factors" not in data and any(k in data for k in (*BLOCKS, "extends"))
@@ -362,12 +365,32 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     kernel = dos.get("scatter_kernel", False)
 
     tr = tab["transmission"]
-    attenuation = {"model": "hvl_carbon_fibre", "t0_reference": float(_value(tr["t0"])),
-                   "kvp_ref": float(_value(tr.get("kvp", 70))), "cu_ref": float(_value(tr.get("cu_mm", 0.4))),
-                   "al_with_cu_mm": with_cu, "density_g_cm3": 1.78,
-                   "identifier": f"HVL-CARBON-T{float(_value(tr['t0'])):.2f}",
-                   "provenance": (_source(tr) or "T0 supuesta, no medida en esta mesa")
-                   + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md"}
+    attenuation = {"model": "hvl_carbon_fibre", "al_with_cu_mm": with_cu, "density_g_cm3": 1.78}
+    if "t0" not in tr and "thickness_mm" not in tr:
+        raise InputError("Perfil: table.transmission necesita t0 (transmisión de tablero y colchoneta) o "
+                         "thickness_mm (espesor equivalente de carbono del tablero).")
+    # thickness_mm prevalece: un t0 heredado del perfil genérico (extends) no lo anula.
+    if "thickness_mm" not in tr:
+        attenuation.update(t0_reference=float(_value(tr["t0"])), kvp_ref=float(_value(tr.get("kvp", 70))),
+                           cu_ref=float(_value(tr.get("cu_mm", 0.4))),
+                           identifier=f"HVL-CARBON-T{float(_value(tr['t0'])):.2f}",
+                           provenance=(_source(tr) or "T0 supuesta, no medida en esta mesa")
+                           + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
+    else:
+        carbon = _positive(_value(tr["thickness_mm"]), "table.transmission.thickness_mm")
+        attenuation.update(thickness_mm=carbon, identifier=f"HVL-CARBON-{carbon:g}MM",
+                           provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
+                           + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
+        # La colchoneta se añade aquí, no con t0 (que ya la incluye si se midió sobre ella).
+        free = mattress.get("free")
+        if free is not None and float(_value(free)) > 0:
+            density = tr.get("mattress_density_g_cm3")
+            attenuation["mattress"] = {
+                "free_thickness_mm": float(_value(free)),
+                "density_g_cm3": float(_value(density)) if density is not None else MATTRESS_DENSITY,
+                "material": str(tr.get("mattress_material", "polyurethane")),
+                "density_source": (_source(density) if density is not None else None)
+                or f"supuesta: espuma de poliuretano de {MATTRESS_DENSITY} g/cm3 sin comprimir"}
 
     posture = pat.get("posture", "supine_head_first")
     if posture not in POSTURES:

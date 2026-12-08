@@ -41,7 +41,16 @@ NIST_ENERGY_KEV = np.array([10., 15., 20., 30., 40., 50., 60., 80., 100., 150., 
 NIST_MU_RHO = {
     "carbon": np.array([2.373, .8071, .4420, .2562, .2076, .1871, .1753, .1610, .1514, .1347, .1229]),
     "aluminium": np.array([26.23, 7.955, 3.441, 1.128, .5685, .3681, .2778, .2018, .1704, .1378, .1223]),
+    "hydrogen": np.array([.3854, .3764, .3695, .3570, .3458, .3355, .3260, .3091, .2944, .2651, .2429]),
+    "nitrogen": np.array([3.831, 1.222, .6179, .3066, .2288, .1980, .1817, .1639, .1529, .1353, .1233]),
+    "oxygen": np.array([5.952, 1.836, .8651, .3779, .2585, .2132, .1907, .1678, .1551, .1361, .1237]),
 }
+# Mezclas por la regla de Bragg (fracciones en masa). Poliuretano: composición de la
+# tabla de materiales de NIST (ESTAR/XCOM, «Polyurethane», C25H42N2O6 aproximado).
+MIXTURES = {
+    "polyurethane": {"hydrogen": .041000, "carbon": .637000, "nitrogen": .042000, "oxygen": .280000},
+}
+MATTRESS_DENSITY_G_CM3 = .05      # espuma de poliuretano sin comprimir; supuesta si el perfil no la da
 DENSITY_ALUMINIUM_G_CM3 = 2.699
 CARBON_FIBRE_DENSITY_G_CM3 = 1.78       # value given by Bayer for the table
 ANGLE_LIMIT_DEG = 80.                    # path held at its 80 deg value, as in the slab model
@@ -54,6 +63,8 @@ def mass_attenuation(material: str, energy_kev) -> np.ndarray:
     energy = np.asarray(energy_kev, dtype=float)
     if np.any(energy < NIST_ENERGY_KEV[0]) or np.any(energy > NIST_ENERGY_KEV[-1]):
         raise InputError("Energía fuera de la tabla NIST incluida (10–200 keV).")
+    if material in MIXTURES:
+        return sum(w*mass_attenuation(m, energy) for m, w in MIXTURES[material].items())
     return np.exp(np.interp(np.log(energy), np.log(NIST_ENERGY_KEV), np.log(NIST_MU_RHO[material])))
 
 
@@ -75,6 +86,18 @@ def transmission(hvl_mm_al, thickness_mm: float, angle_deg=0., density_g_cm3: fl
     theta = np.radians(np.minimum(np.abs(np.asarray(angle_deg, dtype=float)), ANGLE_LIMIT_DEG))
     mu = mass_attenuation(material, effective_energy_kev(hvl_mm_al))*density_g_cm3      # 1/cm
     return np.exp(-mu*(thickness_mm/10.)/np.cos(theta))
+
+
+def mattress_transmission(hvl_mm_al, free_thickness_mm: float, density_free_g_cm3: float, angle_deg=0.,
+                          material: str = "polyurethane") -> np.ndarray:
+    """Colchoneta: misma ley que el tablero con su masa por unidad de área.
+
+    Al tumbarse el paciente la espuma se comprime: el espesor baja y la densidad sube
+    en la misma proporción, de modo que la masa por unidad de área (rho_libre * t_libre)
+    no cambia y la atenuación tampoco. El espesor bajo carga solo cuenta para la
+    posición de la piel, no aquí.
+    """
+    return transmission(hvl_mm_al, free_thickness_mm, angle_deg, density_free_g_cm3, material)
 
 
 def equivalent_thickness_mm(target_transmission: float, hvl_mm_al: float,
@@ -171,15 +194,23 @@ class HVLTable:
 
 def table_total_factor(hvl: HVLTable, fixed_al_mm: float, thickness_mm: float,
                        density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3, angle_step_deg: float = 1.,
-                       note: str = "", al_with_cu_mm: float = 0.) -> dict:
-    """``table_total`` factor over (kvp, filtration_mm_cu, table_angle_deg)."""
+                       note: str = "", al_with_cu_mm: float = 0., mattress: dict | None = None) -> dict:
+    """``table_total`` factor over (kvp, filtration_mm_cu, table_angle_deg).
+
+    ``mattress`` = {"free_thickness_mm", "density_g_cm3", "material"} añade la colchoneta.
+    """
     kvp, cu, h = hvl.grid(fixed_al_mm, al_with_cu_mm)
     angles = np.arange(0., 90. + angle_step_deg/2, angle_step_deg)
     grid = transmission(h[:, :, None], thickness_mm, angles[None, None, :], density_g_cm3)
+    if mattress:
+        grid = grid*mattress_transmission(h[:, :, None], mattress["free_thickness_mm"], mattress["density_g_cm3"],
+                                          angles[None, None, :], mattress.get("material", "polyurethane"))
+        note = (f"{note} Colchoneta: {mattress['material']} de {mattress['free_thickness_mm']:g} mm sin comprimir "
+                f"y {mattress['density_g_cm3']:g} g/cm3 (masa por área conservada al comprimirse).").strip()
     return {
         "axes": {"kvp": kvp.tolist(), "filtration_mm_cu": cu.tolist(), "table_angle_deg": angles.tolist()},
         "grid": np.round(grid, 6).tolist(),
-        "identifier": f"HVL-CARBON-{thickness_mm:.2f}MM",
+        "identifier": f"HVL-CARBON-{thickness_mm:.2f}MM" + ("+COLCHONETA" if mattress else ""),
         "provenance": (f"hvl_attenuation_model: T = exp(-mu/rho_C(E_eff(HVL1)) * {density_g_cm3} g/cm3 * "
                        f"{thickness_mm:.3f} mm / cos(theta)), theta held at {ANGLE_LIMIT_DEG:.0f} deg beyond it; "
                        f"E_eff from HVL1 in Al; HVL1 from {hvl.dataset} with {fixed_al_mm} mm Al fixed "
@@ -207,7 +238,7 @@ def hvl_dataset_directory(surface_factors: dict, base_directory: Path) -> Path:
 
 
 TABLE_ATTENUATION_KEYS = {"model", "t0_reference", "kvp_ref", "cu_ref", "thickness_mm", "al_with_cu_mm",
-                          "density_g_cm3", "provenance", "identifier"}
+                          "density_g_cm3", "provenance", "identifier", "mattress"}
 
 
 def expand_table_attenuation(data: dict, base_directory: Path) -> None:
@@ -234,7 +265,8 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
     out = profile_with_hvl_table(data, base_directory, thickness_mm=spec.get("thickness_mm"),
                                  t0_reference=spec.get("t0_reference"), kvp_ref=float(spec.get("kvp_ref", 70.)),
                                  cu_ref=float(spec.get("cu_ref", .4)), al_with_cu_mm=float(spec.get("al_with_cu_mm", 0.)),
-                                 density_g_cm3=float(spec.get("density_g_cm3", CARBON_FIBRE_DENSITY_G_CM3)))
+                                 density_g_cm3=float(spec.get("density_g_cm3", CARBON_FIBRE_DENSITY_G_CM3)),
+                                 mattress=spec.get("mattress"))
     factor = out["factors"]["table_total"]
     factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
     if spec.get("identifier"):
@@ -246,7 +278,8 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
 
 def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm: float | None = None,
                            t0_reference: float | None = None, kvp_ref: float = 70., cu_ref: float = .4,
-                           al_with_cu_mm: float = 0., density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3) -> dict:
+                           al_with_cu_mm: float = 0., density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3,
+                           mattress: dict | None = None) -> dict:
     """Copy of ``profile`` with table_normal/table_angular replaced by the HVL ``table_total`` factor."""
     sf = profile.get("surface_factors") or {}
     directory = hvl_dataset_directory(sf, base_directory)
@@ -255,6 +288,14 @@ def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm:
     ref_al = fixed_al + (al_with_cu_mm if cu_ref > 0 else 0.)
     if (thickness_mm is None) == (t0_reference is None):
         raise InputError("Indique el espesor de carbono o la transmisión de referencia, no ambos.")
+    if mattress and t0_reference is not None:
+        raise InputError("La transmisión de referencia T0 ya incluye la colchoneta: declare la colchoneta solo "
+                         "con el espesor de carbono (doble conteo).")
+    if mattress:
+        for key in ("free_thickness_mm", "density_g_cm3"):
+            if not (isinstance(mattress.get(key), (int, float)) and 0 < float(mattress[key]) < (500 if key[0] == "f" else 2)):
+                raise InputError(f"Colchoneta: {key} no válido.")
+        mattress = {"material": "polyurethane", **mattress}
     note = ""
     if thickness_mm is None:
         hvl_ref = hvl.at(kvp_ref, cu_ref, ref_al)
@@ -266,10 +307,10 @@ def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm:
     for key in ("table_normal", "table_angular"):
         factors.pop(key, None)
     factors["table_total"] = table_total_factor(hvl, fixed_al, thickness_mm, density_g_cm3, note=note,
-                                                  al_with_cu_mm=al_with_cu_mm)
+                                                  al_with_cu_mm=al_with_cu_mm, mattress=mattress)
     out["table_attenuation_model"] = {"model": "hvl_carbon_fibre", "thickness_mm": thickness_mm,
                                       "density_g_cm3": density_g_cm3, "al_with_cu_mm": al_with_cu_mm,
-                                      "reference": note or "explicit thickness"}
+                                      "reference": note or "explicit thickness", "mattress": mattress}
     return out
 
 
