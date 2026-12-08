@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.21.0 · diciembre de 2026
+
+- Resultados compactos y organizados (`docs/resultados.md`): en `resultados/` quedan el informe PDF, `resumen.json`, `eventos.csv` (ahora con la dosis de cada evento en el punto de la PSD), `histograma_dosis_area.csv` y `mapa_dosis.npz`; las figuras en `figuras/` y la trazabilidad en `auditoria/` (`resultados.json.gz` comprimido y los JSON de configuración, selección y diagnóstico). El mapa se guarda en float32 y, con malla, solo con vértices y caras; ya no se guardan los mapas de cada evento. Caso real con TC: de 107 MB a 5,7 MB.
+- El visor 3D interactivo solo se genera con `--visor` (en `dermadose.caso` y `dermadose.lote`); `--open-viewer` lo genera y lo abre. La demostración lo sigue generando.
+- Base SQLite común (`dermadose.sqlite` en la carpeta de los casos, o `--base`): tablas `casos`, `eventos` y `hda` y vista `v_seguimiento`; cada caso se añade o sustituye al terminar. `python -m dermadose.base CARPETA [--compactar] [--csv]` la reconstruye, pasa los casos antiguos a la organización nueva y exporta CSV.
+- Las lecturas (informe, validación de mapas, comparación de maniquíes) aceptan la organización nueva y la anterior.
+
 ## 0.20.0 · diciembre de 2026
 
 - Maniquíes de la ICRP en lugar del XCAT: superficie de piel de los adultos de referencia de la Publicación 145 (`icrp145_am.stl`, `icrp145_af.stl`, en mm y LPS, con su JSON y `ICRP_LEEME.txt`). Con `--mesh icrp` (u opción 1 del modo interactivo) se elige por el sexo del RDSR o de `datos_informe.json`: hombre → AM, mujer → AF; sin sexo, AM con aviso. El modo interactivo solo ofrece «1 = Maniquí ICRP, 2 = malla propia de la carpeta». El XCAT sigue en el paquete solo para pruebas y la demostración (`--mesh xcat` en la línea de órdenes) y no entra en el catálogo.

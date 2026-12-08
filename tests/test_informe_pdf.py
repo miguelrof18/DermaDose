@@ -45,7 +45,7 @@ def test_localizacion_y_datos_del_rdsr(tmp_path):
     from dermadose.cli import main
     out = tmp_path/"demo"
     assert main(["demo", "--out", str(out), "--stage", "skin_dose"]) == 0
-    resultados = next(out.rglob("resultados.json")).parent
+    resultados = next(out.rglob("mapa_dosis.npz")).parent
     caso = ip.cargar_caso(resultados)
     assert caso["eventos"], "no se leyeron los eventos del RDSR"
     adq = [e for e in caso["eventos"] if not e["escopia"]]

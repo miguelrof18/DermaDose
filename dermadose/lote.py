@@ -11,6 +11,7 @@ def main(argv=None):
     parser.add_argument("root", type=Path)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--visor", action="store_true", help="Generar también el visor 3D de cada caso")
     parser.add_argument("--dispersion-fuera-campo", action="store_true",
                         help="Activar el núcleo de retrodispersión en todos los casos")
     args = parser.parse_args(argv)
@@ -27,7 +28,10 @@ def main(argv=None):
             command.append("--prepare-only")
         if args.dispersion_fuera_campo:
             command.append("--dispersion-fuera-campo")
-        audit_file = case / "resultados" / "seleccion_entrada.json"
+        if args.visor:
+            command.append("--visor")
+        from dermadose.salida.archivos import ruta_auditoria
+        audit_file = ruta_auditoria(case / "resultados", "seleccion_entrada.json")
         previous = audit_file.stat().st_mtime_ns if audit_file.exists() else None
         print(f"Procesando {case.name}", flush=True)
         with (case / "dermadose_lote.log").open("w", encoding="utf-8") as log:
@@ -45,6 +49,8 @@ def main(argv=None):
                             log=str(case / "dermadose_lote.log")))
         (root / "dermadose_lote.json").write_text(
             json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if (root / "dermadose.sqlite").is_file():
+        print(f"Base de datos: {root / 'dermadose.sqlite'} (consultas: sqlite3, DB Browser for SQLite, pandas)")
     return 0 if cases and all(row["exit_code"] == 0 for row in summary) else 1
 
 

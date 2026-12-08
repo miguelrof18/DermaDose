@@ -12,7 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m dermadose demo --model mesh --out resultados/demo --stage skin_dose
 ```
 
-Abre `resultados/demo/mapa_3d_interactivo.html` en el navegador y consulta `resultados/demo/resultados.json` para ver la PSD y la trazabilidad.
+Abre `resultados/demo/mapa_3d_interactivo.html` en el navegador; la PSD y la trazabilidad están en `resultados/demo/auditoria/resultados.json.gz`.
 
 ## Ejecutar un caso
 
@@ -22,7 +22,7 @@ Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equ
 .\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\ejemplo" --mesh patient
 ```
 
-Los resultados se guardan en la subcarpeta `resultados` del caso. Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
+Los resultados se guardan, compactos, en la subcarpeta `resultados` del caso, y cada caso se añade a la base SQLite `dermadose.sqlite` de la carpeta que contiene los casos ([Resultados y base de datos](docs/resultados.md)). El visor 3D solo se genera con `--visor`. Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
 
 Para una sala nueva basta con un perfil que declare el ángulo del ánodo y unas CHR medidas: el programa ajusta la filtración del tubo y calcula sus factores de retrodispersión (ver [Caracterizar el haz de una sala](docs/perfil_equipo.md#caracterizar-el-haz-de-una-sala)).
 
@@ -42,9 +42,9 @@ El lector obtiene del RDSR el kerma de referencia, la geometría, la colimación
 
 ## Qué contiene el resultado
 
-Cada caso calculado deja `informe_dosimetrico.pdf`: una hoja resumen (identificación del procedimiento, equipo, indicadores registrados —PKA, Ka,r, tiempo de fluoroscopia, imágenes y series de adquisición— y estimación de la dosis en piel con la localización de la PSD, el mapa de la espalda y una valoración; seguimiento a partir de 3 Gy) y una hoja de informe dosimétrico (vistas de la piel, histograma dosis-área, evolución del Ka,r, y métricas) y una tercera hoja con los efectos tisulares por intervalo de dosis, la comparación con los niveles de referencia españoles (coronariografía o ICP, si se indica el tipo de procedimiento) y las referencias, con la escala de color del visor. El visor 3D (`mapa_3d_interactivo.html`) tiene un botón para descargar ese mismo PDF. Para rehacerlo: `python -m dermadose.informe CARPETA_DEL_CASO/resultados` (admite `--paciente`, `--procedimiento` y `--medico`). La cabecera usa `device.institution` del perfil. Lo que el RDSR no trae (identificación del paciente, sexo, edad, tipo de procedimiento, profesional responsable…) se puede dar caso a caso con un `datos_informe.json` en la carpeta del caso; la plantilla está en [docs/datos_informe.json](docs/datos_informe.json). Lo que falte sale como «no consta».
+Cada caso calculado deja `informe_dosimetrico.pdf`: una hoja resumen (identificación del procedimiento, equipo, indicadores registrados —PKA, Ka,r, tiempo de fluoroscopia, imágenes y series de adquisición— y estimación de la dosis en piel con la localización de la PSD, el mapa de la espalda y una valoración; seguimiento a partir de 3 Gy) y una hoja de informe dosimétrico (vistas de la piel, histograma dosis-área, evolución del Ka,r, y métricas) y una tercera hoja con los efectos tisulares por intervalo de dosis, la comparación con los niveles de referencia españoles (coronariografía o ICP, si se indica el tipo de procedimiento) y las referencias, con la escala de color del visor. El visor 3D (`mapa_3d_interactivo.html`, con `--visor`) tiene un botón para descargar ese mismo PDF. Para rehacerlo: `python -m dermadose.informe CARPETA_DEL_CASO/resultados` (admite `--paciente`, `--procedimiento` y `--medico`). La cabecera usa `device.institution` del perfil. Lo que el RDSR no trae (identificación del paciente, sexo, edad, tipo de procedimiento, profesional responsable…) se puede dar caso a caso con un `datos_informe.json` en la carpeta del caso; la plantilla está en [docs/datos_informe.json](docs/datos_informe.json). Lo que falte sale como «no consta».
 
-`resultados.json` identifica la magnitud por su etapa: `max_air_kerma_gy` en `free_air` y `calibrated_air`, y `max_modeled_surface_dose_gy` en `skin_dose`, junto con `psd_point_definition` y `dose_medium`. El campo `psd_point_gy` se mantiene por compatibilidad con valor idéntico. La salida en agua no es dosis a una profundidad cutánea concreta. El bloque `performance` desglosa el tiempo por fases. `configuration_warnings` avisa de claves del JSON que el programa no utiliza.
+`auditoria/resultados.json.gz` identifica la magnitud por su etapa: `max_air_kerma_gy` en `free_air` y `calibrated_air`, y `max_modeled_surface_dose_gy` en `skin_dose`, junto con `psd_point_definition` y `dose_medium`. El campo `psd_point_gy` se mantiene por compatibilidad con valor idéntico. La salida en agua no es dosis a una profundidad cutánea concreta. El bloque `performance` desglosa el tiempo por fases. `configuration_warnings` avisa de claves del JSON que el programa no utiliza.
 
 ## Estructura
 

@@ -34,7 +34,9 @@ def _console(message: str) -> None:
     print(message, flush=True)
 
 
-def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool = False) -> dict:
+def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool = False,
+        viewer: bool = False, database: Path | None = None) -> dict:
+    """Calcula un caso y guarda sus resultados; con ``database`` lo registra en esa base SQLite."""
     equipment = Equipment.load(config)
     report = read_rdsr(rdsr)
     events = report.events
@@ -45,7 +47,8 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
             _console("AVISO: " + warning)
     destination.mkdir(parents=True, exist_ok=True)
     def save_geometry_diagnostic(diagnostic):
-        (destination / "diagnostico_geometria.json").write_text(
+        (destination / "auditoria").mkdir(parents=True, exist_ok=True)
+        (destination / "auditoria" / "diagnostico_geometria.json").write_text(
             json.dumps(diagnostic, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     calculation = calculate(events, equipment, stage, progress_callback=None if quiet else _console,
                             diagnostic_callback=save_geometry_diagnostic)
@@ -66,7 +69,7 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "accumulated_kap_gy_m2": report.accumulated_kap_gy_m2,
              "rdsr_warnings": report.warnings, "runtime": runtime_provenance()}
     export_started = perf_counter()
-    outputs = save_results(calculation, destination, audit=audit)
+    outputs = save_results(calculation, destination, audit=audit, viewer=viewer)
     if stage == "skin_dose":
         # The PDF report never stops a calculation: a failure is reported and the run goes on.
         try:
@@ -77,6 +80,13 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
                   "rehágalo con: python -m dermadose.informe " + str(destination), file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"AVISO: no se pudo generar el informe PDF: {exc}", file=sys.stderr)
+        if database is not None:
+            try:
+                from dermadose.salida.base_datos import registrar_caso
+                outputs["base_datos"] = str(registrar_caso(destination, database))
+                outputs["resumen"] = str(destination/"resumen.json")
+            except Exception as exc:  # noqa: BLE001
+                print(f"AVISO: no se pudo registrar el caso en la base SQLite: {exc}", file=sys.stderr)
     performance = calculation.summary["performance"]
     explicit = {k: calculation.summary[k] for k in ("max_air_kerma_gy", "max_modeled_surface_dose_gy")
                 if k in calculation.summary}
@@ -116,7 +126,8 @@ def compare_phantoms(rdsr: Path, xcat_config: Path, alternative_config: Path,
                   "stage": stage, "xcat50": metrics(xj), "alternative": metrics(aj),
                   "relative_psd_difference_percent": relative,
                   "algorithm_constant": "same RDSR, factors, geometry and interpolation; only patient mesh/profile changes"}
-    xn = np.load(xcat["files"]["numeric_map"]); an = np.load(alt["files"]["numeric_map"])
+    from dermadose.salida.archivos import cargar_mapa
+    xn = cargar_mapa(xcat["files"]["numeric_map"]); an = cargar_mapa(alt["files"]["numeric_map"])
     xp, ap = xn["patient_points_mm"], an["patient_points_mm"]
     xd, ad = xn["dose_gy"].ravel(), an["dose_gy"].ravel()
     tree = cKDTree(xp); dist, idx = tree.query(ap)
@@ -194,12 +205,12 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("cases", type=Path)
     v.add_argument("--stage", choices=["free_air", "calibrated_air", "skin_dose"], required=True)
     m = sub.add_parser("validate-map", help="Comparar mapa con puntos medidos ya registrados")
-    m.add_argument("results", type=Path, help="resultados.json")
+    m.add_argument("results", type=Path, help="Carpeta de resultados del caso (o resultados.json antiguo)")
     m.add_argument("measurements", type=Path, help="CSV de puntos experimentales")
     m.add_argument("--threshold", type=float, default=.5, help="Fracción del máximo medido para isodosis")
     m.add_argument("--max-distance-mm", type=float, default=5.)
     c = sub.add_parser("compare-radimetrics", help="Comparación secundaria, sin validar físicamente el modelo")
-    c.add_argument("results", type=Path, help="resultados.json del calculador")
+    c.add_argument("results", type=Path, help="Carpeta de resultados del caso (o resultados.json antiguo)")
     c.add_argument("--kar", type=float, required=True)
     c.add_argument("--psd", type=float, required=True)
     c.add_argument("--medium", choices=["skin", "water"], required=True)
@@ -247,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
                 data["patient"]["mesh_refinement_roi_mm"] = [bounds[:3], bounds[3:]]
             config.write_text(json.dumps(data, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
             rdsr = make_synthetic_rdsr(args.out/"rdsr_sintetico.dcm")
-            output = run(rdsr, config, args.stage, args.out, quiet=args.quiet)
+            output = run(rdsr, config, args.stage, args.out, quiet=args.quiet, viewer=True)
         elif args.command == "run":
             output = run(args.rdsr, args.config, args.stage, args.out, quiet=args.quiet)
         elif args.command == "compare-phantoms":
@@ -300,7 +311,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "validate-map":
             output = validate_map(args.results, args.measurements, args.threshold, args.max_distance_mm)
         else:
-            ours = json.loads(args.results.read_text(encoding="utf-8"))
+            from dermadose.salida.archivos import leer_resultados
+            ours = (leer_resultados(args.results) if args.results.is_dir()
+                    else json.loads(args.results.read_text(encoding="utf-8")))
             output = compare_with_radimetrics(ours, args.kar, args.psd, args.medium)
     except (InputError, OSError, ValueError, KeyError) as exc:
         print(f"ERROR CONTROLADO: {exc}", file=sys.stderr)

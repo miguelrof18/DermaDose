@@ -29,6 +29,7 @@ import numpy as np
 from dermadose import DATA_DIR
 from dermadose.entrada.profile import is_simple_profile, to_internal
 from dermadose.entrada.research_policy import research_policy
+from dermadose.salida.archivos import AUDITORIA, escribir_json
 
 
 TRUNK_HALF_WIDTH_MM = 150.
@@ -391,6 +392,10 @@ def main(argv=None):
     parser.add_argument('--dispersion-fuera-campo', action='store_true',
                         help='Repartir la retrodispersión con el núcleo calibrado con las tablas k_BS '
                              '(bordes del campo y piel vecina; docs/dispersion_fuera_campo.md)')
+    parser.add_argument('--visor', action='store_true',
+                        help='Generar también el visor 3D interactivo (mapa_3d_interactivo.html, hasta 70 MB)')
+    parser.add_argument('--base', type=Path,
+                        help='Base SQLite donde registrar el caso (por defecto, dermadose.sqlite junto a la carpeta del caso)')
     for flag in ('interactive','prepare-only','open-viewer'):
         parser.add_argument('--'+flag, action='store_true')
     args = parser.parse_args(argv)
@@ -423,7 +428,7 @@ def main(argv=None):
                                       support_check=not args.sin_ajuste_apoyo, head_offset_mm=args.distancia_cabeza_mm)
         except (ValueError, OSError) as exc:
             audit.update(registration_status='insufficient_information', registration_note=str(exc))
-            (destination/'seleccion_entrada.json').write_text(json.dumps(audit, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
+            escribir_json(destination/AUDITORIA/'seleccion_entrada.json', audit)
             raise
         audit['placement'] = placement
         audit['registration_status'] = 'estimated' if placement['estimated_links'] else 'explicit'
@@ -453,17 +458,18 @@ def main(argv=None):
             dict(event_index=index, **event.original['table_coordinate_conversion'])
             for index, event in enumerate(normalized, 1)
             if 'table_coordinate_conversion' in event.original]
-        effective = destination/'configuracion_efectiva.json'
         # Persist the resolved table/registration inputs so paths in the original
         # configuration are independent of the output directory.
-        effective.write_text(json.dumps(equipment.raw, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
-        (destination/'seleccion_entrada.json').write_text(json.dumps(audit, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
+        effective = escribir_json(destination/AUDITORIA/'configuracion_efectiva.json', equipment.raw)
+        escribir_json(destination/AUDITORIA/'seleccion_entrada.json', audit)
         for label, key in [('RDSR','rdsr'),('Configuración','source_config'),('Malla','mesh')]:
             print(label+': '+audit[key])
         if args.prepare_only:
             return 0
         from dermadose.cli import run
-        result = run(Path(audit['rdsr']), effective, 'skin_dose', destination)
+        result = run(Path(audit['rdsr']), effective, 'skin_dose', destination,
+                     viewer=args.visor or args.open_viewer,
+                     database=args.base or folder.resolve().parent/'dermadose.sqlite')
         print(json.dumps(result, indent=2, ensure_ascii=False))
         if args.open_viewer:
             import webbrowser
