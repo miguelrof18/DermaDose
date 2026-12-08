@@ -36,7 +36,7 @@ FIELDS = {
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
-    "patient": {"posture", "shoulders_from_head_edge_mm"},
+    "patient": {"posture", "shoulders_from_head_edge_mm", "head_from_head_edge_mm"},
     "dosimetry": {"surface_factors", "scatter_kernel", "aluminium_fallback"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
@@ -322,7 +322,8 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         "radimetrics": {"other_readings_mm": {
             k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress.get("free")),
                                              ("colchoneta_bajo_carga", mattress.get("loaded")),
-                                             ("shoulder_to_head", pat.get("shoulders_from_head_edge_mm")))
+                                             ("shoulder_to_head", pat.get("shoulders_from_head_edge_mm")),
+                                             ("head_to_edge", pat.get("head_from_head_edge_mm")))
             if v is not None}},
     }
     if tab.get("reference"):

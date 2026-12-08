@@ -21,6 +21,6 @@
     "transmission": {"t0": 0.80, "kvp": 70, "cu_mm": 0.4},
     "mattress_mm": {"free": 50, "loaded": 30}
   },
-  "patient": {"posture": "supine_head_first", "shoulders_from_head_edge_mm": 400},
+  "patient": {"posture": "supine_head_first", "shoulders_from_head_edge_mm": 400, "head_from_head_edge_mm": 0},
   "dosimetry": {"surface_factors": "benmakhlouf_2011", "aluminium_fallback": "nearest_family"}
 }

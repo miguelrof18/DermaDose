@@ -73,10 +73,12 @@
   "patient": {
     "_ayuda": {
       "posture": "Postura si el RDSR no la indica: supine_head_first, supine_feet_first, prone_head_first o prone_feet_first.",
-      "shoulders_from_head_edge_mm": "Distancia del borde de cabecera del tablero a los hombros (mm); coloca el mapa en dirección cabeza-pies cuando la TC no está registrada en el tablero."
+      "shoulders_from_head_edge_mm": "Distancia del borde de cabecera del tablero a los hombros (mm); coloca el mapa en dirección cabeza-pies cuando la TC no está registrada en el tablero.",
+      "head_from_head_edge_mm": "Maniquí ICRP: distancia del vértice de la cabeza al borde del tablero (mm). 0: la cabeza toca el borde."
     },
     "posture": "supine_head_first",
-    "shoulders_from_head_edge_mm": 400
+    "shoulders_from_head_edge_mm": 400,
+    "head_from_head_edge_mm": 0
   },
   "dosimetry": {
     "_ayuda": {

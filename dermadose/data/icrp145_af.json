@@ -1,0 +1,32 @@
+{
+  "mesh_file": "icrp145_af.stl",
+  "mesh_sha256": "11b509e42a63fcce23b0e430301e30548e1be7aa1177815adbb8051cf041cde0",
+  "coordinate_system": "LPS",
+  "length_unit": "mm",
+  "posterior_shoulder_midline_mm": [
+    5.711390111609461,
+    99.11592441688707,
+    601.93649
+  ],
+  "landmark_definition": "Sección transversal a la altura del extremo superior de las cabezas humerales (z = 601.9 mm, grupo 1300_Humeri_cortical). Punto medio entre los extremos laterales de la sección e intersección posterior con la piel (y máxima) a menos de 10 mm de ese punto medio.",
+  "source": "ICRP Publication 145 (2020), ficheros electrónicos, Phantom_data/MRCP_AF/MRCP_AF.obj, grupo 12200_Skin_surface (superficie externa de la piel), cm -> mm, ejes LPS sin rotar.",
+  "source_obj_sha256": "a816c070c8c9ac91781706dd7fe912894443b8d160f79600951b7072af67762b",
+  "faces": 76966,
+  "volume_l": 59.258000026990175,
+  "navel_section": {
+    "z_mm": 184.8444,
+    "definition": "Extremo superior de la pelvis (cresta iliaca, grupo 4100_Pelvis_cortical) como aproximación del ombligo; sección del tronco sin los brazos",
+    "area_cm2": 456.45,
+    "effective_diameter_cm": 24.10747166739733
+  },
+  "maniqui": {
+    "nombre": "ICRP145_AF",
+    "sexo": "F",
+    "edad_min": 18,
+    "edad_max": 120,
+    "peso_kg": 60,
+    "talla_cm": 163,
+    "fuente": "Estatura y masa de referencia de la ICRP (Publicación 89)"
+  },
+  "placement": "head_at_table_edge"
+}
