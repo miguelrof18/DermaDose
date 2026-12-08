@@ -11,7 +11,7 @@
   },
   "beam": {
     "anode_angle_deg": 12,
-    "fixed_filtration_mm_al": 2.5,
+    "fixed_filtration_mm_al": 3.1,
     "al_with_cu_filter_mm": 0
   },
   "calibration": {"cf": 1.0},
@@ -22,5 +22,5 @@
     "mattress_mm": {"free": 50, "loaded": 30}
   },
   "patient": {"posture": "supine_head_first", "shoulders_from_head_edge_mm": 400},
-  "dosimetry": {"surface_factors": "benmakhlouf_2011"}
+  "dosimetry": {"surface_factors": "benmakhlouf_2011", "aluminium_fallback": "nearest_family"}
 }

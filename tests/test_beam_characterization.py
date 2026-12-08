@@ -197,7 +197,7 @@ def test_hvl_that_fit_nothing_still_do_not_stop_the_run(tmp_path):
     internal = to_internal(data, tmp_path)
     beam = internal["_profile"]["beam_characterization"]
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
-    assert beam["origin"] == "valor del perfil genérico (supuesto)" and beam["fixed_filtration_mm_al"] == 2.5
+    assert beam["origin"] == "valor del perfil genérico (supuesto)" and beam["fixed_filtration_mm_al"] == 3.1
     assert any("Tampoco se pudo estimar" in w for w in internal["_profile"]["warnings"])
 
 

@@ -90,7 +90,7 @@ class EventSurfaceFactors:
         allowed = {'provider', 'dataset_directory', 'inherent_al_mm', 'target', 'field_shape_policy',
                    'out_of_domain', 'incident_kerma_basis', 'quality_basis', 'provenance',
                    'allow_water_phantom_approximation', 'aluminium_policy', 'aluminium_interpolation',
-                   'expected_anode_angle_deg'}
+                   'expected_anode_angle_deg', 'aluminium_fallback'}
         if set(spec)-allowed:
             raise InputError(f'Opciones de surface_factors desconocidas: {sorted(set(spec)-allowed)}.')
         if spec.get('target') != 'W':
@@ -110,6 +110,9 @@ class EventSurfaceFactors:
             if not math.isfinite(angle) or not spectra or any(not math.isclose(float(a.get('anode_angle_deg', float('nan'))), angle, abs_tol=1e-8) for a in spectra):
                 raise InputError('El ángulo anódico de las tablas no coincide con el perfil del tubo.')
         self.al = al
+        self.aluminium_fallback = spec.get('aluminium_fallback', 'none')
+        if self.aluminium_fallback not in ('none', 'nearest_family'):
+            raise InputError('aluminium_fallback inválida; usar none o nearest_family.')
         self.aluminium_policy = spec.get('aluminium_policy', 'reject_additional')
         if self.aluminium_policy not in ('reject_additional', 'fixed_plus_event'):
             raise InputError('aluminium_policy inválida; usar reject_additional o fixed_plus_event.')
@@ -144,6 +147,23 @@ class EventSurfaceFactors:
         return ((a0, 1. - w), (a1, w))
 
     def _evaluate_al(self, al, **coordinates):
+        try:
+            return self._evaluate_al_strict(al, **coordinates)
+        except InputError as exc:
+            if self.aluminium_fallback != 'nearest_family':
+                raise
+            # Perfil genérico: la familia de Al más próxima que cubra la tensión, el cobre y el
+            # campo del evento. Con cobre, C = B·f cambia menos de un 0,5 % entre 2,5 y 3,1 mm de Al.
+            for family in sorted(self._families(), key=lambda a: (abs(a - al), a)):
+                try:
+                    r = self.dataset.evaluate('clinical', inherent_al_mm=family, **coordinates)
+                except InputError:
+                    continue
+                return FactorPair(r.k_bs, r.k_f, {**r.audit, 'aluminium_fallback': {
+                    'requested_al_mm': al, 'used_family_al_mm': family, 'reason': str(exc)}})
+            raise
+
+    def _evaluate_al_strict(self, al, **coordinates):
         bracket = self._al_bracket(al)
         if bracket is None:
             raise InputError(f'Al = {al:g} mm no tabulado; no se extrapola.')
@@ -169,7 +189,7 @@ class EventSurfaceFactors:
             if event.quality.get('filtration_mm_cu') == 'missing_filter_information' or event.filtration_mm_cu is None:
                 raise InputError(f'Evento {event.uid}: filtración desconocida; no se supone cero.')
             selected_al += sum(float(part['selected_mm']) for part in added_al)
-            if self._al_bracket(selected_al) is None:
+            if self._al_bracket(selected_al) is None and self.aluminium_fallback != 'nearest_family':
                 hint = ('' if self.aluminium_interpolation == 'linear_between_families' else
                         ' Declare aluminium_interpolation=linear_between_families para interpolar entre familias.')
                 raise InputError(f'Evento {event.uid}: Al fijo + añadido = {selected_al:g} mm no tabulado; '

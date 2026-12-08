@@ -37,7 +37,7 @@ FIELDS = {
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
     "patient": {"posture", "shoulders_from_head_edge_mm"},
-    "dosimetry": {"surface_factors", "scatter_kernel"},
+    "dosimetry": {"surface_factors", "scatter_kernel", "aluminium_fallback"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
 HVL_TOLERANCE = 0.05
@@ -356,6 +356,8 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         surface = {"provider": "benmakhlouf_2011", "inherent_al_mm": fixed,
                    "aluminium_interpolation": "linear_between_families",
                    "provenance": "Benmakhlouf et al. 2011, tabla 3", **common}
+        if str(_value(dos.get("aluminium_fallback", "none"))) == "nearest_family":
+            surface["aluminium_fallback"] = "nearest_family"
     else:
         raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral' o 'benmakhlouf_2011'.")
     hvl_rows, hvl_warnings = _hvl_report(beam, directory)

@@ -70,3 +70,12 @@ def test_tres_modelos_de_mesa():
     assert abs(t["chr_campo"][0] - .80) < 2e-3 and t["chr_campo"][1] < t["chr_campo"][0] < t["chr_campo"][2]
     assert abs(t["delorenzo"][0] - .848) < 2e-3
     assert abs(float(delorenzo_angle(85.)) - float(delorenzo_angle(80.))) < 1e-12   # sin salto a 1
+
+
+def test_perfil_generico_aluminio():
+    import json
+    from dermadose import DATA_DIR
+    from pathlib import Path
+    g = json.loads((Path(DATA_DIR)/"perfil_generico.json").read_text())
+    assert g["beam"]["fixed_filtration_mm_al"] == 3.1
+    assert g["dosimetry"]["aluminium_fallback"] == "nearest_family"
