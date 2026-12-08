@@ -2,7 +2,7 @@
   "extends": "azurion_hemodinamica_1.json",
   "device": {
     "name": "Azurion Hemodinámica 1 (emulación Radimetrics)",
-    "notes": "Perfil para comparar DermaDose con el módulo de dosis máxima en piel de Radimetrics (Bayer). Reproduce el modelo del documento técnico G.COM.RI.11.2016.0815 (Bayer, 2016) con la configuración de Radimetrics de esta sala (Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics). Hereda del perfil de la sala el haz (las CHR medidas son las mismas que la tabla HVL Measurements de Radimetrics, filas 23-42) y la geometría de la mesa (calibración con regla de Radimetrics). Cambia lo que Radimetrics modela de otra manera: mesa de 30 mm de carbono sin colchoneta, maniquí apoyado en el tablero con los hombros a 400 mm de la cabecera y sin factor de calibración. No es el perfil de referencia de DermaDose."
+    "notes": "Perfil para comparar DermaDose con el módulo de dosis máxima en piel de Radimetrics (Bayer). Reproduce el modelo del documento técnico G.COM.RI.11.2016.0815 (Bayer, 2016) con la configuración de Radimetrics de esta sala (Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics). Hereda del perfil de la sala el haz (las CHR medidas son las mismas que la tabla HVL Measurements de Radimetrics, filas 23-42) y la geometría de la mesa (calibración con regla de Radimetrics). Cambia lo que Radimetrics modela de otra manera: mesa de 5 mm de carbono sin colchoneta, maniquí apoyado en el tablero con los hombros a 400 mm de la cabecera y sin factor de calibración. No es el perfil de referencia de DermaDose."
   },
   "calibration": {
     "cf": {
@@ -14,8 +14,8 @@
     "transmission": {
       "model": "chr",
       "thickness_mm": {
-        "value": 30,
-        "source": "Espesor de mesa configurado en Radimetrics (hoja Calibración Radimetrics, D6). Radimetrics atenúa con exp(-mu(CHR)·rho·d), fibra de carbono de 1,78 g/cm3, d = recorrido del haz por la mesa (white paper, «Estimación de la atenuación de la mesa»)"
+        "value": 5,
+        "source": "Espesor equivalente de carbono macizo del tablero que se configurará también en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente). Sustituye los 30 mm de la hoja Calibración Radimetrics (D6), que son el grosor físico del tablero en sándwich: con el modelo de Radimetrics, exp(-mu(CHR)·rho·d) con carbono de 1,78 g/cm3, 30 mm darían T = 0,31-0,39, frente a 0,82-0,85 con 5 mm (≈1 mm Al a 100 kVp, CHR 3,6 mm Al)"
       }
     },
     "mattress_mm": {

@@ -113,11 +113,11 @@ def test_example_case_profile_extends_the_azurion_profile():
 
 
 def test_radimetrics_emulation_profile():
-    """Perfil para comparar con Radimetrics: 30 mm de carbono, sin colchoneta, hombros a 400 mm."""
+    """Perfil para comparar con Radimetrics: 5 mm de carbono, sin colchoneta, hombros a 400 mm."""
     path = ROOT/"equipos"/"azurion_hemodinamica_1_radimetrics.json"
     internal = to_internal(json.loads(path.read_text(encoding="utf8")), path.parent)
     att = internal["table_attenuation"]
-    assert att["thickness_mm"] == 30 and att["density_g_cm3"] == 1.78 and "mattress" not in att
+    assert att["thickness_mm"] == 5 and att["density_g_cm3"] == 1.78 and "mattress" not in att
     table = internal["geometry"]["table_calibration"]
     assert table["phantom_anchor"] == "shoulders"
     readings = table["radimetrics"]["other_readings_mm"]
