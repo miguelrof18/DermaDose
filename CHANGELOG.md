@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.18.0 · diciembre de 2026
+
+- Transmisión de la mesa a partir del espesor de carbono: `table.transmission.thickness_mm` en el perfil simplificado. T0 deja de suponerse y sale del modelo de la CHR para cada kV, filtro y ángulo. Si el perfil da `thickness_mm`, prevalece sobre un `t0` heredado.
+- Colchoneta: con `thickness_mm` se añade su atenuación con la misma ley, en poliuretano (composición de NIST, μ/ρ de H, C, N y O por la regla de Bragg), con el espesor sin comprimir (`mattress_mm.free`) y la densidad sin comprimir (`mattress_density_g_cm3`, 0,05 g/cm³ si falta). Al tumbarse el paciente la espuma se comprime, pero su masa por unidad de área se conserva, así que la atenuación no cambia; el espesor bajo carga sigue sirviendo solo para colocar la piel. Con `t0` no se añade, porque una T0 medida ya la incluye (se rechaza declararla aparte).
+- Perfil del Azurion: 6 mm de carbono (supuesto) y colchoneta de 65 mm a 0,05 g/cm³ (supuesta). A 70 kV y 0,4 mm Cu, tablero 0,815 × colchoneta 0,935 = 0,762 (antes, 0,80 supuesta). En el caso real con TC la PSD pasa de 468 a 442 mGy (−5,6 %).
+
 ## 0.17.0 · diciembre de 2026
 
 - Datos del paciente: edad, sexo, peso y talla se leen del RDSR (cabecera DICOM y plantilla TID 10030) y de `datos_informe.json` (campos nuevos `peso` en kg y `talla` en cm), que prevalece porque los RDSR anonimizados suelen venir sin ellos. Cada valor guarda su origen en `seleccion_entrada.json` (`patient`). El informe muestra el peso junto al sexo y la edad.

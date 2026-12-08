@@ -37,7 +37,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | `table` | `size_mm` | Largo, ancho y espesor del tablero. | `[2500, 500, 30]` |
 | | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m dermadose.calibrar_mesa` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
 | | `reference` | `{isocenter_on_table_mm, readings_mm}`: el isocentro en el tablero para unas lecturas. | Se estima (técnica isocéntrica) |
-| | `transmission` | `{t0, kvp, cu_mm}`: transmisión de mesa y colchoneta a incidencia normal; el programa calcula kV, Cu y ángulo. | 0,80 a 70 kV y 0,4 mm Cu |
+| | `transmission` | Una de dos: `{t0, kvp, cu_mm}`, transmisión medida de mesa **y** colchoneta a incidencia normal; o `{thickness_mm, mattress_density_g_cm3, mattress_material}`, espesor equivalente de carbono del tablero, del que el programa calcula T0, más la colchoneta de `mattress_mm.free` con su densidad sin comprimir (0,05 g/cm³ si falta; poliuretano). Al comprimirse, la espuma conserva su masa por área, así que su atenuación no depende del espesor bajo carga. Con `t0` la colchoneta no se añade (ya está en la medida). En ambos casos el programa calcula kV, Cu y ángulo. | 0,80 a 70 kV y 0,4 mm Cu |
 | | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
