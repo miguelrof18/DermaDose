@@ -120,6 +120,7 @@ def test_radimetrics_emulation_profile():
     assert att["thickness_mm"] == 5 and att["density_g_cm3"] == 1.78 and "mattress" not in att
     table = internal["geometry"]["table_calibration"]
     assert table["phantom_anchor"] == "shoulders"
+    assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
     assert readings["shoulder_to_head"] == 400 and readings["colchoneta_bajo_carga"] == 0
     assert internal["factors"]["cf"]["value"] == 1.0

@@ -404,6 +404,10 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
                            + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
     else:
         carbon = _positive(_value(tr["thickness_mm"]), "table.transmission.thickness_mm")
+        # El espesor declarado es el de la mesa: la geometría (qué rayos la cruzan) usa el mismo,
+        # no el tercer valor de size_mm.
+        table["thickness_mm"] = carbon
+        table["thickness_source"] = "table.transmission.thickness_mm"
         attenuation.update(thickness_mm=carbon, identifier=f"HVL-CARBON-{carbon:g}MM",
                            provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
                            + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
