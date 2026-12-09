@@ -1121,12 +1121,6 @@ def _hoja_acumulada(pdf, caso, informe_id, centro):
         h.y += alto + 0.08
         h.parrafo("Figura 4. Dosis en piel acumulada: suma de los mapas de los procedimientos de la tabla.",
                   size=7.5, color=GRIS, interlinea=1.3)
-    h.y = A4[1] - 1.25
-    h.parrafo("Fuente: base de datos de DermaDose. Se incluyen todos los procedimientos del paciente calculados con "
-              "DermaDose hasta la fecha de este informe, reconocidos por su identificador (PatientID del RDSR o el "
-              "dato «paciente» del caso). Procedimientos no calculados con DermaDose no se incluyen. Si se suman dosis "
-              "a una zona ya irradiada, la respuesta de la piel puede ser mayor que la de la tabla de la hoja 4 (anexo).",
-              size=7.2, color=GRIS, interlinea=1.3)
     _pie(fig, caso, 3)
     pdf.savefig(fig); plt.close(fig)
 
