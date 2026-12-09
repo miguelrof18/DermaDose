@@ -244,7 +244,7 @@
     const modeSelect = document.getElementById("mode");
     const peakRaw = data.peaks[modeSelect ? Number(modeSelect.value) || 0 : 0];
     const peak = m ? apply(m, peakRaw) : peakRaw;
-    Plotly.restyle(graph, {x: [Array.from(x)], y: [Array.from(y)], z: [Array.from(z)]}, [0]);
+    Plotly.restyle(graph, {x: [x.slice()], y: [y.slice()], z: [z.slice()]}, [0]);   // copias: Plotly conserva la referencia
     Plotly.restyle(graph, {x: [[peak[0]]], y: [[peak[1]]], z: [[peak[2]]]}, [1]);
   }
   let fastBuffers = null;

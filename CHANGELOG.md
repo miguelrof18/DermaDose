@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.2.2 · diciembre de 2026
+
+- Visor 3D mucho más ligero con mallas grandes (460 000 triángulos en el maniquí AM):
+  - Los mapas de dosis de cada evento se expanden solo al usarlos (y se guardan los cuatro últimos), en lugar de los cien a la vez al cargar: la memoria del visor baja de 431 a 101 MB.
+  - Al cambiar la escala de color, el modo o cualquier opción de color, la malla ya no se reenvía a Plotly: solo un vector numérico de dosis por cara con una escala de color (intensidad por cara), en lugar de un color en texto para cada triángulo. La geometría solo se reenvía si cambian las caras visibles o la posición del paciente.
+  - La figura inicial ya no lleva un color por cara (el visor la colorea al arrancar).
+
 ## 1.2.1 · diciembre de 2026
 
 - Visor interactivo más fluido: al mover al paciente, la vista desde arriba sigue al ratón y el 3D solo se actualiza al soltarlo (o 350 ms después del último cambio en las casillas), moviendo los vértices sin recalcular colores. La silueta se calcula al abrir el modo de edición por primera vez.
