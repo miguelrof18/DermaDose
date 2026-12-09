@@ -225,6 +225,11 @@ def cargar_caso(resultados: Path, rdsr: Path | None = None, equipo: dict | None 
             "rdsr": datos, "eventos": datos["eventos"], "equipo": equipo or {}, "audit": audit,
             "seleccion": seleccion}
     caso["psd"] = float(res.get("psd_point_gy", np.max(dosis)))
+    try:   # intervalo del 95 % de la PSD real según lo que el perfil declara medido o supuesto
+        from dermadose.calculo.incertidumbre import budget, surface_kind
+        caso["incertidumbre"] = budget(equipo or {}, surface_kind(seleccion), caso["psd"]) if equipo else None
+    except Exception:  # noqa: BLE001 - el informe nunca se detiene por esto
+        caso["incertidumbre"] = None
     vecindad = res.get("psd_neighbourhood_1cm2") or {}
     caso["psd_1cm2"] = vecindad.get("dose_gy")
     caso["ka_r"] = datos.get("ka_r_gy", audit.get("accumulated_ka_r_gy", res.get("total_rdsr_ka_r_gy")))
@@ -734,7 +739,14 @@ def _indicadores(caso):
 def _estimacion(caso):
     loc = caso["localizacion"]
     sm = caso["res"].get("surface_metrics", {}).get("irradiated_surface", {})
-    filas = [("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
+    inc = caso.get("incertidumbre")
+    filas = []
+    if inc:
+        filas.append(("Intervalo del 95 %", f"{_num(inc['psd_p2_5_gy'])} – {_num(inc['psd_p97_5_gy'])} Gy "
+                                             f"(u = {_num(inc['u_pct'], 1)} %, k = 1)"))
+        if not inc["calibracion_medida"]:
+            filas.append(("", "Calibración del Ka,r sin medir: es lo que más pesa"))
+    filas += [("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
              ("Localización de la PSD", loc["texto"] if loc else NO_CONSTA),
              ("", loc["detalle"] if loc else ""),
              ("Superficie irradiada", f"{_num(caso['area_irradiada'], 0)} cm²"),

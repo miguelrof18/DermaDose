@@ -129,7 +129,8 @@
     // Para el modo de edición del visor interactivo: datos, redibujo y una transformación opcional
     // (window.dermadosePlace) que solo cambia dónde se dibujan la malla y el máximo.
     window.dermadoseViewer = {data: data, rerender: () => schedule()};
-    if (!data.doses && data.sparse_doses) {
+    function installDoses() {
+    if (data.sparse_doses) {
       // Los mapas dispersos de interactive.py se expanden solo al usarlos y se guardan los
       // últimos cuatro (la acumulada siempre): con cientos de miles de caras y un mapa por
       // evento, expandirlos todos al cargar ocupaba cientos de MB y ralentizaba todo el visor.
@@ -154,6 +155,8 @@
       data.peakOf = mode => data.doses[mode].reduce((peak, value) => Math.max(peak, value), 0);
       data.valueAt = (mode, index) => data.doses[mode][index];
     }
+    }
+    installDoses();
     const axisNames = ["x", "y", "z"];
     const mode = document.getElementById("mode");
     const onlyDose = document.getElementById("only-dose");
@@ -213,7 +216,7 @@
       if (vertexModes.size > 1) vertexModes.clear();
       vertexModes.set(chosen, values); return values;
     }
-    const peakDoses = Array.from({length: data.modes.length}, (_, mode) => data.peakOf(mode));
+    let peakDoses = Array.from({length: data.modes.length}, (_, mode) => data.peakOf(mode));
     for (let i = 0; i < data.modes.length; i++) {
       const option = document.createElement("option");
       option.value = String(i);
@@ -228,9 +231,13 @@
         o.textContent = (samples.length > 1 ? "Muestra " + (index+1) + " · " : "") + item.primary_deg.toFixed(1) + "° / " + item.secondary_deg.toFixed(1) + "°"; beamSample.appendChild(o); });
     }
     fillBeamSamples();
-    const globalPeakMilliGy = data.peak_total_gy*1000;
+    let globalPeakMilliGy = 0;
+    function setScaleRange() {
+    globalPeakMilliGy = data.peak_total_gy*1000;
     for (const slider of [colorMin, colorMax]) { slider.min="0"; slider.max=String(globalPeakMilliGy); slider.step=String(Math.max(globalPeakMilliGy/1000, .01)); }
     colorMin.value="0"; colorMax.value=String(globalPeakMilliGy);
+    }
+    setScaleRange();
     function updateColorScale() {
       if (Number(colorMin.value) >= Number(colorMax.value)) colorMax.value=String(Math.min(globalPeakMilliGy, Number(colorMin.value)+Number(colorMax.step)));
       const low=Number(colorMin.value), high=Number(colorMax.value), middle=(low+high)/2;
@@ -523,6 +530,7 @@
       if (!m) return;
       const ir = m.irradiated_surface, whole = m.whole_model_surface;
       const metrics = document.getElementById("metric-values");
+      metrics.replaceChildren();
       const add = (label, value) => { const row=document.createElement("div"); const strong=document.createElement("strong");
         row.textContent=label+": "; strong.textContent=value; row.appendChild(strong); metrics.appendChild(row); };
       add("PeakSkinDose", (whole.dmax_gy*1000).toFixed(3)+" mGy");
@@ -605,6 +613,19 @@
       });
       labels(); render(); showMetrics();
       if (isodoseToggle.checked) ensureIsodoseLayer().then(renderIsodose);
+      // Tras «Recalcular» en el visor interactivo: solo cambian las dosis, el haz y las métricas.
+      // La malla es la misma, así que se cambian los datos y se redibuja sin recargar la página.
+      window.dermadoseViewer.replaceData = fresh => {
+        if (!fresh || !fresh.faces || fresh.faces.length !== data.faces.length) return false;
+        for (const key of ["sparse_doses", "peaks", "peak_total_gy", "metrics", "geometry", "modes"]) if (key in fresh) data[key] = fresh[key];
+        if (fresh.doses && !fresh.sparse_doses) { delete data.sparse_doses; data.doses = fresh.doses; } else { data.doses = undefined; }
+        installDoses();
+        peakDoses = Array.from({length: data.modes.length}, (_, m) => data.peakOf(m));
+        vertexModes.clear(); isodoseCacheKey = ""; isodoseCache = null;
+        setScaleRange(); updateColorScale(); fillBeamSamples(); showMetrics();
+        render();
+        return true;
+      };
       window.doseViewerReady = true;
     }
     start();

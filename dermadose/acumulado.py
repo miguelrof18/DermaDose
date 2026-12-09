@@ -1,0 +1,192 @@
+"""Dosis en piel acumulada de un paciente en varios procedimientos.
+
+Las lesiones cutáneas aparecen sobre todo cuando un paciente repite procedimientos en pocas semanas.
+Este módulo reúne, con la base SQLite de DermaDose, los procedimientos del mismo paciente dentro de
+una ventana (60 días por defecto, hasta el procedimiento más reciente o una fecha dada) y suma sus
+mapas de dosis:
+
+* Si todos los procedimientos están calculados sobre la misma superficie (misma malla: el mismo
+  maniquí ICRP o la misma TC del paciente), los mapas se suman cara a cara y se obtiene la PSD
+  acumulada, su localización y las áreas por encima de 2, 3 y 5 Gy.
+* Si las superficies difieren (TC distintas, o TC y maniquí), los mapas no se pueden sumar punto a
+  punto: se suman por grupos de superficie y se da la suma de las PSD como cota superior conservadora.
+
+Los procedimientos de un mismo paciente se reconocen por su clave seudónima (``paciente_clave``),
+un resumen del identificador del RDSR (PatientID) o de ``paciente`` en ``datos_informe.json``.
+
+Uso::
+
+    python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --caso paciente01 [--dias 60] [--hasta 2026-12-09]
+    python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --paciente-id 12345678
+
+Escribe ``acumulados/<clave>_<fecha>/`` junto a la base: ``acumulado.json``, ``mapa_dosis_acumulada.npz``
+y ``mapa_acumulado.png``.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import numpy as np
+
+UMBRALES_GY = (2.0, 3.0, 5.0)
+
+
+def _resultados(carpeta: str) -> Path:
+    ruta = Path(carpeta)
+    return ruta/"resultados" if (ruta/"resultados"/"mapa_dosis.npz").is_file() else ruta
+
+
+def procedimientos(base: Path, clave: str, dias: int = 60, hasta: str | None = None) -> list[dict]:
+    """Casos del paciente en la ventana [hasta − dias, hasta], ordenados por fecha."""
+    con = sqlite3.connect(base)
+    con.row_factory = sqlite3.Row
+    filas = [dict(f) for f in con.execute(
+        "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie "
+        "FROM casos WHERE paciente_clave = ? AND fecha_procedimiento IS NOT NULL "
+        "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
+    con.close()
+    if not filas:
+        return []
+    fin = date.fromisoformat(hasta) if hasta else max(date.fromisoformat(f["fecha_procedimiento"]) for f in filas)
+    inicio = fin - timedelta(days=dias)
+    return [f for f in filas if inicio <= date.fromisoformat(f["fecha_procedimiento"]) <= fin]
+
+
+def acumular(base: Path, clave: str, dias: int = 60, hasta: str | None = None, salida: Path | None = None) -> dict:
+    """Suma los mapas de los procedimientos del paciente en la ventana y escribe el resultado."""
+    from dermadose.salida.archivos import cargar_mapa
+    casos = procedimientos(base, clave, dias, hasta)
+    if not casos:
+        raise ValueError("No hay procedimientos de ese paciente en la base dentro de la ventana.")
+    grupos: dict[str, dict] = {}
+    for caso in casos:
+        mapa = cargar_mapa(_resultados(caso["carpeta"]))
+        dosis = np.asarray(mapa["dose_gy"], dtype=float).ravel()
+        caras = mapa.get("faces")
+        clave_malla = caso["malla_sha256"] or f"sin-malla-{caso['caso_id']}"
+        grupo = grupos.setdefault(clave_malla, {"casos": [], "dosis": np.zeros_like(dosis), "mapa": mapa,
+                                                 "superficie": caso["superficie"]})
+        if grupo["dosis"].shape != dosis.shape:     # misma huella pero distinta malla: no se suma
+            clave_malla = f"{clave_malla}-{caso['caso_id']}"
+            grupo = grupos.setdefault(clave_malla, {"casos": [], "dosis": np.zeros_like(dosis), "mapa": mapa,
+                                                     "superficie": caso["superficie"]})
+        grupo["dosis"] += dosis
+        grupo["casos"].append(caso["caso_id"])
+        caso["psd_gy"] = float(caso["psd_gy"]) if caso["psd_gy"] is not None else float(dosis.max())
+    resumen_grupos = []
+    for clave_malla, grupo in grupos.items():
+        dosis, mapa = grupo["dosis"], grupo["mapa"]
+        area_cm2 = np.asarray(mapa["area_mm2"], dtype=float).ravel()/100.
+        indice = int(np.argmax(dosis))
+        resumen_grupos.append({
+            "superficie": grupo["superficie"], "malla_sha256": clave_malla, "casos": grupo["casos"],
+            "psd_acumulada_gy": float(dosis[indice]),
+            "psd_punto_mm": np.round(np.asarray(mapa["patient_points_mm"])[indice], 1).tolist(),
+            **{f"area_{u:g}gy_cm2": round(float(area_cm2[dosis >= u].sum()), 1) for u in UMBRALES_GY}})
+    sumable = len(grupos) == 1
+    principal = max(resumen_grupos, key=lambda g: g["psd_acumulada_gy"])
+    resultado = {
+        "paciente_clave": clave, "ventana_dias": dias, "desde": casos[0]["fecha_procedimiento"],
+        "hasta": casos[-1]["fecha_procedimiento"] if not hasta else hasta, "n_procedimientos": len(casos),
+        "procedimientos": [{k: c[k] for k in ("caso_id", "fecha_procedimiento", "hora_inicio", "procedimiento",
+                                              "superficie", "psd_gy")} for c in casos],
+        "mapas_sumados_cara_a_cara": sumable,
+        "psd_acumulada_gy": principal["psd_acumulada_gy"] if sumable else None,
+        "suma_psd_gy": float(sum(c["psd_gy"] for c in casos)),
+        "grupos_por_superficie": resumen_grupos,
+        "nota": ("Mapas sumados cara a cara sobre la misma superficie." if sumable else
+                 "Los procedimientos usan superficies distintas: los mapas solo se suman dentro de cada superficie. "
+                 "La suma de las PSD es una cota superior conservadora de la PSD acumulada."),
+    }
+    salida = Path(salida) if salida else Path(base).resolve().parent/"acumulados"/f"{clave}_{resultado['hasta']}"
+    salida.mkdir(parents=True, exist_ok=True)
+    (salida/"acumulado.json").write_text(json.dumps(resultado, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    grupo = grupos[principal["malla_sha256"]]
+    datos = {"dose_gy": grupo["dosis"].astype(np.float32), "format": np.asarray("dermadose-map-2")}
+    for k in ("vertices_mm", "faces"):
+        if k in grupo["mapa"]:
+            datos[k] = grupo["mapa"][k]
+    np.savez_compressed(salida/"mapa_dosis_acumulada.npz", **datos)
+    try:
+        _figura(salida/"mapa_acumulado.png", grupo, resultado)
+    except Exception as exc:  # noqa: BLE001 - la figura no detiene el resultado numérico
+        print(f"AVISO: no se pudo dibujar el mapa acumulado: {exc}", file=sys.stderr)
+    resultado["carpeta"] = str(salida)
+    return resultado
+
+
+def _figura(ruta: Path, grupo: dict, resultado: dict) -> None:
+    from matplotlib.colors import LinearSegmentedColormap
+    from dermadose.salida.surface_views import save_surface_views
+    mapa = grupo["mapa"]
+    if mapa.get("faces") is None or not np.size(mapa["faces"]):
+        return
+    paleta = LinearSegmentedColormap.from_list("dermadose", [(0, "#2ca25f"), (.33, "#ffe34d"), (.67, "#fb8c00"), (1, "#d7191c")])
+    titulo = (f"Dosis en piel acumulada · {resultado['n_procedimientos']} procedimientos "
+              f"({resultado['desde']} a {resultado['hasta']})")
+    save_surface_views(ruta, np.asarray(mapa["vertices_mm"], dtype=float), np.asarray(mapa["faces"]), grupo["dosis"],
+                       np.asarray(mapa["normals"]), ct_lps=True, palette=paleta, title=titulo)
+
+
+def clave_de_caso(base: Path, caso_id: str) -> str:
+    con = sqlite3.connect(base)
+    fila = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()
+    con.close()
+    if not fila:
+        raise ValueError(f"El caso {caso_id} no está en la base.")
+    if not fila[0]:
+        raise ValueError(f"El caso {caso_id} no tiene identificador del paciente (PatientID del RDSR o «paciente» en "
+                         "datos_informe.json): no se puede agrupar con otros procedimientos.")
+    return fila[0]
+
+
+def resumen_para_caso(base: Path, caso_id: str, dias: int = 60) -> dict | None:
+    """Acumulado del paciente hasta este caso, si tiene procedimientos previos en la ventana; si no, None."""
+    try:
+        clave = clave_de_caso(base, caso_id)
+    except ValueError:
+        return None
+    con = sqlite3.connect(base)
+    fecha = con.execute("SELECT fecha_procedimiento FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()[0]
+    con.close()
+    if not fecha or len(procedimientos(base, clave, dias, fecha)) < 2:
+        return None
+    return acumular(base, clave, dias, fecha)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Dosis en piel acumulada de un paciente en varios procedimientos.")
+    parser.add_argument("--base", type=Path, required=True, help="Base SQLite de DermaDose (dermadose.sqlite)")
+    grupo = parser.add_mutually_exclusive_group(required=True)
+    grupo.add_argument("--caso", help="Identificador de un caso del paciente (nombre de su carpeta)")
+    grupo.add_argument("--paciente-id", help="Identificador del paciente (PatientID del RDSR o «paciente» de datos_informe.json)")
+    grupo.add_argument("--clave", help="Clave seudónima del paciente (columna paciente_clave)")
+    parser.add_argument("--dias", type=int, default=60, help="Ventana en días (por defecto 60)")
+    parser.add_argument("--hasta", help="Último día de la ventana, AAAA-MM-DD (por defecto, el último procedimiento)")
+    parser.add_argument("--salida", type=Path, help="Carpeta de salida")
+    args = parser.parse_args(argv)
+    try:
+        from dermadose.salida.base_datos import clave_paciente
+        clave = args.clave or (clave_paciente(args.paciente_id) if args.paciente_id else clave_de_caso(args.base, args.caso))
+        r = acumular(args.base, clave, args.dias, args.hasta, args.salida)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        print(f"ERROR CONTROLADO: {exc}", file=sys.stderr)
+        return 2
+    print(f"{r['n_procedimientos']} procedimientos del {r['desde']} al {r['hasta']} (ventana de {r['ventana_dias']} días).")
+    for p in r["procedimientos"]:
+        print(f"  {p['fecha_procedimiento']} {p['hora_inicio'] or ''}  {p['caso_id']}: PSD {p['psd_gy']:.2f} Gy")
+    if r["mapas_sumados_cara_a_cara"]:
+        print(f"PSD acumulada: {r['psd_acumulada_gy']:.2f} Gy (mapas sumados cara a cara).")
+    else:
+        print(f"Superficies distintas: suma de las PSD {r['suma_psd_gy']:.2f} Gy (cota superior).")
+    print("Resultados en " + r["carpeta"])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

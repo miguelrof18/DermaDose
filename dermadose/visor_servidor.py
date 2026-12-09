@@ -161,6 +161,19 @@ class Session:
                 path = Path(generar_informe(directory, rdsr=Path(self.audit["rdsr"]), equipo=config))
         return path
 
+    def data(self, number: int) -> dict:
+        """Datos del visor de una posición y estado del editor, para cambiar las dosis sin recargar."""
+        directory = self.directory(number)
+        html = (directory/VIEWER).read_text(encoding="utf-8")
+        start = html.find('id="viewer-data"')
+        start = html.find(">", start) + 1
+        end = html.find("</script>", start)
+        if start <= 0 or end < 0:
+            raise KeyError(number)
+        viewer = json.loads(html[start:end])
+        return {"viewer": viewer,
+                "state": {"current": number, "history": self.history, "outline": table_outline(directory)}}
+
     def page(self, number: int) -> bytes:
         directory = self.directory(number)
         html = (directory/VIEWER).read_text(encoding="utf-8")
@@ -219,6 +232,12 @@ def make_handler(session: Session):
                 self.send_header("Content-Length", str(len(pdf)))
                 self.end_headers()
                 self.wfile.write(pdf)
+                return
+            if path.startswith("/api/datos/"):
+                try:
+                    self._json(HTTPStatus.OK, session.data(int(path.rsplit("/", 1)[1])))
+                except (KeyError, ValueError, OSError):
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "Posición no encontrada."})
                 return
             if path == "/api/historial":
                 self._json(HTTPStatus.OK, session.history)

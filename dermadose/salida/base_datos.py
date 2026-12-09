@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS casos (
     area_irradiada_cm2 REAL, area_1gy_cm2 REAL, area_2gy_cm2 REAL, area_3gy_cm2 REAL, area_5gy_cm2 REAL,
     dosis_media_gy REAL, d2_gy REAL, d5_gy REAL, d10_gy REAL, integral_dosis_area_gy_cm2 REAL,
     seguimiento INTEGER,
-    rdsr_sha256 TEXT, malla_sha256 TEXT, perfil_sha256 TEXT
+    rdsr_sha256 TEXT, malla_sha256 TEXT, perfil_sha256 TEXT,
+    paciente_clave TEXT, psd_u_pct REAL, psd_ic95_inf_gy REAL, psd_ic95_sup_gy REAL
 );
 CREATE TABLE IF NOT EXISTS eventos (
     caso_id TEXT REFERENCES casos(caso_id) ON DELETE CASCADE, n INTEGER, uid TEXT, plano TEXT,
@@ -58,6 +59,7 @@ CREATE TABLE IF NOT EXISTS hda (
 );
 CREATE INDEX IF NOT EXISTS i_hda ON hda(caso_id);
 CREATE INDEX IF NOT EXISTS i_casos_fecha ON casos(fecha_procedimiento);
+CREATE INDEX IF NOT EXISTS i_casos_paciente ON casos(paciente_clave, fecha_procedimiento);
 CREATE INDEX IF NOT EXISTS i_casos_proc ON casos(procedimiento);
 CREATE VIEW IF NOT EXISTS v_seguimiento AS
     SELECT caso_id, fecha_procedimiento, procedimiento, psd_gy, ka_r_gy, pka_gy_cm2, escopia_min
@@ -137,6 +139,10 @@ def resumen_caso(ruta: Path) -> tuple[dict, list[dict], list[tuple]]:
         "seguimiento": int(seguimiento),
         "rdsr_sha256": audit.get("rdsr_sha256"), "malla_sha256": audit.get("mesh_sha256"),
         "perfil_sha256": audit.get("config_sha256"),
+        "paciente_clave": clave_paciente(datos.get("paciente") or r.get("paciente")),
+        "psd_u_pct": _f((caso.get("incertidumbre") or {}).get("u_pct")),
+        "psd_ic95_inf_gy": _f((caso.get("incertidumbre") or {}).get("psd_p2_5_gy")),
+        "psd_ic95_sup_gy": _f((caso.get("incertidumbre") or {}).get("psd_p97_5_gy")),
     }
     eventos = _eventos(caso_id, res, rdsr, caso["eventos"])
     hist = (res.get("surface_metrics") or {}).get("cumulative_dose_area_histogram") or {}
@@ -172,9 +178,27 @@ def _eventos(caso_id, res: dict, rdsr, informe_ev: list) -> list[dict]:
     return filas
 
 
+def clave_paciente(identificador) -> str | None:
+    """Clave seudónima del paciente (resumen SHA-256 del identificador): agrupa sus procedimientos
+    sin guardar el identificador en la base. None si el caso no trae identificador."""
+    texto = str(identificador or "").strip()
+    if not texto:
+        return None
+    from hashlib import sha256
+    return sha256(("dermadose-paciente:" + texto).encode("utf-8")).hexdigest()[:20]
+
+
 def _conectar(base: Path) -> sqlite3.Connection:
     con = sqlite3.connect(base)
     con.execute("PRAGMA foreign_keys = ON")
+    # Bases de versiones anteriores: se añaden las columnas nuevas antes de crear los índices.
+    existentes = {fila[1] for fila in con.execute("PRAGMA table_info(casos)")}
+    if existentes:
+        tipos = {c.strip().split()[0]: c.strip().split()[1] for c in ESQUEMA.split("CREATE TABLE IF NOT EXISTS casos (")[1]
+                 .split(");")[0].replace("\n", " ").split(",") if c.strip()}
+        for columna in COLUMNAS_CASO:
+            if columna not in existentes:
+                con.execute(f"ALTER TABLE casos ADD COLUMN {columna} {tipos[columna]}")
     con.executescript(ESQUEMA)
     return con
 

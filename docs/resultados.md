@@ -48,3 +48,21 @@ python -m dermadose.base CARPETA_DE_CASOS --compactar --csv
 
 `--compactar` borra el visor HTML y los mapas por evento de los casos antiguos; conserva el
 CSV del histograma dosis-área.
+
+## Dosis acumulada de un paciente
+
+Cada caso guarda en la base una clave seudónima del paciente (`paciente_clave`): un resumen SHA-256 del PatientID del RDSR, o de `paciente` en `datos_informe.json`. El identificador no se guarda. Con esa clave se reúnen los procedimientos del mismo paciente:
+
+```
+python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --caso paciente02 [--dias 60] [--hasta 2026-12-09]
+python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --paciente-id 12345678
+```
+
+Se toman los procedimientos de los `--dias` anteriores (60 por defecto) al último procedimiento, o a `--hasta`. Si todos se calcularon sobre la misma superficie (misma `malla_sha256`: el mismo maniquí, o la misma TC), los mapas se suman cara a cara y se da la PSD acumulada, dónde está y el área por encima de 2, 3 y 5 Gy. Si las superficies son distintas, los mapas solo se suman dentro de cada superficie, y la suma de las PSD se da como cota superior. El resultado va a `acumulados/<clave>_<fecha>/` junto a la base: `acumulado.json`, `mapa_dosis_acumulada.npz` y `mapa_acumulado.png`.
+
+Al calcular un caso con base de datos, si el paciente tiene otros procedimientos en los 60 días anteriores, la consola avisa y escribe el acumulado.
+
+## Incertidumbre de la PSD
+
+El informe da, junto a la PSD, su intervalo del 95 % y la incertidumbre típica `u` (k = 1). Se calculan por Monte Carlo con el presupuesto del artículo y dependen del perfil: si `calibration.cf` está marcado como supuesto (calibración del Ka,r sin medir), la incertidumbre sube y el informe lo indica. El presupuesto completo está en `auditoria/incertidumbre.json`, y la base guarda `psd_u_pct`, `psd_ic95_inf_gy` y `psd_ic95_sup_gy`. Las bases de versiones anteriores reciben las columnas nuevas al abrirlas.
+
