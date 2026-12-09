@@ -23,14 +23,6 @@
     select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #7eb7fa; outline-offset: 2px; }
     #mode { width: 100%; margin-bottom: 8px; }
     .small { font-size: 12px; line-height: 1.5; color: #adbed0; margin: 8px 0 0; }
-    .plane { border: 1px solid #3a4960; border-radius: 9px; padding: 10px; margin: 9px 0; }
-    .plane-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .plane-title label { font-weight: 650; }
-    .plane-title select { font-size: 12px; padding: 4px 6px; }
-    .plane input[type=range] { width: 100%; margin: 12px 0 0; accent-color: #77afea; }
-    .plane[data-axis=y] input[type=range] { accent-color: #f2b36c; }
-    .plane[data-axis=z] input[type=range] { accent-color: #71dfb0; }
-    .plane output { display: block; font-size: 12px; color: #c9d5e4; text-align: right; }
     .views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .views button, #reset { cursor: pointer; }
     .views button:hover, #reset:hover { background: #334966; }
@@ -109,36 +101,20 @@
         <label class="toggle"><input id="show-hotspots" type="checkbox"> Marcar regiones ≥90% del máximo acumulado</label>
       </div>
       <div class="section">
-        <h2>Planos de corte móviles</h2>
-        <p class="small">Activa un eje y mueve su deslizador para ocultar la parte del fantoma situada al otro lado.</p>
-        <div class="plane" data-axis="x">
-          <div class="plane-title"><label><input id="enable-x" type="checkbox"> X · izquierda/derecha</label><select id="side-x" aria-label="Lado del corte X"><option value="plus">Conservar ≥</option><option value="minus">Conservar ≤</option></select></div>
-          <input id="cut-x" type="range" aria-label="Posición del corte X"><output id="value-x"></output>
-        </div>
-        <div class="plane" data-axis="y">
-          <div class="plane-title"><label><input id="enable-y" type="checkbox"> Y · pies/cabeza</label><select id="side-y" aria-label="Lado del corte Y"><option value="plus">Conservar ≥</option><option value="minus">Conservar ≤</option></select></div>
-          <input id="cut-y" type="range" aria-label="Posición del corte Y"><output id="value-y"></output>
-        </div>
-        <div class="plane" data-axis="z">
-          <div class="plane-title"><label><input id="enable-z" type="checkbox"> Z · posterior/anterior</label><select id="side-z" aria-label="Lado del corte Z"><option value="plus">Conservar ≥</option><option value="minus">Conservar ≤</option></select></div>
-          <input id="cut-z" type="range" aria-label="Posición del corte Z"><output id="value-z"></output>
-        </div>
-      </div>
-      <div class="section">
         <h2>Perspectiva</h2>
         <div class="views"><button type="button" data-view="posterior">Posterior</button><button type="button" data-view="anterior">Anterior</button><button type="button" data-view="lateral">Lateral</button><button type="button" data-view="superior">Desde la cabeza</button></div>
-        <button type="button" id="reset">Restablecer vista y cortes</button>
+        <button type="button" id="reset">Restablecer vista</button>
         <button type="button" id="focus-dose">Acercar a la zona irradiada</button>
         <p class="small">Arrastra la imagen para girarla; usa la rueda del ratón para acercar. En la barra de la imagen puedes guardar una captura PNG.</p>
       </div>
-      <p class="footnote">Los cortes modifican solo la vista: el mapa numérico no se recalcula. Cada cara conserva su dosis original; el límite entre colores está condicionado por el tamaño de los triángulos. Para el cálculo y sus hipótesis, consulta resultados.json.</p>
+      <p class="footnote">Cada cara conserva su dosis original; el límite entre colores está condicionado por el tamaño de los triángulos. Para el cálculo y sus hipótesis, consulta resultados.json.</p>
     </aside>
     <div class="viewport">
       __PLOT_HTML__
       <div class="tip">Ejes del paciente en milímetros. El punto blanco señala la dosis máxima puntual del modo elegido.</div>
       <div class="analysis">
         <div class="card"><h2>Dosis y superficie · acumulada</h2><div id="metric-values"></div>
-          <p class="small">D2%, D5% y D10% se ponderan por área de la piel irradiada. Las métricas se mantienen al mover los cortes.</p>
+          <p class="small">D2%, D5% y D10% se ponderan por área de la piel irradiada.</p>
           <label for="area-threshold">Superficie con dosis ≥ X mGy</label><input id="area-threshold" type="number" min="0" step="1" value="20"><p id="area-result" class="small"></p>
         </div>
         <div class="card"><h2>Histograma dosis–área acumulado</h2><div id="dah"></div><p class="small">Área cutánea; no es un DVH de volumen. La zona irradiada es la predicha por este modelo.</p></div>
@@ -249,23 +225,9 @@
     document.getElementById("gradient").style.background = "linear-gradient(to top, " +
       [0, .25, .5, .75, 1].map((fraction, i) => data.palette[Math.round(fraction*255)] + " " + (i*25) + "%").join(",") + ")";
 
-    for (let axis = 0; axis < 3; axis++) {
-      const letter = axisNames[axis], slider = document.getElementById("cut-" + letter);
-      slider.min = String(Math.floor(data.min_mm[axis]));
-      slider.max = String(Math.ceil(data.max_mm[axis]));
-      slider.step = "1";
-      slider.value = String(Math.round(center[axis]));
-    }
-    function cuts() {
-      return axisNames.map((letter, axis) => ({
-        axis: axis,
-        enabled: document.getElementById("enable-" + letter).checked,
-        value: Number(document.getElementById("cut-" + letter).value),
-        side: document.getElementById("side-" + letter).value
-      }));
-    }
+    // Sin planos de corte: todo el maniquí visible.
+    function cuts() { return []; }
     function labels() {
-      for (const cut of cuts()) document.getElementById("value-" + axisNames[cut.axis]).textContent = cut.value + " mm";
     }
     function inside(point, cut) {
       if (!cut.enabled) return true;
@@ -373,8 +335,6 @@
         camera.eye = toLps(camera.eye);
         camera.up = toLps(camera.up);
       }
-      document.getElementById("enable-y").nextSibling.textContent = " Y · anterior/posterior";
-      document.getElementById("enable-z").nextSibling.textContent = " Z · pies/cabeza";
     }
     function sampleGeometry() {
       const samples = data.geometry[Number(beamEvent.value)] || [];
@@ -619,25 +579,12 @@
         const changes={}; axisNames.forEach((axis,j)=>{let lo=Infinity,hi=-Infinity; ids.forEach(i=>{lo=Math.min(lo,data.centers_mm[i][j]);hi=Math.max(hi,data.centers_mm[i][j]);});
           changes["scene."+axis+"axis.range"]=[lo-60,hi+60]; changes["scene."+axis+"axis.autorange"]=false;}); Plotly.relayout(graph,changes);
       });
-      for (const name of axisNames) {
-        document.getElementById("cut-" + name).addEventListener("input", () => {
-          document.getElementById("enable-" + name).checked = true; labels(); schedule();
-        });
-        document.getElementById("enable-" + name).addEventListener("change", schedule);
-        document.getElementById("side-" + name).addEventListener("change", schedule);
-      }
       document.querySelectorAll("button[data-view]").forEach(button => button.addEventListener("click", () =>
         Plotly.relayout(graph, {"scene.camera":perspectives[button.dataset.view]})));
       document.getElementById("reset").addEventListener("click", () => {
         mode.value = "0"; onlyDose.checked = false; smooth.checked=false;
         isodoseToggle.checked = false;
         renderIsodose();
-        for (let axis = 0; axis < 3; axis++) {
-          const letter = axisNames[axis];
-          document.getElementById("enable-" + letter).checked = false;
-          document.getElementById("side-" + letter).value = "plus";
-          document.getElementById("cut-" + letter).value = String(Math.round(center[axis]));
-        }
         Plotly.relayout(graph, {"scene.camera":perspectives.posterior,"scene.xaxis.autorange":true,"scene.yaxis.autorange":true,"scene.zaxis.autorange":true});
         schedule();
       });

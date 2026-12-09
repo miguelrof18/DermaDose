@@ -543,7 +543,7 @@ def test_mesh_demo_packages_3d_faces_and_mesh_hash(case, tmp_path):
                 self.reading = False
 
     html = (tmp_path/"demo/mapa_3d_interactivo.html").read_text(encoding="utf-8")
-    assert "<script src=" not in html and "Planos de corte móviles" in html
+    assert "<script src=" not in html and "Planos de corte móviles" not in html
     assert "Mostrar curvas de isodosis" in html
     assert "function contourSegments(" in html and "Plotly.addTraces(graph,traces)" in html
     parser = JsonExtractor()
