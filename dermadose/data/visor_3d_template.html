@@ -280,23 +280,15 @@
     let timer;
     let graph;
     function schedule() { clearTimeout(timer); timer = setTimeout(render, 100); }
-    // Escala de color para la intensidad por cara: gris (sin dosis o por debajo del mínimo) y la paleta del visor.
-    let geometryKey = null, visibleFaces = [], lastPlace = null, placeVersion = 0, scaleCache = null;
-    function colorscale() {
-      if (scaleCache) return scaleCache;
-      const gap = 0.002/1.002, stops = [[0, data.no_dose_color], [gap, data.no_dose_color]];
-      for (let q = 0; q <= 32; q++) stops.push([gap + 1e-6 + (1 - gap - 1e-6)*q/32, data.palette[Math.round(255*q/32)]]);
-      return (scaleCache = stops);
-    }
+    let geometryKey = null, visibleFaces = [], lastPlace = null, placeVersion = 0;
     function render() {
       if (!graph) return;
       const chosen = Number(mode.value), values = data.doses[chosen], active = cuts().filter(cut => cut.enabled);
       labels();
       let visibleCount = 0;
       if (faceIndices) {
-        // La geometría (x, y, z, i, j, k) solo se reenvía si cambia: caras visibles o posición del
-        // paciente en el modo de edición. El color va como intensidad por cara con una escala, que
-        // Plotly dibuja mucho más deprisa que un color en texto para cada una de cientos de miles de caras.
+        // La geometría (x, y, z, i, j, k) solo se reenvía a Plotly si cambian las caras visibles; al
+        // cambiar la escala o el modo solo se envían los colores.
         const place = window.dermadosePlace;
         if (place !== lastPlace) { lastPlace = place; placeVersion++; }
         const key = (onlyDose.checked ? "d" + chosen : "all") + "|" + placeVersion;
@@ -313,18 +305,14 @@
           visibleFaces = selected; geometryKey = key;
         }
         visibleCount = visibleFaces.length;
+        // Colores como siempre: un color por cara (o por vértice con «Suavizar colores»), con la misma paleta y el mismo gris.
         if (smooth.checked) {
           const vDose = vertexValues(chosen);
-          Object.assign(update, {vertexcolor: [vDose.map(colorOf)], facecolor: [null], intensity: [null]});
+          Object.assign(update, {facecolor: [[]], vertexcolor: [vDose.map(colorOf)]});
         } else {
-          const [low, high] = scaleLimits(), span = Math.max(high - low, 1e-12), floor = low - span*0.002;
-          const intensity = new Float32Array(visibleFaces.length);
-          for (let q = 0; q < visibleFaces.length; q++) {
-            const v = values[visibleFaces[q]];
-            intensity[q] = (v <= 0 || (low > 0 && v < low)) ? floor : v;
-          }
-          Object.assign(update, {intensity: [intensity], intensitymode: "cell", colorscale: [colorscale()],
-                                 cmin: floor, cmax: high, showscale: false, facecolor: [null], vertexcolor: [null]});
+          const facecolor = new Array(visibleFaces.length);
+          for (let q = 0; q < visibleFaces.length; q++) facecolor[q] = colorOf(values[visibleFaces[q]]);
+          Object.assign(update, {facecolor: [facecolor], vertexcolor: [[]]});
         }
         Plotly.restyle(graph, update, [0]);
       } else {

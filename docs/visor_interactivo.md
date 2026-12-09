@@ -16,7 +16,7 @@ DermaDose calcula el caso como siempre (resultados, informe y registro en la bas
 
 El visor se abre como siempre. El botón **Mover paciente** (arriba a la derecha) entra en el modo de edición:
 
-- En la vista 3D aparecen el tablero (gris) y la colchoneta bajo carga (azul), y el paciente se mueve sobre ellos a medida que se cambia su posición.
+- En la vista 3D aparecen el tablero (gris) y la colchoneta bajo carga (azul). El maniquí y sus dosis no cambian: el desplazamiento se ve solo en la vista desde arriba y se aplica al recalcular.
 - El desplegable muestra el tablero visto desde arriba (cabecera arriba, izquierda del tablero a la derecha de la pantalla) con la silueta del paciente y la PSD en rojo. Con **Desplazar**, se hace clic en el paciente y se arrastra; con **Girar**, el arrastre lo gira alrededor de la cruz (el punto de anclaje). Los valores se ven y se pueden escribir en las casillas y deslizadores:
 
 | Control | Sentido positivo | Límite |

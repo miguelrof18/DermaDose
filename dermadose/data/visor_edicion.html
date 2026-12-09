@@ -218,32 +218,16 @@
 
   // --- 3D: tablero, colchoneta y paciente desplazado en el modo de edición ---------------------------
   let graph = null, tableTraces = [], previewQueued = false;
-  let previewShown = false;
-  function preview() {
-    previewQueued = false;
-    const viewer = window.dermadoseViewer;
-    if (!viewer || !F) return;
-    const moved = !panel.hidden && KEYS.some(k => offset[k] !== start[k]);
-    if (!moved && !previewShown) return;          // nada que redibujar
-    previewShown = moved;
-    const m = moved ? mul(invRigid(F.current), mul(motion(offset), F.original)) : null;
-    window.dermadosePlace = m ? (p => apply(m, p)) : null;   // para los redibujos completos posteriores
-    // El visor redibuja la malla en la posición nueva junto con sus colores, en un solo envío a Plotly.
-    // (Enviar solo las posiciones hacía que Plotly perdiera los colores y dibujara la malla en azul,
-    // su color por defecto, también al salir de la edición.)
-    viewer.rerender();
-  }
-  function schedulePreview() { if (!previewQueued) { previewQueued = true; requestAnimationFrame(preview); } }
-  // El redibujo 3D de la malla es costoso: se hace al soltar el paciente o 350 ms después del último cambio.
-  let settleTimer = null;
-  function settlePreview() { clearTimeout(settleTimer); settleTimer = setTimeout(schedulePreview, 350); }
+  // La malla 3D no se mueve en el modo de edición: el desplazamiento se ve solo en la vista desde arriba
+  // y se aplica al recalcular. Así el maniquí y las dosis se ven siempre como se calcularon.
+  function schedulePreview() {}
+  function settlePreview() {}
   function setEditing(on) {
     panel.hidden = !on; openButton.classList.toggle("on", on);
     if (on && !planBuilt) { planBuilt = true; buildPlan(); }
     openButton.textContent = on ? "Salir de la edición" : "Mover paciente";
     sessionStorage.setItem("dermadose-editing", on ? "1" : "");
     if (graph && tableTraces.length) Plotly.restyle(graph, {visible: on}, tableTraces);
-    schedulePreview();
   }
   openButton.addEventListener("click", () => setEditing(panel.hidden));
   document.getElementById("ed-reset").addEventListener("click", () => setOffset({...start}));
