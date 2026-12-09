@@ -59,13 +59,22 @@
   "table": {
     "_ayuda": {
       "size_mm": "[largo, ancho, espesor] del tablero (mm).",
-      "transmission": "Transmisión de mesa y colchoneta con haz perpendicular, medida a la tensión kvp y con el filtro cu_mm indicados: kerma sobre la colchoneta con la mesa en el haz / sin ella. Es el dato que más pesa en la dosis.",
+      "transmission": "Transmisión de mesa y colchoneta. model: \"chr\" (por defecto; atenuación en fibra de carbono según la CHR del haz y el camino 1/cos θ), \"delorenzo\" (ajuste genérico de haz ancho de DeLorenzo et al. 2018, sin datos de la sala) o \"chr_campo\" (chr × factor de área de DeLorenzo normalizado a field_area_cm2). El modelo chr se ancla de una de dos maneras: t0 medida con haz perpendicular a kvp y cu_mm (kerma sobre la colchoneta con la mesa en el haz / sin ella; ya incluye la colchoneta), o thickness_mm, espesor equivalente de carbono macizo del tablero (3 a 6 mm en tableros comerciales), al que se suma la colchoneta de mattress_mm.free con mattress_density_g_cm3 (0,05 si falta). Con thickness_mm, ese espesor es también el de la mesa en la geometría. Es el dato que más pesa en la dosis después de la calibración.",
       "mattress_mm": "Espesor de la colchoneta libre (free) y comprimida bajo el paciente (loaded), en mm. Escriba los dos.",
       "readings_to_motion": "Matriz 3x3 que traduce las lecturas de mesa del RDSR en movimientos del tablero. Se mide con python -m dermadose.calibrar_mesa (docs/sistemas_de_referencia.md).",
       "reference": "Isocentro sobre el tablero para unas lecturas conocidas: {\"isocenter_on_table_mm\": [l, -h, -d], \"readings_mm\": [longitudinal, lateral, altura]}, con l lateral con signo, h altura sobre el tablero y d distancia al borde de cabecera. En null se estima suponiendo que el punto diana estaba en el isocentro."
     },
     "size_mm": [2500, 500, 30],
-    "transmission": {"t0": 0.80, "kvp": 70, "cu_mm": 0.4},
+    "transmission": {
+      "model": "chr",
+      "t0": 0.8,
+      "kvp": 70,
+      "cu_mm": 0.4,
+      "thickness_mm": null,
+      "mattress_density_g_cm3": null,
+      "mattress_material": "polyurethane",
+      "field_area_cm2": 300
+    },
     "mattress_mm": {"free": 50, "loaded": 30},
     "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     "reference": null
@@ -85,11 +94,11 @@
   "dosimetry": {
     "_ayuda": {
       "surface_factors": "\"spectral\" (espectro del tubo) o \"benmakhlouf_2011\" (tabla 3 de Benmakhlouf et al.). En null lo elige el programa: spectral si hay ángulo, CHR y SpekPy.",
-      "scatter_kernel": "true reparte la retrodispersión hacia los bordes del campo y la piel vecina (opción de investigación).",
+      "scatter_kernel": "Núcleo de retrodispersión fuera del campo (opción de investigación; desactivado por defecto). Escriba false, true o un objeto: enabled (true lo activa), shape (\"exponential_over_r\"), margin_mm (distancia al borde del campo hasta la que se calcula, 0-300 mm), grid_mm (paso de la rejilla, 0,5-20 mm) y length_cm (longitud del núcleo, 0,2-30 cm); grid_mm y length_cm en null los elige el programa. También se activa en un solo cálculo con --dispersion-fuera-campo, que conserva estas opciones.",
       "aluminium_fallback": "Solo con benmakhlouf_2011. \"nearest_family\" usa la familia de Al de la tabla más próxima que cubra el cobre del evento cuando el Al fijo más el que declara el RDSR no está tabulado (por defecto en el perfil genérico); \"none\" rechaza esos eventos."
     },
     "surface_factors": null,
-    "scatter_kernel": false,
+    "scatter_kernel": {"enabled": false, "shape": "exponential_over_r", "margin_mm": 100, "grid_mm": null, "length_cm": null},
     "aluminium_fallback": "nearest_family"
   }
 }

@@ -1,6 +1,10 @@
 {
-  "device": {"name": "Equipo genérico", "manufacturer": "generic", "model": "generic",
-             "notes": "Valores sintéticos: sirven para un mapa plausible y para probar el programa, no para una dosis absoluta."},
+  "device": {
+    "name": "Equipo genérico",
+    "manufacturer": "generic",
+    "model": "generic",
+    "notes": "Valores sintéticos: sirven para un mapa plausible y para probar el programa, no para una dosis absoluta."
+  },
   "geometry": {
     "source_to_isocenter_mm": 750,
     "reference_point_from_isocenter_mm": 150,
@@ -9,18 +13,19 @@
     "angle_signs": [1, 1],
     "source_to_detector_mm": 1200
   },
-  "beam": {
-    "anode_angle_deg": 12,
-    "fixed_filtration_mm_al": 3.1,
-    "al_with_cu_filter_mm": 0
-  },
+  "beam": {"anode_angle_deg": 12, "fixed_filtration_mm_al": 3.1, "al_with_cu_filter_mm": 0},
   "calibration": {"cf": 1.0},
   "table": {
     "size_mm": [2500, 500, 30],
     "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    "transmission": {"t0": 0.80, "kvp": 70, "cu_mm": 0.4},
+    "transmission": {"model": "chr", "t0": 0.8, "kvp": 70, "cu_mm": 0.4, "field_area_cm2": 300},
     "mattress_mm": {"free": 50, "loaded": 30}
   },
-  "patient": {"posture": "supine_head_first", "shoulders_from_head_edge_mm": 400, "head_from_head_edge_mm": 0},
-  "dosimetry": {"surface_factors": "benmakhlouf_2011", "aluminium_fallback": "nearest_family"}
+  "patient": {
+    "posture": "supine_head_first",
+    "shoulders_from_head_edge_mm": 400,
+    "head_from_head_edge_mm": 0,
+    "phantom_anchor": "head"
+  },
+  "dosimetry": {"surface_factors": "benmakhlouf_2011", "aluminium_fallback": "nearest_family", "scatter_kernel": false}
 }

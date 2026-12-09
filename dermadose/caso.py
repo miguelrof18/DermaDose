@@ -448,8 +448,11 @@ def main(argv=None):
                                       else 'Eslabones estimados: ' + ', '.join(placement['estimated_links'])
                                       + '. Resultado de investigación; la colocación no está calibrada.')
         base = Path(audit['source_config']).parent
-        if args.dispersion_fuera_campo and not data.get('scatter_kernel'):
-            data['scatter_kernel'] = {'enabled': True}
+        if args.dispersion_fuera_campo:
+            # Enciende el núcleo y conserva las opciones del perfil (margin_mm, grid_mm, length_cm),
+            # también cuando el perfil lo declara como objeto con "enabled": false.
+            kernel = data.get('scatter_kernel')
+            data['scatter_kernel'] = {**(kernel if isinstance(kernel, dict) else {}), 'enabled': True}
         equipment = Equipment.from_dict(data, base_directory=base)
         evidence = equipment.registered_frames.evidence
         geometry_check = evidence.get('ct_slice_geometry')

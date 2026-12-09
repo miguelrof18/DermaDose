@@ -130,3 +130,18 @@ def test_radimetrics_emulation_profile():
 def test_phantom_anchor_is_checked():
     with pytest.raises(InputError, match="phantom_anchor"):
         to_internal({"extends": "generico", "patient": {"phantom_anchor": "pies"}})
+
+
+def test_room_profile_lists_every_option_and_keeps_kernel_off():
+    """El perfil de la sala escribe todas las opciones; el núcleo, como objeto con enabled false, sigue apagado."""
+    from dermadose.haz.scatter_kernel import parse_settings
+    data = json.loads(AZURION.read_text(encoding="utf8"))
+    assert {"model", "thickness_mm", "mattress_density_g_cm3", "field_area_cm2"} <= set(data["table"]["transmission"])
+    assert {"posture", "phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} <= set(data["patient"])
+    assert {"surface_factors", "scatter_kernel", "aluminium_fallback"} <= set(data["dosimetry"])
+    internal = to_internal(data, AZURION.parent)
+    assert parse_settings(internal) is None
+    # Lo que enciende --dispersion-fuera-campo (caso.py): conserva las opciones del perfil.
+    on = parse_settings({"scatter_kernel": {**internal["scatter_kernel"], "enabled": True}})
+    assert on is not None and on.margin_mm == 100 and on.grid_mm is None
+    assert "calibration.cf" in internal["_profile"]["assumed_fields"]   # cf nominal: sigue avisándose

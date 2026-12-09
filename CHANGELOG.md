@@ -8,7 +8,8 @@ Primera versión estable. Recoge todo lo desarrollado hasta la 0.22.0 sin cambio
 - Superficie del paciente: malla de su TC (módulo DermaDose Surface para 3D Slicer, con registro TC–tablero) o maniquíes de malla de la ICRP (AM y AF), elegidos por el sexo del paciente.
 - Perfil de equipo en JSON que caracteriza cada sala: geometría y referencia de la mesa, haz (ánodo y CHR medidas), calibración, mesa y colchoneta, colocación del paciente.
 - Salidas: mapa de dosis, PSD puntual y en 1 cm², histograma dosis-área, informe PDF, visor 3D opcional, trazabilidad completa y base SQLite común a todos los casos.
-- Perfiles distribuidos: genérico, Azurion de Hemodinámica 1 y su emulación de Radimetrics.
+- Perfiles distribuidos: genérico, Azurion de Hemodinámica 1 y su emulación de Radimetrics. El perfil de la sala, su emulación y la plantilla escriben todas las opciones implementadas (modelo de transmisión y su anclaje, densidad y material de la colchoneta, área de referencia de `chr_campo`, anclaje y colocación del maniquí, factores de superficie, respaldo de aluminio y núcleo de retrodispersión con sus parámetros), con el valor que ya usaban (el genérico declara además el modelo, el anclaje y el núcleo): los resultados no cambian (caso TC de demostración: 479,05 mGy; con el núcleo, 456,2 mGy).
+- `--dispersion-fuera-campo` enciende el núcleo aunque el perfil lo declare como objeto con `"enabled": false`, y conserva sus opciones.
 
 ## 0.22.0 · diciembre de 2026
 
