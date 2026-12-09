@@ -27,6 +27,9 @@ from dermadose.domain import InputError
 
 PACKAGE_DATA = DATA_DIR
 GENERIC = PACKAGE_DATA/"perfil_generico.json"
+# Perfiles distribuidos (equipos/ del repositorio). Un perfil copiado a la carpeta de un caso puede
+# heredar de otro de ellos por su nombre: "extends": "azurion_hemodinamica_1.json".
+EQUIPOS = Path(__file__).resolve().parents[2]/"equipos"
 RETIRED = {"device": ("service",)}           # device.service: 0.16.0, retirado en 0.16.1
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
 FIELDS = {
@@ -95,9 +98,13 @@ def load_with_parents(data: dict, base_directory: Path, _depth: int = 0, *, incl
     if not include_generic and path == GENERIC:
         return own
     if not path.is_absolute():
-        path = Path(base_directory)/path
+        beside = Path(base_directory)/path
+        # Junto al perfil y, si no está, entre los perfiles distribuidos de equipos/.
+        path = beside if beside.is_file() or not (EQUIPOS/path.name).is_file() else EQUIPOS/path.name
     if not path.is_file():
-        raise InputError(f"Perfil: no existe el perfil base {path}.")
+        raise InputError(f"Perfil: no existe el perfil base {path} (se buscó junto al perfil y en {EQUIPOS}). "
+                         "Copie también el perfil base a esa carpeta o escriba en \"extends\" su ruta, "
+                         "por ejemplo \"../../equipos/azurion_hemodinamica_1.json\".")
     base = json.loads(path.read_text(encoding="utf-8-sig"))
     if path.resolve() == GENERIC.resolve():
         base.pop("extends", None)

@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.0.1 · diciembre de 2026
+
+- Un perfil copiado a la carpeta de un caso que hereda de otro por su nombre (como `azurion_hemodinamica_1_radimetrics.json`, que hereda de `azurion_hemodinamica_1.json`) encuentra su perfil base en `equipos/` si no está junto a él. Antes el cálculo se detenía con «no existe el perfil base». El mensaje de error, cuando la base no está en ningún sitio, dice dónde se buscó y cómo corregirlo.
+- El ejemplo trae también el perfil que emula Radimetrics (`equipo_azurion_radimetrics.json`); `EJECUTAR_EJEMPLO.bat` pregunta cuál usar.
+- Sin cambios en el cálculo.
+
 ## 1.0.0 · diciembre de 2026
 
 Primera versión estable. Recoge todo lo desarrollado hasta la 0.22.0 sin cambios en el cálculo: los resultados son idénticos a los de la 0.22.0.

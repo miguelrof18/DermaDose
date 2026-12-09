@@ -33,3 +33,5 @@ herede de él sin copiarlo:
 ```json
 {"extends": "C:/DermaDose/equipos/azurion_hemodinamica_1.json"}
 ```
+
+Si el perfil copiado hereda de otro por su nombre, como `azurion_hemodinamica_1_radimetrics.json`, su perfil base se busca junto a él y, si no está, en esta carpeta `equipos/`.

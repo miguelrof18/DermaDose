@@ -145,3 +145,15 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     on = parse_settings({"scatter_kernel": {**internal["scatter_kernel"], "enabled": True}})
     assert on is not None and on.margin_mm == 100 and on.grid_mm is None
     assert "calibration.cf" in internal["_profile"]["assumed_fields"]   # cf nominal: sigue avisándose
+
+
+def test_copied_profile_finds_its_base_in_equipos(tmp_path):
+    """Un perfil de equipos/ copiado a la carpeta de un caso hereda de su base por nombre (equipos/)."""
+    radimetrics = AZURION.parent/"azurion_hemodinamica_1_radimetrics.json"
+    copy = tmp_path/radimetrics.name
+    copy.write_text(radimetrics.read_text(encoding="utf8"), encoding="utf8")
+    data = json.loads(copy.read_text(encoding="utf8"))
+    assert to_internal(data, tmp_path) == to_internal(json.loads(radimetrics.read_text(encoding="utf8")), radimetrics.parent)
+    # Una base que no está ni junto al perfil ni en equipos/ sigue siendo un error claro.
+    with pytest.raises(InputError, match="se buscó junto al perfil"):
+        to_internal({"extends": "no_existe.json"}, tmp_path)
