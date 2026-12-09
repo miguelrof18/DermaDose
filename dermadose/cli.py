@@ -35,7 +35,7 @@ def _console(message: str) -> None:
 
 
 def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool = False,
-        viewer: bool = False, database: Path | None = None) -> dict:
+        viewer: bool = False, database: Path | None = None, quick: bool = False) -> dict:
     """Calcula un caso y guarda sus resultados; con ``database`` lo registra en esa base SQLite."""
     equipment = Equipment.load(config)
     report = read_rdsr(rdsr)
@@ -69,8 +69,8 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "accumulated_kap_gy_m2": report.accumulated_kap_gy_m2,
              "rdsr_warnings": report.warnings, "runtime": runtime_provenance()}
     export_started = perf_counter()
-    outputs = save_results(calculation, destination, audit=audit, viewer=viewer)
-    if stage == "skin_dose":
+    outputs = save_results(calculation, destination, audit=audit, viewer=viewer, figures=not quick)
+    if stage == "skin_dose" and not quick:
         # The PDF report never stops a calculation: a failure is reported and the run goes on.
         try:
             from dermadose.salida.informe_pdf import generar_informe

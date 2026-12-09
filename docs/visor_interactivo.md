@@ -27,11 +27,11 @@ El visor se abre como siempre. El botón **Mover paciente** (arriba a la derecha
 
 El desplazamiento se cuenta desde la posición original del caso. La altura no cambia: el paciente sigue apoyado en la colchoneta. **Deshacer** vuelve a la posición que se está viendo.
 
-Al pulsar **Recalcular**, el programa repite el cálculo completo con el paciente en la nueva posición (unos 45 s con el maniquí AM) y abre su visor, en modo de edición y con la misma vista de cámara. La tabla del desplegable lista todas las posiciones probadas con su PSD; un clic en una la vuelve a abrir. **Salir de la edición** oculta el tablero y devuelve el paciente a la posición calculada.
+Al pulsar **Recalcular**, el programa repite el cálculo completo con el paciente en la nueva posición (unos 30 s con el maniquí AM; las posiciones de prueba no generan figuras PNG ni el informe PDF, que se crea en unos segundos al pulsar «Descargar informe» en esa posición) y abre su visor, en modo de edición y con la misma vista de cámara. La tabla del desplegable lista todas las posiciones probadas con su PSD; un clic en una la vuelve a abrir. **Salir de la edición** oculta el tablero y devuelve el paciente a la posición calculada.
 
 ## Qué se guarda
 
-Cada posición es una variante del caso en `resultados/posiciones/pos_NN_latX_lonY_giroZ/`, con su visor, su informe y su auditoría completa: el desplazamiento queda en `auditoria/seleccion_entrada.json` (`placement.manual_offset`) y en `configuracion_efectiva.json` (`patient.ct_registration.manual_offset`), y el estado de la colocación pasa a `manual_offset_…`. `resultados/posiciones/historial.json` resume las posiciones. Las variantes no se registran en la base SQLite: la base conserva solo el cálculo original del caso.
+Cada posición es una variante del caso en `resultados/posiciones/pos_NN_latX_lonY_giroZ/`, con su visor, su mapa numérico, sus eventos y su auditoría completa (el informe PDF, si se pide desde el visor): el desplazamiento queda en `auditoria/seleccion_entrada.json` (`placement.manual_offset`) y en `configuracion_efectiva.json` (`patient.ct_registration.manual_offset`), y el estado de la colocación pasa a `manual_offset_…`. `resultados/posiciones/historial.json` resume las posiciones. Las variantes no se registran en la base SQLite: la base conserva solo el cálculo original del caso.
 
 ## Desde la línea de órdenes
 

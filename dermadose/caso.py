@@ -428,6 +428,9 @@ def main(argv=None):
                         help='Puerto del visor interactivo (por defecto, uno libre)')
     parser.add_argument('--salida', type=Path,
                         help='Carpeta de resultados (por defecto, resultados/ dentro de la carpeta del caso)')
+    parser.add_argument('--rapido', action='store_true',
+                        help='Sin figuras PNG ni informe PDF (posiciones de prueba del visor interactivo; '
+                             'el informe se genera al pedirlo)')
     parser.add_argument('--sin-base', action='store_true',
                         help='No registrar el caso en la base SQLite (lo usan las variantes del visor interactivo)')
     parser.add_argument('--visor', action='store_true',
@@ -514,7 +517,8 @@ def main(argv=None):
         from dermadose.cli import run
         result = run(Path(audit['rdsr']), effective, 'skin_dose', destination,
                      viewer=args.visor or args.open_viewer or args.visor_interactivo,
-                     database=None if args.sin_base else (args.base or folder.resolve().parent/'dermadose.sqlite'))
+                     database=None if args.sin_base else (args.base or folder.resolve().parent/'dermadose.sqlite'),
+                     quick=args.rapido)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         if args.visor_interactivo:
             from dermadose.visor_servidor import serve

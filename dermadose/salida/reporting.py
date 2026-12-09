@@ -24,7 +24,9 @@ def _event_rows(calculation: Calculation) -> list[dict]:
     return rows
 
 
-def save_results(calculation: Calculation, directory: str | Path, *, audit: dict, viewer: bool = False) -> dict[str, str]:
+def save_results(calculation: Calculation, directory: str | Path, *, audit: dict, viewer: bool = False,
+                 figures: bool = True) -> dict[str, str]:
+    """``figures=False`` omite las figuras PNG (las posiciones de prueba del visor interactivo)."""
     """Guarda los resultados compactos del caso (organización en ``dermadose.salida.archivos``)."""
     from dermadose.salida.archivos import AUDITORIA, FIGURAS, escribir_json, guardar_mapa
     directory = Path(directory)
@@ -60,7 +62,9 @@ def save_results(calculation: Calculation, directory: str | Path, *, audit: dict
         palette = dose_palette
     # Three-dimensional spatial depiction uses the same dose values/point order.
     map3_path = directory/FIGURAS/"mapa_3d.png"
-    if calculation.surface.mesh is not None:
+    if not figures:
+        pass
+    elif calculation.surface.mesh is not None:
         # Orthographic views with a depth buffer: the near skin hides the far
         # skin, so posterior fields are not covered by the anterior surface.
         from dermadose.salida.surface_views import save_surface_views
@@ -90,6 +94,13 @@ def save_results(calculation: Calculation, directory: str | Path, *, audit: dict
         writer = csv.writer(stream)
         writer.writerow(["dose_threshold_gy", "area_at_least_cm2"])
         writer.writerows(zip(histogram["dose_gy"], histogram["area_at_least_cm2"]))
+    dah_image = directory/FIGURAS/"histograma_dosis_area.png"
+    if not figures:
+        files = {"summary": json_path, "numeric_map": raw_path, "events": csv_path, "dose_area_csv": dah_path}
+        if viewer:
+            save_interactive(calculation, directory/"mapa_3d_interactivo.html")
+            files["interactive_3d"] = directory/"mapa_3d_interactivo.html"
+        return {k: str(v) for k, v in files.items()}
     fig, axis = plt.subplots(figsize=(7, 4))
     areas = list(histogram["area_at_least_cm2"])
     # At 0+, restrict plotting to irradiated area. CSV retains A(D>=0).

@@ -174,7 +174,8 @@
       if (box !== source) box.value = offset[k];
       if (range !== source) range.value = offset[k];
     }
-    updatePlan(); schedulePreview(); showStatus();
+    updatePlan(); showStatus();
+    if (!drag) settlePreview();
   }
   for (const k of KEYS) for (const id of [`ed-${k}`, `ed-${k}-r`]) {
     const input = document.getElementById(id);
@@ -211,23 +212,49 @@
       setOffset({rotation_deg: drag.start.rotation_deg + turn});
     }
   });
-  const endDrag = event => { if (!drag) return; drag = null; plan.classList.remove("dragging");
+  const endDrag = event => { if (!drag) return; drag = null; plan.classList.remove("dragging"); schedulePreview();
     try { plan.releasePointerCapture(event.pointerId); } catch (e) {} };
   plan.addEventListener("pointerup", endDrag); plan.addEventListener("pointercancel", endDrag);
 
   // --- 3D: tablero, colchoneta y paciente desplazado en el modo de edición ---------------------------
   let graph = null, tableTraces = [], previewQueued = false;
+  let previewShown = false;
   function preview() {
     previewQueued = false;
     const viewer = window.dermadoseViewer;
     if (!viewer || !F) return;
-    const m = !panel.hidden ? mul(invRigid(F.current), mul(motion(offset), F.original)) : null;
-    window.dermadosePlace = m ? (p => apply(m, p)) : null;
-    viewer.rerender();
+    const moved = !panel.hidden && KEYS.some(k => offset[k] !== start[k]);
+    if (!moved && !previewShown) return;          // nada que redibujar
+    previewShown = moved;
+    const m = moved ? mul(invRigid(F.current), mul(motion(offset), F.original)) : null;
+    window.dermadosePlace = m ? (p => apply(m, p)) : null;   // para los redibujos completos posteriores
+    const data = viewer.data;
+    if (!graph || !data.faces) { viewer.rerender(); return; }
+    // Solo cambian las posiciones: se mueven los vértices y el máximo sin recalcular colores.
+    const n = data.vertices.length;
+    if (!fastBuffers) fastBuffers = {x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n)};
+    const {x, y, z} = fastBuffers;
+    for (let i = 0; i < n; i++) {
+      const v = data.vertices[i];
+      if (m) { x[i] = m[0][0]*v[0] + m[0][1]*v[1] + m[0][2]*v[2] + m[0][3];
+               y[i] = m[1][0]*v[0] + m[1][1]*v[1] + m[1][2]*v[2] + m[1][3];
+               z[i] = m[2][0]*v[0] + m[2][1]*v[1] + m[2][2]*v[2] + m[2][3]; }
+      else { x[i] = v[0]; y[i] = v[1]; z[i] = v[2]; }
+    }
+    const modeSelect = document.getElementById("mode");
+    const peakRaw = data.peaks[modeSelect ? Number(modeSelect.value) || 0 : 0];
+    const peak = m ? apply(m, peakRaw) : peakRaw;
+    Plotly.restyle(graph, {x: [Array.from(x)], y: [Array.from(y)], z: [Array.from(z)]}, [0]);
+    Plotly.restyle(graph, {x: [[peak[0]]], y: [[peak[1]]], z: [[peak[2]]]}, [1]);
   }
+  let fastBuffers = null;
   function schedulePreview() { if (!previewQueued) { previewQueued = true; requestAnimationFrame(preview); } }
+  // El redibujo 3D de la malla es costoso: se hace al soltar el paciente o 350 ms después del último cambio.
+  let settleTimer = null;
+  function settlePreview() { clearTimeout(settleTimer); settleTimer = setTimeout(schedulePreview, 350); }
   function setEditing(on) {
     panel.hidden = !on; openButton.classList.toggle("on", on);
+    if (on && !planBuilt) { planBuilt = true; buildPlan(); }
     openButton.textContent = on ? "Salir de la edición" : "Mover paciente";
     sessionStorage.setItem("dermadose-editing", on ? "1" : "");
     if (graph && tableTraces.length) Plotly.restyle(graph, {visible: on}, tableTraces);
@@ -250,8 +277,8 @@
     } finally { clearInterval(timer); }
   });
 
+  let planBuilt = false;
   setOffset({...offset});
-  buildPlan();
   if (sessionStorage.getItem("dermadose-editing")) setEditing(true);
   const ready = () => new Promise(resolve => { const t = setInterval(() => { if (window.doseViewerReady) { clearInterval(t); resolve(); } }, 200); });
   ready().then(() => {
