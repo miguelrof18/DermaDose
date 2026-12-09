@@ -80,7 +80,7 @@ def test_server_routes():
     url = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         assert urllib.request.urlopen(url + "/visor/0").read() == b"<html>visor</html>"
-        assert urllib.request.urlopen(url + "/").geturl().endswith("/visor/0")
+        assert urllib.request.urlopen(url + "/").geturl().endswith("/visor/0")   # siempre la posición original
         post = lambda body: urllib.request.Request(url + "/api/recalcular", data=json.dumps(body).encode(),
                                                    headers={"Content-Type": "application/json"})
         assert json.loads(urllib.request.urlopen(post({"longitudinal_mm": 50})).read())["psd_mgy"] == 446.33

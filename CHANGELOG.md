@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.2.3 · diciembre de 2026
+
+- Visor interactivo: se abre siempre en la posición original del caso (la que da el perfil), no en la última posición de prueba. Si el caso se vuelve a calcular, las posiciones de prueba anteriores salen de la lista. El desplazamiento nunca se escribe en el perfil del equipo ni en el caso; solo en la auditoría de cada posición de prueba.
+- Modo de edición: al mover al paciente o salir de la edición, la malla se redibuja con sus colores de dosis (antes quedaba en azul, el color por defecto de Plotly).
+
 ## 1.2.2 · diciembre de 2026
 
 - Visor 3D mucho más ligero con mallas grandes (460 000 triángulos en el maniquí AM):
