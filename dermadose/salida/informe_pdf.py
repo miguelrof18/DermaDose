@@ -755,7 +755,7 @@ def _estimacion(caso):
         total = (f"Dosis acumulada: PSD {_num(acu['psd_acumulada_gy'])} Gy" if acu["mapas_sumados_cara_a_cara"]
                  else f"Suma de las PSD: {_num(acu['suma_psd_gy'])} Gy (cota superior)")
         filas += [("Procedimientos previos", f"{previos} (desde {_fecha_corta(acu['desde'])})"),
-                  ("", f"{total} en {acu['n_procedimientos']} procedimientos. Véase la hoja 4.")]
+                  ("", f"{total} en {acu['n_procedimientos']} procedimientos. Véase la hoja 3.")]
     filas += [("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
              ("Localización de la PSD", loc["texto"] if loc else NO_CONSTA),
              ("", loc["detalle"] if loc else ""),
@@ -1039,7 +1039,8 @@ def _hoja_efectos(pdf, caso, informe_id, centro, datos=None):
     datos = datos or {}
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "III. Anexo", 3, informe_id, centro)
+    hoja = 4 if caso.get("acumulado") else 3   # con dosis acumulada, el anexo pasa a ser la última hoja
+    _cabecera(h, caso, ("IV" if hoja == 4 else "III") + ". Anexo", hoja, informe_id, centro)
     h.seccion("Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
     referencias = list(REFERENCIAS)
@@ -1057,7 +1058,7 @@ def _hoja_efectos(pdf, caso, informe_id, centro, datos=None):
     for n, ref in enumerate(referencias, 1):
         h.texto(MARGEN, f"{n}.", size=7, color=GRIS, y=h.y)
         h.parrafo(ref, size=7, color=GRIS, x=MARGEN + 0.18, ancho=ANCHO - 0.2, interlinea=1.3)
-    _pie(fig, caso, 3)
+    _pie(fig, caso, hoja)
     pdf.savefig(fig); plt.close(fig)
 
 
@@ -1074,7 +1075,7 @@ def _hoja_acumulada(pdf, caso, informe_id, centro):
     acu = caso["acumulado"]
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "IV. Dosis acumulada del paciente", 4, informe_id, centro)
+    _cabecera(h, caso, "III. Dosis acumulada del paciente", 3, informe_id, centro)
     h.seccion("Procedimientos del paciente registrados en DermaDose")
     actual = acu.get("caso_actual")
     filas, negritas = [], set()
@@ -1124,9 +1125,9 @@ def _hoja_acumulada(pdf, caso, informe_id, centro):
     h.parrafo("Fuente: base de datos de DermaDose. Se incluyen todos los procedimientos del paciente calculados con "
               "DermaDose hasta la fecha de este informe, reconocidos por su identificador (PatientID del RDSR o el "
               "dato «paciente» del caso). Procedimientos no calculados con DermaDose no se incluyen. Si se suman dosis "
-              "a una zona ya irradiada, la respuesta de la piel puede ser mayor que la de la tabla de la hoja 3.",
+              "a una zona ya irradiada, la respuesta de la piel puede ser mayor que la de la tabla de la hoja 4 (anexo).",
               size=7.2, color=GRIS, interlinea=1.3)
-    _pie(fig, caso, 4)
+    _pie(fig, caso, 3)
     pdf.savefig(fig); plt.close(fig)
 
 
@@ -1192,9 +1193,9 @@ def _escribir(caso, resultados, salida, centro, datos):
     with plt.rc_context(estilo), PdfPages(salida) as pdf:
         _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos)
         _hoja_informe(pdf, caso, vistas, informe_id, centro)
-        _hoja_efectos(pdf, caso, informe_id, centro, datos)
-        if caso.get("acumulado"):
+        if caso.get("acumulado"):        # solo si el paciente tiene varios procedimientos
             _hoja_acumulada(pdf, caso, informe_id, centro)
+        _hoja_efectos(pdf, caso, informe_id, centro, datos)
         info = pdf.infodict()
         info["Title"] = f"Informe dosimétrico {informe_id}"
         info["Creator"] = f"DermaDose {caso['audit'].get('software_version', '')}"

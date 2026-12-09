@@ -3,7 +3,7 @@
 ## 1.3.0 · diciembre de 2026
 
 - Dosis acumulada de un paciente en todos sus procedimientos (`python -m dermadose.acumulado`): reúne con la base SQLite todo el histórico del paciente (con `--dias`, solo una ventana) y suma los mapas cara a cara si comparten superficie; si no, da la suma de las PSD como cota superior.
-- Si el paciente ya tiene procedimientos registrados, el informe dosimétrico lo documenta: «Procedimientos previos» en la hoja 1 y una hoja 4 nueva, «Dosis acumulada del paciente», con la tabla de procedimientos, la dosis total y el mapa de la suma. El visor sigue mostrando solo el procedimiento calculado.
+- Si el paciente ya tiene procedimientos registrados, el informe dosimétrico lo documenta: «Procedimientos previos» en la hoja 1 y una hoja 3 nueva, «Dosis acumulada del paciente», antes del anexo (solo si hay varios procedimientos), con la tabla de procedimientos, la dosis total y el mapa de la suma. El visor sigue mostrando solo el procedimiento calculado.
 - La base guarda una clave seudónima del paciente (nunca el identificador) y la incertidumbre de la PSD (`auditoria/incertidumbre.json`; no aparece en el informe). Las bases anteriores se actualizan solas al abrirlas.
 - Visor interactivo: tras «Recalcular» se cambian las dosis sin recargar la página (se mantienen la cámara y las opciones).
 
