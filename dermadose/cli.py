@@ -70,6 +70,18 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "rdsr_warnings": report.warnings, "runtime": runtime_provenance()}
     export_started = perf_counter()
     outputs = save_results(calculation, destination, audit=audit, viewer=viewer, figures=not quick)
+    if stage == "skin_dose":
+        try:   # presupuesto de incertidumbre de la PSD, con lo que el perfil declara medido o supuesto
+            from dermadose.calculo.incertidumbre import budget, surface_kind
+            selection_path = destination/"auditoria"/"seleccion_entrada.json"
+            selection = json.loads(selection_path.read_text(encoding="utf-8")) if selection_path.is_file() else {}
+            uncertainty = budget(equipment.raw, surface_kind(selection), calculation.summary["psd_point_gy"])
+            (destination/"auditoria").mkdir(parents=True, exist_ok=True)
+            (destination/"auditoria"/"incertidumbre.json").write_text(
+                json.dumps(uncertainty, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            outputs["incertidumbre"] = str(destination/"auditoria"/"incertidumbre.json")
+        except Exception as exc:  # noqa: BLE001
+            print(f"AVISO: no se pudo estimar la incertidumbre de la PSD: {exc}", file=sys.stderr)
     if stage == "skin_dose" and not quick:
         # The PDF report never stops a calculation: a failure is reported and the run goes on.
         try:
@@ -85,6 +97,20 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
                 from dermadose.salida.base_datos import registrar_caso
                 outputs["base_datos"] = str(registrar_caso(destination, database))
                 outputs["resumen"] = str(destination/"resumen.json")
+                # Otros procedimientos del mismo paciente (todo el histórico): dosis acumulada. El visor
+                # sigue mostrando solo este procedimiento; el informe lo cuenta y añade la hoja de la suma.
+                from dermadose.acumulado import resumen_para_caso
+                from dermadose.salida.base_datos import _caso_y_resultados
+                acumulado = resumen_para_caso(database, _caso_y_resultados(destination)[0])
+                if acumulado:
+                    outputs["acumulado"] = acumulado["carpeta"]
+                    texto = (f"PSD acumulada {acumulado['psd_acumulada_gy']:.2f} Gy" if acumulado["mapas_sumados_cara_a_cara"]
+                             else f"suma de las PSD {acumulado['suma_psd_gy']:.2f} Gy (cota superior; superficies distintas)")
+                    _console(f"AVISO: el paciente tiene {acumulado['n_procedimientos']} procedimientos registrados "
+                             f"({acumulado['desde']} a {acumulado['hasta']}): {texto}. Detalle en {acumulado['carpeta']}")
+                    if "informe_dosimetrico" in outputs:
+                        from dermadose.salida.informe_pdf import generar_informe
+                        generar_informe(destination, rdsr=rdsr, equipo=equipment.raw, acumulado=acumulado)
             except Exception as exc:  # noqa: BLE001
                 print(f"AVISO: no se pudo registrar el caso en la base SQLite: {exc}", file=sys.stderr)
     performance = calculation.summary["performance"]

@@ -56,7 +56,7 @@
   const S = __STATE__;
   const KEYS = ["lateral_mm", "longitudinal_mm", "rotation_deg"];
   const LIMITS = {lateral_mm: 300, longitudinal_mm: 300, rotation_deg: 30};
-  const entry = S.history.find(h => h.number === S.current) || S.history[0];
+  let entry = S.history.find(h => h.number === S.current) || S.history[0];
   const O = S.outline, F = O && O.frames;
   const panel = document.getElementById("ed-panel"), openButton = document.getElementById("ed-open");
   // El botón va en la cabecera, a la izquierda de «Descargar informe».
@@ -73,11 +73,20 @@
 
   // --- historial ------------------------------------------------------------
   const body = document.getElementById("ed-history");
-  for (const h of S.history) {
+  const fillHistory = () => { body.replaceChildren(); for (const h of S.history) {
     const o = h.offset;
     body.insertAdjacentHTML("beforeend", `<tr class="${h.number === S.current ? "current" : ""}"><td><a href="/visor/${h.number}">${h.label}</a></td>
       <td>${fmt(o.lateral_mm)}</td><td>${fmt(o.longitudinal_mm)}</td><td>${fmt(o.rotation_deg)}</td><td>${h.psd_mgy.toFixed(1)}</td></tr>`);
-  }
+  } };
+  fillHistory();
+  // Estado de la posición recién calculada, sin recargar la página.
+  const applyState = fresh => {
+    S.history = fresh.history; S.current = fresh.current;
+    entry = S.history.find(h => h.number === S.current) || entry;
+    if (F && fresh.outline && fresh.outline.frames) Object.assign(F, fresh.outline.frames);
+    Object.assign(start, Object.fromEntries(KEYS.map(k => [k, Number(entry.offset[k] || 0)])));
+    fillHistory(); setOffset({...start});
+  };
   const showStatus = () => {
     status.textContent = `Viendo: ${entry.label} · PSD ${entry.psd_mgy.toFixed(1)} mGy` +
       (KEYS.some(k => offset[k] !== start[k]) ? " · posición nueva sin calcular" : "");
@@ -240,7 +249,17 @@
       const result = await reply.json();
       if (!reply.ok) throw new Error(result.error || reply.statusText);
       sessionStorage.setItem("dermadose-editing", "1");
-      location.href = `/visor/${result.number}`;
+      // Sin recargar: se piden las dosis nuevas y el visor las cambia en su sitio.
+      const fresh = await fetch(`/api/datos/${result.number}`).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (!fresh || !window.dermadoseViewer.replaceData || !window.dermadoseViewer.replaceData(fresh.viewer)) {
+        location.href = `/visor/${result.number}`; return;
+      }
+      history.replaceState(null, "", `/visor/${result.number}`);
+      const link = document.getElementById("descargar-informe");
+      if (link) link.href = `/informe/${result.number}`;
+      if (fresh.state) applyState(fresh.state);
+      status.textContent = `Recalculado en ${result.seconds} s · posición ${result.number}`;
+      runButton.disabled = false;
     } catch (error) {
       status.textContent = "Error: " + error.message; runButton.disabled = false;
     } finally { clearInterval(timer); }

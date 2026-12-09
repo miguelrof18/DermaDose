@@ -46,3 +46,5 @@ Las mismas posiciones se pueden calcular sin visor:
 ## Cuándo tiene sentido
 
 Con un maniquí la posición longitudinal real del paciente varía varios centímetros de un procedimiento a otro, así que probar posiciones da una idea de cuánto depende la PSD de esa hipótesis (en el caso de demostración, 5 cm cambian la PSD un 1–2 %). Con una TC registrada en el tablero la posición es una medida: desplazarla es un análisis «¿y si…?» y los resultados llevan la marca `manual_offset_` en la colocación.
+
+Desde la 1.3.0, tras «Recalcular» el visor no se recarga: cambian solo las dosis, el haz, las métricas y la tabla de posiciones, y se conservan la cámara y las opciones. Si la malla de la posición nueva no coincide, la página se recarga como antes.

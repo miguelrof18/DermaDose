@@ -48,3 +48,20 @@ python -m dermadose.base CARPETA_DE_CASOS --compactar --csv
 
 `--compactar` borra el visor HTML y los mapas por evento de los casos antiguos; conserva el
 CSV del histograma dosis-área.
+
+## Dosis acumulada de un paciente
+
+Cada caso guarda en la base una clave seudónima del paciente (`paciente_clave`): un resumen SHA-256 del PatientID del RDSR, o de `paciente` en `datos_informe.json`. El identificador no se guarda. Con esa clave se reúnen los procedimientos del mismo paciente:
+
+```
+python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --caso paciente02 [--hasta 2026-12-09] [--dias N]
+python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --paciente-id 12345678
+```
+
+Se toma todo el histórico del paciente hasta el último procedimiento, o hasta `--hasta`; con `--dias N`, solo los N días anteriores. Si todos se calcularon sobre la misma superficie (misma `malla_sha256`: el mismo maniquí, o la misma TC), los mapas se suman cara a cara y se da la PSD acumulada, dónde está y el área por encima de 2, 3 y 5 Gy. Si las superficies son distintas, los mapas solo se suman dentro de cada superficie, y la suma de las PSD se da como cota superior. El resultado va a `acumulados/<clave>_<fecha>/` junto a la base: `acumulado.json`, `mapa_dosis_acumulada.npz` y `mapa_acumulado.png`.
+
+Al calcular un caso con base de datos, si el paciente ya tiene otros procedimientos registrados, el visor sigue mostrando solo el procedimiento calculado y es el informe dosimétrico el que lo documenta: en la hoja 1, «Procedimientos previos» con su número, la fecha del primero y la dosis total; y una hoja 3, «Dosis acumulada del paciente», antes del anexo (que pasa a ser la hoja 4), con la tabla de procedimientos (fecha, procedimiento, superficie, PSD), la PSD acumulada, la suma de las PSD, el área por encima de 2, 3 y 5 Gy y el mapa de la suma. Solo cuentan procedimientos calculados con DermaDose y registrados en la misma base.
+
+## Incertidumbre de la PSD
+
+El presupuesto de incertidumbre de la PSD (Monte Carlo, el del artículo) se guarda en `auditoria/incertidumbre.json`, y la base guarda `psd_u_pct`, `psd_ic95_inf_gy` y `psd_ic95_sup_gy`. No se muestra en el informe. Las bases de versiones anteriores reciben las columnas nuevas al abrirlas.
