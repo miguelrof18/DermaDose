@@ -27,11 +27,8 @@ cada campo, con qué se rellena y qué pasa si falta: [docs/perfil_equipo.md](..
 
 ## Usarlo en un caso
 
-Copie el perfil a la carpeta del caso, junto al RDSR, o deje en ella un JSON que
-herede de él sin copiarlo:
-
-```json
-{"extends": "C:/DermaDose/equipos/azurion_hemodinamica_1.json"}
-```
-
-Si el perfil copiado hereda de otro por su nombre, como `azurion_hemodinamica_1_radimetrics.json`, su perfil base se busca junto a él y, si no está, en esta carpeta `equipos/`.
+Copie el perfil entero a la carpeta del caso, junto al RDSR. Cada perfil es completo
+e independiente (`"extends": "none"`): no depende de ningún otro fichero y funciona
+en cualquier carpeta. Para otra sala, u otra configuración de la misma, cree un perfil
+nuevo copiando uno completo o partiendo de `plantilla_equipo.json`; no lo haga heredar
+de otro perfil.

@@ -1,9 +1,12 @@
 # Perfil de equipo (formato simplificado)
 
-Un fichero JSON por angiógrafo, con siete bloques. Ningún campo es obligatorio:
-lo que falte se toma del perfil del que hereda (`extends`) y, en último término,
-del perfil genérico sintético (`dermadose/data/perfil_generico.json`).
-Los resultados avisan de cada dato supuesto.
+Un fichero JSON por angiógrafo y uso, con siete bloques. Cada perfil es completo e
+independiente: si una misma sala necesita dos configuraciones (por ejemplo, la de la
+sala y la que emula Radimetrics), se escriben dos perfiles enteros, sin que uno herede
+del otro, de modo que un cambio en uno no altera el otro. Los perfiles de `equipos/`
+llevan `"extends": "none"` y escriben todos los campos. Ningún campo es obligatorio:
+en un perfil sin `"extends"`, lo que falte se toma del perfil genérico sintético
+(`dermadose/data/perfil_generico.json`). Los resultados avisan de cada dato supuesto.
 
 Un valor se puede escribir tal cual (`810`) o con su origen
 (`{"value": 810, "source": "manual del equipo"}`). Sin `source`, el programa lo
