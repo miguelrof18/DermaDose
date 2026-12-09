@@ -22,7 +22,7 @@ Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equ
 .\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\ejemplo" --mesh patient
 ```
 
-Los resultados se guardan, compactos, en la subcarpeta `resultados` del caso, y cada caso se añade a la base SQLite `dermadose.sqlite` de la carpeta que contiene los casos ([Resultados y base de datos](docs/resultados.md)). El visor 3D solo se genera con `--visor`. Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
+Los resultados se guardan, compactos, en la subcarpeta `resultados` del caso, y cada caso se añade a la base SQLite `dermadose.sqlite` de la carpeta que contiene los casos ([Resultados y base de datos](docs/resultados.md)). El visor 3D solo se genera con `--visor`; con `--visor-interactivo` (o `EJECUTAR_VISOR_INTERACTIVO.bat`) se abre con un panel para mover al paciente sobre el tablero y recalcular ([Visor interactivo](docs/visor_interactivo.md)). Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
 
 Para una sala nueva basta con un perfil que declare el ángulo del ánodo y unas CHR medidas: el programa ajusta la filtración del tubo y calcula sus factores de retrodispersión (ver [Caracterizar el haz de una sala](docs/perfil_equipo.md#caracterizar-el-haz-de-una-sala)).
 

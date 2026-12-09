@@ -210,7 +210,7 @@ def _mesh_vertices_lps(mesh_path, metadata):
 
 def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad_mm=None,
                   shoulder_distance_mm=None, reference_event='kerma_weighted', allow_estimates=None, support_check=True,
-                  head_offset_mm=None):
+                  head_offset_mm=None, manual_offset=None):
     """Resolve M_T<-C and the room reference (t_0, m_0) into ``data``; return the placement audit."""
     from dermadose.geometria.placement import (CHEST_BELOW_SHOULDERS_MM, estimate_ct_registration, estimate_room_reference,
                             pose_rotation, select_target)
@@ -373,7 +373,18 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         estimates.append('t0, m0')
         for warning in reference['estimate']['warnings']:
             print('AVISO: ' + warning)
-    return dict(ct_to_table_status=placement_status,
+    # 3. Desplazamiento manual del paciente sobre el tablero (visor interactivo) -------
+    # Se aplica al final, después de estimar t_0 y m_0 si faltaban, para que el isocentro
+    # no siga al paciente. Sin desplazamiento, el registro no cambia.
+    if manual_offset is not None:
+        from dermadose.geometria.reference_frames import manual_offset as _check_offset
+        record = {k: float(manual_offset.get(k, 0.)) for k in ('lateral_mm', 'longitudinal_mm', 'rotation_deg')}
+        if _check_offset({'manual_offset': record}) is not None:
+            registration['manual_offset'] = record
+            placement_status = 'manual_offset_' + placement_status
+            print(f"AVISO: paciente desplazado sobre el tablero: lateral {record['lateral_mm']:+g} mm, "
+                  f"longitudinal {record['longitudinal_mm']:+g} mm, giro {record['rotation_deg']:+g}°.")
+    return dict(ct_to_table_status=placement_status, manual_offset=registration.get('manual_offset'),
                 room_reference_status=room_reference_state(geometry['table_calibration']),
                 estimated_links=estimates, target_regions_rdsr=regions, intervention_pose=pose,
                 registration=registration, room_reference=geometry['table_calibration'].get('reference'))
@@ -404,12 +415,28 @@ def main(argv=None):
     parser.add_argument('--dispersion-fuera-campo', action='store_true',
                         help='Repartir la retrodispersión con el núcleo calibrado con las tablas k_BS '
                              '(bordes del campo y piel vecina; docs/dispersion_fuera_campo.md)')
+    parser.add_argument('--desplazamiento-lateral-mm', type=float, default=0.,
+                        help='Desplazar el paciente sobre el tablero hacia su izquierda (+x del tablero), en mm')
+    parser.add_argument('--desplazamiento-longitudinal-mm', type=float, default=0.,
+                        help='Desplazar el paciente sobre el tablero hacia la cabecera, en mm')
+    parser.add_argument('--giro-deg', type=float, default=0.,
+                        help='Girar el paciente sobre el tablero alrededor del eje vertical, en grados '
+                             '(positivo: la cabeza hacia la izquierda del tablero)')
+    parser.add_argument('--visor-interactivo', action='store_true',
+                        help='Abrir el visor 3D con un servidor local para mover al paciente sobre el tablero y recalcular')
+    parser.add_argument('--puerto', type=int, default=0,
+                        help='Puerto del visor interactivo (por defecto, uno libre)')
+    parser.add_argument('--salida', type=Path,
+                        help='Carpeta de resultados (por defecto, resultados/ dentro de la carpeta del caso)')
+    parser.add_argument('--sin-base', action='store_true',
+                        help='No registrar el caso en la base SQLite (lo usan las variantes del visor interactivo)')
     parser.add_argument('--visor', action='store_true',
                         help='Generar también el visor 3D interactivo (mapa_3d_interactivo.html, hasta 70 MB)')
     parser.add_argument('--base', type=Path,
                         help='Base SQLite donde registrar el caso (por defecto, dermadose.sqlite junto a la carpeta del caso)')
     for flag in ('interactive','prepare-only','open-viewer'):
         parser.add_argument('--'+flag, action='store_true')
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
     try:
         folder = args.folder
@@ -429,7 +456,7 @@ def main(argv=None):
         from dermadose.entrada.research_policy import prepare_events
         from dermadose.entrada.missing_data import fill_srp
         from dermadose.calculo.engine import normalize
-        destination = folder.resolve()/'resultados'
+        destination = args.salida.resolve() if args.salida else folder.resolve()/'resultados'
         destination.mkdir(parents=True, exist_ok=True)
         events = read_rdsr(Path(audit['rdsr'])).events
         try:
@@ -437,7 +464,10 @@ def main(argv=None):
                                       pad_mm=args.espesor_colchoneta_mm, shoulder_distance_mm=args.distancia_hombros_mm,
                                       reference_event=args.evento_referencia,
                                       allow_estimates=True if args.permitir_estimaciones else None,
-                                      support_check=not args.sin_ajuste_apoyo, head_offset_mm=args.distancia_cabeza_mm)
+                                      support_check=not args.sin_ajuste_apoyo, head_offset_mm=args.distancia_cabeza_mm,
+                                      manual_offset=dict(lateral_mm=args.desplazamiento_lateral_mm,
+                                                         longitudinal_mm=args.desplazamiento_longitudinal_mm,
+                                                         rotation_deg=args.giro_deg))
         except (ValueError, OSError) as exc:
             audit.update(registration_status='insufficient_information', registration_note=str(exc))
             escribir_json(destination/AUDITORIA/'seleccion_entrada.json', audit)
@@ -483,9 +513,13 @@ def main(argv=None):
             return 0
         from dermadose.cli import run
         result = run(Path(audit['rdsr']), effective, 'skin_dose', destination,
-                     viewer=args.visor or args.open_viewer,
-                     database=args.base or folder.resolve().parent/'dermadose.sqlite')
+                     viewer=args.visor or args.open_viewer or args.visor_interactivo,
+                     database=None if args.sin_base else (args.base or folder.resolve().parent/'dermadose.sqlite'))
         print(json.dumps(result, indent=2, ensure_ascii=False))
+        if args.visor_interactivo:
+            from dermadose.visor_servidor import serve
+            typed = {str(args.folder), str(folder)}
+            return serve(folder, destination, [a for a in raw_argv if a not in typed], port=args.puerto)
         if args.open_viewer:
             import webbrowser
             webbrowser.open((destination/'mapa_3d_interactivo.html').as_uri())

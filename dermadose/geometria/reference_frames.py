@@ -163,7 +163,8 @@ def ct_to_table(registration):
         rotation = vt.T @ correction @ u.T
         offset = table.mean(axis=0) - rotation @ ct.mean(axis=0)
         rms = float(np.sqrt(np.mean(np.sum((ct @ rotation.T + offset - table)**2, axis=1))))
-        return rigid(rotation, offset), {"method": "rigid_fiducials", "count": len(ct), "fit_rms_mm": rms}
+        evidence = {"method": "rigid_fiducials", "count": len(ct), "fit_rms_mm": rms}
+        return _with_manual_offset(rigid(rotation, offset), registration, table.mean(axis=0), evidence)
     rotation = _array(registration.get("rotation_table_from_ct"), (3, 3), "rotación TC a tablero")
     if not (np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-6, rtol=0)
             and np.isclose(np.linalg.det(rotation), 1., atol=1e-6, rtol=0)):
@@ -173,7 +174,49 @@ def ct_to_table(registration):
     lift = support_lift_mm(registration)
     # T: y points down, so raising the patient by ``lift`` lowers y.
     translation = a_table - rotation @ a_ct - np.array([0., lift, 0.])
-    return rigid(rotation, translation), {"method": "anchor_and_rotation", "support_vertical_lift_mm": lift}
+    evidence = {"method": "anchor_and_rotation", "support_vertical_lift_mm": lift}
+    return _with_manual_offset(rigid(rotation, translation), registration, a_table - np.array([0., lift, 0.]), evidence)
+
+
+MAX_MANUAL_SHIFT_MM = 1000.
+MAX_MANUAL_ROTATION_DEG = 45.
+
+
+def manual_offset(registration) -> dict | None:
+    """Desplazamiento manual del paciente sobre el tablero (visor interactivo o línea de órdenes).
+
+    ``{"lateral_mm", "longitudinal_mm", "rotation_deg"}`` en el marco T: lateral hacia +x_T (izquierda
+    del tablero), longitudinal hacia +z_T (cabecera) y giro alrededor del eje vertical del tablero,
+    positivo cuando la cabeza (+z_T) gira hacia +x_T. La altura no cambia: el apoyo en la colchoneta
+    se conserva. None si no hay desplazamiento.
+    """
+    record = registration.get("manual_offset")
+    if record is None:
+        return None
+    if not isinstance(record, dict):
+        raise InputError("manual_offset del registro TC–tablero inválido.")
+    values = {}
+    for key, limit in (("lateral_mm", MAX_MANUAL_SHIFT_MM), ("longitudinal_mm", MAX_MANUAL_SHIFT_MM),
+                       ("rotation_deg", MAX_MANUAL_ROTATION_DEG)):
+        value = float(record.get(key, 0.))
+        if not np.isfinite(value) or abs(value) > limit:
+            raise InputError(f"manual_offset.{key} fuera de rango (±{limit:g}).")
+        values[key] = value
+    return values if any(values.values()) else None
+
+
+def _with_manual_offset(transform, registration, pivot_table_mm, evidence):
+    """Compone el desplazamiento manual (giro alrededor del pivote y traslación) tras el registro."""
+    offset = manual_offset(registration)
+    if offset is None:
+        return transform, evidence
+    angle = np.radians(offset["rotation_deg"])
+    c, s = np.cos(angle), np.sin(angle)
+    turn = np.array([[c, 0., s], [0., 1., 0.], [-s, 0., c]])   # (0,0,1) -> (s,0,c): cabeza hacia +x_T
+    pivot = np.asarray(pivot_table_mm, dtype=float)
+    shift = np.array([offset["lateral_mm"], 0., offset["longitudinal_mm"]])
+    motion = rigid(turn, pivot + shift - turn @ pivot)
+    return motion @ transform, {**evidence, "manual_offset": {**offset, "pivot_table_mm": pivot.tolist()}}
 
 
 def support_lift_mm(registration) -> float:
