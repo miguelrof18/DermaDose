@@ -97,7 +97,9 @@ def load_with_parents(data: dict, base_directory: Path, _depth: int = 0, *, incl
     if not path.is_absolute():
         path = Path(base_directory)/path
     if not path.is_file():
-        raise InputError(f"Perfil: no existe el perfil base {path}.")
+        raise InputError(f"Perfil: no existe el perfil base {path}. Los perfiles de equipos/ son completos e "
+                         "independientes (\"extends\": \"none\"): copie a la carpeta del caso el perfil entero, "
+                         "sin \"extends\" a otro perfil.")
     base = json.loads(path.read_text(encoding="utf-8-sig"))
     if path.resolve() == GENERIC.resolve():
         base.pop("extends", None)

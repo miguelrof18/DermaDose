@@ -104,7 +104,7 @@ def test_null_fields_and_notes_inside_blocks_are_ignored():
         to_internal({"geometry": {"collimaton": "circular"}})
 
 
-def test_example_case_profile_extends_the_azurion_profile():
+def test_example_case_profile_matches_the_azurion_profile():
     example = ROOT/"examples"/"ejemplo"/"equipo_azurion.json"
     via_example = to_internal(json.loads(example.read_text(encoding="utf8")), example.parent)
     direct = to_internal(json.loads(AZURION.read_text(encoding="utf8")), AZURION.parent)
@@ -145,3 +145,22 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     on = parse_settings({"scatter_kernel": {**internal["scatter_kernel"], "enabled": True}})
     assert on is not None and on.margin_mm == 100 and on.grid_mm is None
     assert "calibration.cf" in internal["_profile"]["assumed_fields"]   # cf nominal: sigue avisándose
+
+
+
+def test_distributed_profiles_are_standalone(tmp_path):
+    """Cada perfil de equipos/ y del ejemplo es completo: no hereda de otro, ni del genérico, y funciona copiado a cualquier carpeta."""
+    files = sorted((ROOT/"equipos").glob("azurion*.json")) + sorted((ROOT/"examples"/"ejemplo").glob("equipo*.json"))
+    assert len(files) == 4
+    for f in files:
+        data = json.loads(f.read_text(encoding="utf8"))
+        assert data.get("extends") == "none", f.name
+        copy = tmp_path/f.name
+        copy.write_text(f.read_text(encoding="utf8"), encoding="utf8")
+        assert to_internal(json.loads(copy.read_text(encoding="utf8")), tmp_path)["validation_status"]
+    # Las copias del ejemplo son idénticas a las de equipos/.
+    for a, b in (("azurion_hemodinamica_1.json", "equipo_azurion.json"),
+                 ("azurion_hemodinamica_1_radimetrics.json", "equipo_azurion_radimetrics.json")):
+        assert (ROOT/"equipos"/a).read_text(encoding="utf8") == (ROOT/"examples"/"ejemplo"/b).read_text(encoding="utf8")
+    with pytest.raises(InputError, match="completos e independientes"):
+        to_internal({"extends": "no_existe.json"}, tmp_path)
