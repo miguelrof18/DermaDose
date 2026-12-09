@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.1.0 · diciembre de 2026
+
+- Visor 3D interactivo con recálculo (`--visor-interactivo`, `EJECUTAR_VISOR_INTERACTIVO.bat`): un servidor local, solo con la biblioteca estándar, abre el visor con un panel para desplazar al paciente sobre el tablero (lateral, longitudinal y giro alrededor del eje vertical), dibuja el tablero y la colchoneta, y repite el cálculo completo en la nueva posición. Cada posición se guarda como variante en `resultados/posiciones/` con su desplazamiento en la auditoría; las variantes no se registran en la base SQLite ([docs/visor_interactivo.md](docs/visor_interactivo.md)).
+- Desplazamiento manual del paciente en el motor (`patient.ct_registration.manual_offset`; en la línea de órdenes, `--desplazamiento-lateral-mm`, `--desplazamiento-longitudinal-mm` y `--giro-deg`). Se aplica después de estimar la referencia de la sala, para que el isocentro no siga al paciente. Sin desplazamiento, el cálculo es idéntico (453,15 mGy con el maniquí AM); 5 cm cambian la PSD un 1–2 %.
+- `--salida` (carpeta de resultados) y `--sin-base` (no registrar en la base SQLite).
+- Visor 3D: la piel con dosis por debajo del mínimo de la escala de color se ve sin color, y se retiran los planos de corte móviles.
+
 ## 1.0.1 · diciembre de 2026
 
 - Perfiles independientes: cada perfil de `equipos/` es completo y no hereda de ningún otro (`"extends": "none"`). El que emula Radimetrics deja de heredar del perfil de la sala y lleva todos sus datos; un cambio en uno ya no pasa al otro. Antes, copiado a la carpeta de un caso, se detenía con «no existe el perfil base».
