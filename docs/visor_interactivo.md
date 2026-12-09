@@ -31,6 +31,8 @@ Al pulsar **Recalcular**, el programa repite el cálculo completo con el pacient
 
 ## Qué se guarda
 
+Mover al paciente no cambia el perfil del equipo ni el caso: el desplazamiento solo vale para el cálculo de esa posición de prueba. El caso sigue colocado como dice el perfil (centrado en el tablero y con la cabeza en el borde de cabecera, o los hombros a su distancia, según `patient.phantom_anchor`), y el visor se abre siempre en esa posición original. Si el caso se vuelve a calcular, las posiciones de prueba anteriores salen de la lista.
+
 Cada posición es una variante del caso en `resultados/posiciones/pos_NN_latX_lonY_giroZ/`, con su visor, su mapa numérico, sus eventos y su auditoría completa (el informe PDF, si se pide desde el visor): el desplazamiento queda en `auditoria/seleccion_entrada.json` (`placement.manual_offset`) y en `configuracion_efectiva.json` (`patient.ct_registration.manual_offset`), y el estado de la colocación pasa a `manual_offset_…`. `resultados/posiciones/historial.json` resume las posiciones. Las variantes no se registran en la base SQLite: la base conserva solo el cálculo original del caso.
 
 ## Desde la línea de órdenes

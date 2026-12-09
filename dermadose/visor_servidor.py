@@ -95,11 +95,15 @@ class Session:
         self.lock = threading.Lock()
         history_path = self.positions/HISTORY
         self.history = _read_json(history_path) if history_path.is_file() else []
+        # La posición 0 es siempre el caso tal como lo coloca el perfil (centrado, cabeza u hombros según
+        # phantom_anchor): se rehace en cada sesión. Las posiciones de prueba de un cálculo anterior del
+        # caso ya no corresponden a él y salen de la lista.
         base_offset = self.audit.get("placement", {}).get("manual_offset") or {}
-        if not self.history or self.history[0].get("directory") != str(self.results):
-            self.history = [self._entry(0, self.results, {k: float(base_offset.get(k, 0.)) for k in OFFSET_KEYS})] + [
-                h for h in self.history if h.get("number", 0) > 0 and Path(h["directory"]).is_dir()]
-            self._save()
+        base_time = (self.results/"auditoria"/"resultados.json.gz").stat().st_mtime
+        variants = [h for h in self.history if h.get("number", 0) > 0 and Path(h["directory"]).is_dir()
+                    and (Path(h["directory"])/"auditoria"/"resultados.json.gz").stat().st_mtime >= base_time]
+        self.history = [self._entry(0, self.results, {k: float(base_offset.get(k, 0.)) for k in OFFSET_KEYS})] + variants
+        self._save()
 
     def _entry(self, number: int, directory: Path, offset: dict) -> dict:
         import gzip
@@ -194,7 +198,7 @@ def make_handler(session: Session):
             path = self.path.split("?", 1)[0]
             if path in ("/", ""):
                 self.send_response(HTTPStatus.FOUND)
-                self.send_header("Location", f"/visor/{session.history[-1]['number']}")
+                self.send_header("Location", "/visor/0")      # al abrir, siempre la posición original
                 self.end_headers()
                 return
             if path.startswith("/visor/"):
