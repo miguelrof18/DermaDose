@@ -44,6 +44,8 @@ def test_suma_cara_a_cara_y_ventana(tmp_path):
     assert r["psd_acumulada_gy"] == pytest.approx(2.5)
     assert r["suma_psd_gy"] == pytest.approx(2.5)
     assert r["grupos_por_superficie"][0]["area_2gy_cm2"] == pytest.approx(0.5)   # una cara de 50 mm²
+    todo = acumular(base, clave_paciente("P1"), salida=tmp_path/"todo")   # por defecto, todo el histórico
+    assert todo["n_procedimientos"] == 3 and todo["psd_acumulada_gy"] == pytest.approx(11.5)
     guardado = np.load(tmp_path/"out"/"mapa_dosis_acumulada.npz")
     assert guardado["dose_gy"].tolist() == pytest.approx([2.5, 0.7])
     assert json.loads((tmp_path/"out"/"acumulado.json").read_text())["n_procedimientos"] == 2

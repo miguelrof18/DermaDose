@@ -595,7 +595,15 @@ def _linea_v(fig, x, y0, y1, grosor, color):
                   color=color, solid_capstyle="butt")
 
 
+def _fecha_corta(iso):
+    try:
+        return date.fromisoformat(str(iso)[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return str(iso)
+
+
 def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
+    n_paginas = caso.get("n_paginas", n_paginas)
     centro = centro or "Servicio de Radiofísica Hospitalaria y Protección Radiológica"
     h.texto(MARGEN, centro, size=10, peso="bold", alto=0.19)
     xr, w = A4[0] - MARGEN - 2.05, 2.05
@@ -616,6 +624,7 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
 
 
 def _pie(fig, caso, pagina, n_paginas=3):
+    n_paginas = caso.get("n_paginas", n_paginas)
     fig.add_artist(_linea(fig, MARGEN, A4[0] - MARGEN, A4[1] - 0.62, 0.4, GRIS_CLARO))
     fig.text(1 - MARGEN/A4[0], 0.44/A4[1], f"Hoja {pagina} de {n_paginas}", fontsize=7, color=GRIS, ha="right",
              va="bottom")
@@ -739,13 +748,14 @@ def _indicadores(caso):
 def _estimacion(caso):
     loc = caso["localizacion"]
     sm = caso["res"].get("surface_metrics", {}).get("irradiated_surface", {})
-    inc = caso.get("incertidumbre")
     filas = []
-    if inc:
-        filas.append(("Intervalo del 95 %", f"{_num(inc['psd_p2_5_gy'])} – {_num(inc['psd_p97_5_gy'])} Gy "
-                                             f"(u = {_num(inc['u_pct'], 1)} %, k = 1)"))
-        if not inc["calibracion_medida"]:
-            filas.append(("", "Calibración del Ka,r sin medir: es lo que más pesa"))
+    acu = caso.get("acumulado")
+    if acu:
+        previos = acu["n_procedimientos"] - 1
+        total = (f"Dosis acumulada: PSD {_num(acu['psd_acumulada_gy'])} Gy" if acu["mapas_sumados_cara_a_cara"]
+                 else f"Suma de las PSD: {_num(acu['suma_psd_gy'])} Gy (cota superior)")
+        filas += [("Procedimientos previos", f"{previos} (desde {_fecha_corta(acu['desde'])})"),
+                  ("", f"{total} en {acu['n_procedimientos']} procedimientos. Véase la hoja 4.")]
     filas += [("PSD promediada en 1 cm²", _num(caso["psd_1cm2"], 2, "Gy") if caso["psd_1cm2"] is not None else NO_CONSTA),
              ("Localización de la PSD", loc["texto"] if loc else NO_CONSTA),
              ("", loc["detalle"] if loc else ""),
@@ -1051,8 +1061,77 @@ def _hoja_efectos(pdf, caso, informe_id, centro, datos=None):
     pdf.savefig(fig); plt.close(fig)
 
 
+def _superficie(nombre) -> str:
+    texto = str(nombre or "")
+    if texto.upper().startswith("ICRP"):
+        return "Maniquí ICRP " + texto[4:].replace("145_", "").replace("_", " ")
+    return "TC del paciente" if texto else NO_CONSTA
+
+
+def _hoja_acumulada(pdf, caso, informe_id, centro):
+    """Hoja 4: procedimientos del paciente y dosis total, solo si tiene procedimientos previos en la base."""
+    import matplotlib.pyplot as plt
+    acu = caso["acumulado"]
+    fig = plt.figure(figsize=A4)
+    h = _Hoja(fig)
+    _cabecera(h, caso, "IV. Dosis acumulada del paciente", 4, informe_id, centro)
+    h.seccion("Procedimientos del paciente registrados en DermaDose")
+    actual = acu.get("caso_actual")
+    filas, negritas = [], set()
+    for i, p in enumerate(acu["procedimientos"]):
+        filas.append([_fecha_corta(p["fecha_procedimiento"]) + (f" {p['hora_inicio'][:5]}" if p.get("hora_inicio") else ""),
+                      textwrap.shorten(p.get("procedimiento") or NO_CONSTA, 46, placeholder="…"),
+                      _superficie(p.get("superficie")),
+                      f"{_num(p['psd_gy'])} Gy" + ("  (este informe)" if p["caso_id"] == actual else "")])
+        if p["caso_id"] == actual:
+            negritas |= {(i, j) for j in range(4)}
+    columnas = [(MARGEN + 0.05, "left"), (MARGEN + 1.35, "left"), (MARGEN + 4.4, "left"), (A4[0] - MARGEN - 0.05, "right")]
+    h.tabla(filas, columnas, cabecera=["Fecha", "Procedimiento", "Superficie", "PSD"], negritas=negritas)
+    h.seccion("Dosis total de todos los procedimientos")
+    if acu["mapas_sumados_cara_a_cara"]:
+        g = next(g for g in acu["grupos_por_superficie"] if g["psd_acumulada_gy"] == acu["psd_acumulada_gy"])
+        h.campos([[("PSD acumulada", f"{_num(acu['psd_acumulada_gy'])} Gy", .25),
+                   ("Suma de las PSD", f"{_num(acu['suma_psd_gy'])} Gy", .25),
+                   ("Piel ≥ 2 Gy", f"{_num(g['area_2gy_cm2'], 0)} cm²", .17),
+                   ("Piel ≥ 3 Gy", f"{_num(g['area_3gy_cm2'], 0)} cm²", .17),
+                   ("Piel ≥ 5 Gy", f"{_num(g['area_5gy_cm2'], 0)} cm²", .16)]])
+        h.y += 0.08
+        h.parrafo("Los mapas de dosis de todos los procedimientos se calcularon sobre la misma superficie y se han "
+                  "sumado punto a punto. La PSD acumulada es el máximo de esa suma; es menor que la suma de las PSD "
+                  "cuando los máximos de cada procedimiento no caen en el mismo sitio.", size=8, color=GRIS, interlinea=1.35)
+    else:
+        h.campos([[("Suma de las PSD (cota superior)", f"{_num(acu['suma_psd_gy'])} Gy", .5),
+                   ("Procedimientos", str(acu["n_procedimientos"]), .5)]])
+        h.y += 0.08
+        h.parrafo("Los procedimientos se calcularon sobre superficies distintas (maniquí o TC diferentes), así que los "
+                  "mapas no se pueden sumar punto a punto. La suma de las PSD es una cota superior conservadora de la "
+                  "dosis acumulada; la figura muestra solo los procedimientos que comparten superficie.",
+                  size=8, color=GRIS, interlinea=1.35)
+    imagen = Path(acu.get("carpeta", ""))/"mapa_acumulado.png"
+    if imagen.is_file():
+        import matplotlib.image as mpimg
+        img = mpimg.imread(imagen)
+        alto_max = A4[1] - h.y - 1.55
+        ancho = min(ANCHO, alto_max*img.shape[1]/img.shape[0])
+        alto = ancho*img.shape[0]/img.shape[1]
+        h.y += 0.12
+        ax = fig.add_axes([(A4[0] - ancho)/2/A4[0], 1 - (h.y + alto)/A4[1], ancho/A4[0], alto/A4[1]])
+        ax.imshow(img); ax.axis("off")
+        h.y += alto + 0.08
+        h.parrafo("Figura 4. Dosis en piel acumulada: suma de los mapas de los procedimientos de la tabla.",
+                  size=7.5, color=GRIS, interlinea=1.3)
+    h.y = A4[1] - 1.25
+    h.parrafo("Fuente: base de datos de DermaDose. Se incluyen todos los procedimientos del paciente calculados con "
+              "DermaDose hasta la fecha de este informe, reconocidos por su identificador (PatientID del RDSR o el "
+              "dato «paciente» del caso). Procedimientos no calculados con DermaDose no se incluyen. Si se suman dosis "
+              "a una zona ya irradiada, la respuesta de la piel puede ser mayor que la de la tabla de la hoja 3.",
+              size=7.2, color=GRIS, interlinea=1.3)
+    _pie(fig, caso, 4)
+    pdf.savefig(fig); plt.close(fig)
+
+
 def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None = None,
-                    centro: str | None = None, datos: dict | None = None) -> Path:
+                    centro: str | None = None, datos: dict | None = None, acumulado: dict | None = None) -> Path:
     """Escribe ``informe_dosimetrico.pdf`` (o ``salida``) en la carpeta de resultados.
 
     ``datos`` completa lo que el RDSR no trae (véase ``CAMPOS_DATOS``). Si existe
@@ -1065,6 +1144,9 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
     from matplotlib.backends.backend_pdf import PdfPages
     resultados = Path(resultados)
     caso = cargar_caso(resultados, Path(rdsr) if rdsr else None, equipo)
+    if acumulado and acumulado.get("n_procedimientos", 0) > 1:
+        caso["acumulado"] = acumulado
+        caso["n_paginas"] = 4
     try:
         completos = leer_datos_informe(resultados)
     except ValueError as exc:
@@ -1111,6 +1193,8 @@ def _escribir(caso, resultados, salida, centro, datos):
         _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos)
         _hoja_informe(pdf, caso, vistas, informe_id, centro)
         _hoja_efectos(pdf, caso, informe_id, centro, datos)
+        if caso.get("acumulado"):
+            _hoja_acumulada(pdf, caso, informe_id, centro)
         info = pdf.infodict()
         info["Title"] = f"Informe dosimétrico {informe_id}"
         info["Creator"] = f"DermaDose {caso['audit'].get('software_version', '')}"

@@ -16,7 +16,7 @@ un resumen del identificador del RDSR (PatientID) o de ``paciente`` en ``datos_i
 
 Uso::
 
-    python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --caso paciente01 [--dias 60] [--hasta 2026-12-09]
+    python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --caso paciente01 [--hasta 2026-12-09]
     python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --paciente-id 12345678
 
 Escribe ``acumulados/<clave>_<fecha>/`` junto a la base: ``acumulado.json``, ``mapa_dosis_acumulada.npz``
@@ -41,8 +41,8 @@ def _resultados(carpeta: str) -> Path:
     return ruta/"resultados" if (ruta/"resultados"/"mapa_dosis.npz").is_file() else ruta
 
 
-def procedimientos(base: Path, clave: str, dias: int = 60, hasta: str | None = None) -> list[dict]:
-    """Casos del paciente en la ventana [hasta − dias, hasta], ordenados por fecha."""
+def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str | None = None) -> list[dict]:
+    """Casos del paciente hasta ``hasta`` (todo su histórico; con ``dias``, solo esa ventana), por fecha."""
     con = sqlite3.connect(base)
     con.row_factory = sqlite3.Row
     filas = [dict(f) for f in con.execute(
@@ -53,11 +53,11 @@ def procedimientos(base: Path, clave: str, dias: int = 60, hasta: str | None = N
     if not filas:
         return []
     fin = date.fromisoformat(hasta) if hasta else max(date.fromisoformat(f["fecha_procedimiento"]) for f in filas)
-    inicio = fin - timedelta(days=dias)
+    inicio = fin - timedelta(days=dias) if dias else date.min
     return [f for f in filas if inicio <= date.fromisoformat(f["fecha_procedimiento"]) <= fin]
 
 
-def acumular(base: Path, clave: str, dias: int = 60, hasta: str | None = None, salida: Path | None = None) -> dict:
+def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None = None, salida: Path | None = None) -> dict:
     """Suma los mapas de los procedimientos del paciente en la ventana y escribe el resultado."""
     from dermadose.salida.archivos import cargar_mapa
     casos = procedimientos(base, clave, dias, hasta)
@@ -145,8 +145,8 @@ def clave_de_caso(base: Path, caso_id: str) -> str:
     return fila[0]
 
 
-def resumen_para_caso(base: Path, caso_id: str, dias: int = 60) -> dict | None:
-    """Acumulado del paciente hasta este caso, si tiene procedimientos previos en la ventana; si no, None."""
+def resumen_para_caso(base: Path, caso_id: str, dias: int | None = None) -> dict | None:
+    """Acumulado de todo el histórico del paciente hasta este caso, si tiene procedimientos previos; si no, None."""
     try:
         clave = clave_de_caso(base, caso_id)
     except ValueError:
@@ -156,7 +156,9 @@ def resumen_para_caso(base: Path, caso_id: str, dias: int = 60) -> dict | None:
     con.close()
     if not fecha or len(procedimientos(base, clave, dias, fecha)) < 2:
         return None
-    return acumular(base, clave, dias, fecha)
+    resultado = acumular(base, clave, dias, fecha)
+    resultado["caso_actual"] = caso_id
+    return resultado
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -166,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     grupo.add_argument("--caso", help="Identificador de un caso del paciente (nombre de su carpeta)")
     grupo.add_argument("--paciente-id", help="Identificador del paciente (PatientID del RDSR o «paciente» de datos_informe.json)")
     grupo.add_argument("--clave", help="Clave seudónima del paciente (columna paciente_clave)")
-    parser.add_argument("--dias", type=int, default=60, help="Ventana en días (por defecto 60)")
+    parser.add_argument("--dias", type=int, help="Solo los últimos N días (por defecto, todo el histórico)")
     parser.add_argument("--hasta", help="Último día de la ventana, AAAA-MM-DD (por defecto, el último procedimiento)")
     parser.add_argument("--salida", type=Path, help="Carpeta de salida")
     args = parser.parse_args(argv)
@@ -177,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"ERROR CONTROLADO: {exc}", file=sys.stderr)
         return 2
-    print(f"{r['n_procedimientos']} procedimientos del {r['desde']} al {r['hasta']} (ventana de {r['ventana_dias']} días).")
+    print(f"{r['n_procedimientos']} procedimientos del {r['desde']} al {r['hasta']}" + (f" (ventana de {r['ventana_dias']} días)." if r['ventana_dias'] else " (todo el histórico)."))
     for p in r["procedimientos"]:
         print(f"  {p['fecha_procedimiento']} {p['hora_inicio'] or ''}  {p['caso_id']}: PSD {p['psd_gy']:.2f} Gy")
     if r["mapas_sumados_cara_a_cara"]:
