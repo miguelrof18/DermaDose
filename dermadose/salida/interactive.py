@@ -93,7 +93,7 @@ def save_interactive(calculation: Calculation, path: Path) -> None:
         fig = go.Figure(go.Mesh3d(
             x=coords[:, 0], y=coords[:, 1], z=coords[:, 2],
             i=faces[:, 0], j=faces[:, 1], k=faces[:, 2],
-            color=no_dose, flatshading=False, hoverinfo="skip",
+            facecolor=colors(total), flatshading=False, hoverinfo="skip",
             lighting=dict(ambient=1.0, diffuse=0.0, specular=0.0, roughness=1.0),
             lightposition=dict(x=600, y=800, z=-1200), name="piel"))
     else:
