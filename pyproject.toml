@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dermadose"
-version = "1.1.0"
+version = "1.2.0"
 description = "Calculo trazable de la dosis de entrada en piel en procedimientos intervencionistas"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24,<3", "scipy>=1.10,<2", "pydicom>=3,<4", "matplotlib>=3.7,<4", "trimesh>=4,<6", "rtree>=1.3,<2", "charset-normalizer>=3,<4", "plotly>=6,<7"]
@@ -20,7 +20,7 @@ dermadose = "dermadose.cli:main"
 include = ["dermadose*"]
 
 [tool.setuptools.package-data]
-dermadose = ["data/*.json", "data/*.stl", "data/*.txt", "data/visor_3d_template.html", "data/benmakhlouf_2011/*", "data/derived_*/*"]
+dermadose = ["data/*.json", "data/*.stl", "data/*.txt", "data/visor_3d_template.html", "data/visor_edicion.html", "data/benmakhlouf_2011/*", "data/derived_*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,272 @@
+
+<!-- Modo de edición del visor interactivo (lo inyecta dermadose/visor_servidor.py antes de </body>). -->
+<style>
+  #ed-open { position: fixed; right: 16px; top: 14px; z-index: 60; padding: 9px 14px; border-radius: 8px;
+    border: 1px solid #f0b85a; background: #5a3d12; color: #fff3df; font: 600 13px system-ui, -apple-system, Segoe UI, sans-serif; cursor: pointer; }
+  #ed-open.on { background: #f0b85a; color: #241705; }
+  #ed-panel { position: fixed; right: 16px; top: 58px; width: 360px; max-height: calc(100vh - 74px); overflow: auto;
+    background: #162131f2; border: 1px solid #4b6283; border-radius: 10px; padding: 12px 14px; z-index: 60;
+    font: 13px system-ui, -apple-system, Segoe UI, sans-serif; color: #e7edf7; box-shadow: 0 8px 28px #000a; }
+  #ed-panel[hidden] { display: none; }
+  #ed-panel h2 { margin: 0 0 6px; font-size: 14px; }
+  #ed-panel .tools { display: flex; gap: 6px; margin: 6px 0; }
+  #ed-panel .tools button { flex: 1; padding: 6px; border-radius: 6px; border: 1px solid #4b5a70; background: #243249; color: #e7edf7; cursor: pointer; font: inherit; }
+  #ed-panel .tools button.on { background: #2f5a8c; border-color: #8cc4ff; }
+  #ed-plan { width: 100%; height: 430px; background: #0f1724; border: 1px solid #33435a; border-radius: 8px; touch-action: none; display: block; }
+  #ed-plan .patient { cursor: grab; }
+  #ed-plan.dragging .patient { cursor: grabbing; }
+  #ed-panel .grid { display: grid; grid-template-columns: 1fr 86px; gap: 4px 8px; align-items: center; margin-top: 8px; font-size: 12px; }
+  #ed-panel input[type=range] { width: 100%; accent-color: #f0b85a; }
+  #ed-panel input[type=number] { width: 80px; padding: 4px; border: 1px solid #53657b; border-radius: 6px; background: #111d2e; color: #e7edf7; }
+  #ed-panel .actions { display: flex; gap: 6px; margin-top: 10px; }
+  #ed-panel .actions button { flex: 1; padding: 9px; border-radius: 7px; border: 1px solid #6f8db3; background: #243249; color: #fff; font-weight: 600; cursor: pointer; }
+  #ed-panel .actions #ed-run { background: #2f5a8c; }
+  #ed-panel .actions button:disabled { background: #3a4656; cursor: wait; }
+  #ed-status { margin-top: 8px; font-size: 12px; color: #f3d894; min-height: 1.2em; }
+  #ed-panel .hint { font-size: 11px; color: #9fb0c6; margin: 6px 0 0; line-height: 1.45; }
+  #ed-panel table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+  #ed-panel td, #ed-panel th { padding: 3px 4px; border-bottom: 1px solid #33435a; text-align: right; }
+  #ed-panel td:first-child, #ed-panel th:first-child { text-align: left; }
+  #ed-panel tr.current td { color: #ffd488; font-weight: 600; }
+  #ed-panel a { color: #8cc4ff; }
+</style>
+<button id="ed-open" type="button">Mover paciente</button>
+<div id="ed-panel" hidden>
+  <h2>Mover al paciente sobre el tablero</h2>
+  <div class="tools"><button id="ed-mode-move" type="button" class="on">Desplazar</button><button id="ed-mode-turn" type="button">Girar</button></div>
+  <svg id="ed-plan" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="grid">
+    <label for="ed-lateral_mm">Lateral (mm) · + izquierda del tablero</label><input type="number" id="ed-lateral_mm" step="5">
+    <input type="range" id="ed-lateral_mm-r" min="-300" max="300" step="5" style="grid-column: 1 / 3">
+    <label for="ed-longitudinal_mm">Longitudinal (mm) · + hacia la cabecera</label><input type="number" id="ed-longitudinal_mm" step="5">
+    <input type="range" id="ed-longitudinal_mm-r" min="-300" max="300" step="5" style="grid-column: 1 / 3">
+    <label for="ed-rotation_deg">Giro (°) · + cabeza hacia la izquierda</label><input type="number" id="ed-rotation_deg" step="1">
+    <input type="range" id="ed-rotation_deg-r" min="-30" max="30" step="1" style="grid-column: 1 / 3">
+  </div>
+  <div class="actions"><button id="ed-reset" type="button">Deshacer</button><button id="ed-run" type="button">Recalcular</button></div>
+  <div id="ed-status"></div>
+  <p class="hint">Vista desde arriba: cabecera arriba, izquierda del tablero a la derecha de la pantalla. Arrastra al
+    paciente para desplazarlo; con «Girar», arrástralo para girarlo alrededor de la cruz. Los valores se cuentan desde
+    la posición original del caso; la altura no cambia (sigue apoyado en la colchoneta).</p>
+  <table><thead><tr><th>Posición</th><th>Lat.</th><th>Long.</th><th>Giro</th><th>PSD (mGy)</th></tr></thead><tbody id="ed-history"></tbody></table>
+</div>
+<script>
+(function () {
+  const S = __STATE__;
+  const KEYS = ["lateral_mm", "longitudinal_mm", "rotation_deg"];
+  const LIMITS = {lateral_mm: 300, longitudinal_mm: 300, rotation_deg: 30};
+  const entry = S.history.find(h => h.number === S.current) || S.history[0];
+  const O = S.outline, F = O && O.frames;
+  const panel = document.getElementById("ed-panel"), openButton = document.getElementById("ed-open");
+  const status = document.getElementById("ed-status"), runButton = document.getElementById("ed-run");
+  const plan = document.getElementById("ed-plan");
+  const fmt = v => (v > 0 ? "+" : "") + Number(v).toFixed(0);
+  const offset = Object.fromEntries(KEYS.map(k => [k, Number((F ? F.offset : entry.offset)[k] || 0)]));
+  const start = {...offset};
+
+  // --- historial ------------------------------------------------------------
+  const body = document.getElementById("ed-history");
+  for (const h of S.history) {
+    const o = h.offset;
+    body.insertAdjacentHTML("beforeend", `<tr class="${h.number === S.current ? "current" : ""}"><td><a href="/visor/${h.number}">${h.label}</a></td>
+      <td>${fmt(o.lateral_mm)}</td><td>${fmt(o.longitudinal_mm)}</td><td>${fmt(o.rotation_deg)}</td><td>${h.psd_mgy.toFixed(1)}</td></tr>`);
+  }
+  const showStatus = () => {
+    status.textContent = `Viendo: ${entry.label} · PSD ${entry.psd_mgy.toFixed(1)} mGy` +
+      (KEYS.some(k => offset[k] !== start[k]) ? " · posición nueva sin calcular" : "");
+  };
+
+  // --- álgebra: matrices 4 x 4 por filas -------------------------------------
+  const mul = (a, b) => a.map((row, i) => [0, 1, 2, 3].map(j => row.reduce((s, v, k) => s + v*b[k][j], 0)));
+  const invRigid = m => { const r = [0, 1, 2].map(i => [0, 1, 2].map(j => m[j][i]));
+    const t = [0, 1, 2].map(i => -(r[i][0]*m[0][3] + r[i][1]*m[1][3] + r[i][2]*m[2][3]));
+    return [[...r[0], t[0]], [...r[1], t[1]], [...r[2], t[2]], [0, 0, 0, 1]]; };
+  // Movimiento del paciente en el tablero: giro alrededor del eje vertical por el pivote y traslación
+  // (el mismo que dermadose.geometria.reference_frames._with_manual_offset).
+  function motion(o) {
+    const a = o.rotation_deg*Math.PI/180, c = Math.cos(a), s = Math.sin(a), p = F.pivot_mm;
+    const r = [[c, 0, s], [0, 1, 0], [-s, 0, c]];
+    const t = [0, 1, 2].map(i => p[i] + [o.lateral_mm, 0, o.longitudinal_mm][i] - (r[i][0]*p[0] + r[i][1]*p[1] + r[i][2]*p[2]));
+    return [[...r[0], t[0]], [...r[1], t[1]], [...r[2], t[2]], [0, 0, 0, 1]];
+  }
+  const apply = (m, p) => [0, 1, 2].map(i => m[i][0]*p[0] + m[i][1]*p[1] + m[i][2]*p[2] + m[i][3]);
+
+  // --- vista cenital (SVG en mm; X = x del tablero, Y = -z del tablero: cabecera arriba) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (name, attrs, parent) => { const e = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); (parent || plan).appendChild(e); return e; };
+  let patientGroup = null, peakT0 = null;
+  function buildPlan() {
+    const data = window.dermadoseViewer && window.dermadoseViewer.data;
+    if (!F || !data || !data.ct_lps) {
+      plan.outerHTML = '<p class="hint">El modo de edición necesita una superficie registrada en el tablero (TC o maniquí).</p>';
+      return;
+    }
+    // Silueta del paciente sin desplazamiento: vértices en el tablero, rejilla de 10 mm, tramos por fila.
+    // Cada triángulo proyectado se muestrea en una rejilla más fina que la celda, para que la silueta
+    // no tenga huecos donde la malla tiene triángulos grandes.
+    const STEP = 10, rows = new Map();
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const flat = data.vertices.map(v => { const p = apply(F.original, v); return [p[0], -p[2]]; });
+    const mark = (x, y) => { const gy = Math.floor(y/STEP);
+      if (!rows.has(gy)) rows.set(gy, new Set()); rows.get(gy).add(Math.floor(x/STEP)); };
+    for (const [x, y] of flat) { mark(x, y); minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    for (const face of data.faces || []) {
+      const [a, b, c] = face.map(i => flat[i]);
+      const span = Math.max(Math.hypot(b[0]-a[0], b[1]-a[1]), Math.hypot(c[0]-a[0], c[1]-a[1]), Math.hypot(c[0]-b[0], c[1]-b[1]));
+      const n = Math.min(40, Math.ceil(span/(STEP/2)));
+      if (n < 2) continue;
+      for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+        const u = i/n, v = j/n, w = 1 - u - v;
+        mark(w*a[0] + u*b[0] + v*c[0], w*a[1] + u*b[1] + v*c[1]);
+      }
+    }
+    const W = O.width_mm, margin = 140 + 420;
+    const x0 = Math.min(-W/2, minX) - margin, x1 = Math.max(W/2, maxX) + margin;
+    const y0 = Math.min(0, minY) - margin - 300, y1 = maxY + margin + 300;
+    plan.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+    plan.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    el("rect", {x: -W/2, y: 0, width: W, height: O.length_mm, fill: "#5f6b7c", stroke: "#a9b6c8", "stroke-width": 4});
+    if (O.mattress) el("rect", {x: -W/2 + 8, y: 8, width: W - 16, height: O.length_mm - 16, fill: "#35588f", opacity: .55});
+    el("text", {x: -W/2 - 16, y: 26, fill: "#f0b85a", "font-size": 64, "text-anchor": "end"}, plan).textContent = "Cabecera";
+    el("line", {x1: -W/2, y1: 0, x2: W/2, y2: 0, stroke: "#f0b85a", "stroke-width": 6});
+    patientGroup = el("g", {class: "patient"});
+    let path = "";
+    for (const [gy, cells] of rows) {
+      const xs = [...cells].sort((a, b) => a - b);
+      let runStart = xs[0], previous = xs[0];
+      for (const gx of xs.slice(1).concat([Infinity])) {
+        if (gx !== previous + 1) { path += `M${runStart*STEP} ${gy*STEP}h${(previous - runStart + 1)*STEP}v${STEP}h${-(previous - runStart + 1)*STEP}z`; runStart = gx; }
+        previous = gx;
+      }
+    }
+    el("path", {d: path, fill: "#e2b48c", "fill-opacity": .9, stroke: "#e2b48c", "stroke-width": 2}, patientGroup);
+    if (data.peaks && data.peaks[0]) {
+      const pk = apply(F.original, data.peaks[0]); peakT0 = pk;
+      el("circle", {cx: pk[0], cy: -pk[2], r: 22, fill: "#e0352b", stroke: "#fff", "stroke-width": 5}, patientGroup);
+    }
+    const pv = F.pivot_mm;
+    el("path", {d: `M${pv[0] - 30} ${-pv[2]}h60M${pv[0]} ${-pv[2] - 30}v60`, stroke: "#0b1220", "stroke-width": 8}, patientGroup);
+    const legend = el("text", {x: x0 + 20, y: y1 - 30, fill: "#c9d5e4", "font-size": 64}, plan);
+    legend.innerHTML = '<tspan fill="#e0352b">●</tspan> PSD   <tspan fill="#0b1220" stroke="#c9d5e4" stroke-width="2">+</tspan> centro de giro';
+    updatePlan();
+  }
+  function updatePlan() {
+    if (!patientGroup) return;
+    const p = F.pivot_mm;
+    // En pantalla el giro positivo (cabeza hacia +x) es horario, como rotate() de SVG.
+    patientGroup.setAttribute("transform",
+      `translate(${offset.lateral_mm} ${-offset.longitudinal_mm}) rotate(${offset.rotation_deg} ${p[0]} ${-p[2]})`);
+  }
+
+  // --- controles numéricos ----------------------------------------------------
+  function setOffset(changes, source) {
+    for (const [k, v] of Object.entries(changes)) offset[k] = Math.max(-LIMITS[k], Math.min(LIMITS[k], Math.round(Number(v) || 0)));
+    for (const k of KEYS) {
+      const box = document.getElementById(`ed-${k}`), range = document.getElementById(`ed-${k}-r`);
+      if (box !== source) box.value = offset[k];
+      if (range !== source) range.value = offset[k];
+    }
+    updatePlan(); schedulePreview(); showStatus();
+  }
+  for (const k of KEYS) for (const id of [`ed-${k}`, `ed-${k}-r`]) {
+    const input = document.getElementById(id);
+    input.addEventListener("input", () => setOffset({[k]: input.value}, input));
+  }
+
+  // --- arrastre en la vista cenital --------------------------------------------
+  let tool = "move", drag = null;
+  for (const [id, name] of [["ed-mode-move", "move"], ["ed-mode-turn", "turn"]]) {
+    document.getElementById(id).addEventListener("click", () => {
+      tool = name;
+      document.getElementById("ed-mode-move").classList.toggle("on", name === "move");
+      document.getElementById("ed-mode-turn").classList.toggle("on", name === "turn");
+    });
+  }
+  const svgPoint = event => { const pt = plan.createSVGPoint(); pt.x = event.clientX; pt.y = event.clientY;
+    return pt.matrixTransform(plan.getScreenCTM().inverse()); };
+  const pivotNow = () => [F.pivot_mm[0] + offset.lateral_mm, -F.pivot_mm[2] - offset.longitudinal_mm];
+  plan.addEventListener("pointerdown", event => {
+    if (!patientGroup || !event.target.closest(".patient")) return;
+    const p = svgPoint(event), c = pivotNow();
+    drag = {x: p.x, y: p.y, start: {...offset}, angle: Math.atan2(p.y - c[1], p.x - c[0])};
+    plan.setPointerCapture(event.pointerId); plan.classList.add("dragging"); event.preventDefault();
+  });
+  plan.addEventListener("pointermove", event => {
+    if (!drag) return;
+    const p = svgPoint(event);
+    if (tool === "move") {
+      setOffset({lateral_mm: drag.start.lateral_mm + (p.x - drag.x), longitudinal_mm: drag.start.longitudinal_mm - (p.y - drag.y)});
+    } else {
+      const c = pivotNow(), angle = Math.atan2(p.y - c[1], p.x - c[0]);
+      let turn = (angle - drag.angle)*180/Math.PI;
+      turn = ((turn + 540) % 360) - 180;
+      setOffset({rotation_deg: drag.start.rotation_deg + turn});
+    }
+  });
+  const endDrag = event => { if (!drag) return; drag = null; plan.classList.remove("dragging");
+    try { plan.releasePointerCapture(event.pointerId); } catch (e) {} };
+  plan.addEventListener("pointerup", endDrag); plan.addEventListener("pointercancel", endDrag);
+
+  // --- 3D: tablero, colchoneta y paciente desplazado en el modo de edición ---------------------------
+  let graph = null, tableTraces = [], previewQueued = false;
+  function preview() {
+    previewQueued = false;
+    const viewer = window.dermadoseViewer;
+    if (!viewer || !F) return;
+    const m = !panel.hidden ? mul(invRigid(F.current), mul(motion(offset), F.original)) : null;
+    window.dermadosePlace = m ? (p => apply(m, p)) : null;
+    viewer.rerender();
+  }
+  function schedulePreview() { if (!previewQueued) { previewQueued = true; requestAnimationFrame(preview); } }
+  function setEditing(on) {
+    panel.hidden = !on; openButton.classList.toggle("on", on);
+    openButton.textContent = on ? "Salir de la edición" : "Mover paciente";
+    sessionStorage.setItem("dermadose-editing", on ? "1" : "");
+    if (graph && tableTraces.length) Plotly.restyle(graph, {visible: on}, tableTraces);
+    schedulePreview();
+  }
+  openButton.addEventListener("click", () => setEditing(panel.hidden));
+  document.getElementById("ed-reset").addEventListener("click", () => setOffset({...start}));
+  runButton.addEventListener("click", async () => {
+    runButton.disabled = true; let seconds = 0;
+    status.textContent = "Recalculando…";
+    const timer = setInterval(() => { seconds += 1; status.textContent = `Recalculando… ${seconds} s`; }, 1000);
+    try {
+      const reply = await fetch("/api/recalcular", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(offset)});
+      const result = await reply.json();
+      if (!reply.ok) throw new Error(result.error || reply.statusText);
+      sessionStorage.setItem("dermadose-editing", "1");
+      location.href = `/visor/${result.number}`;
+    } catch (error) {
+      status.textContent = "Error: " + error.message; runButton.disabled = false;
+    } finally { clearInterval(timer); }
+  });
+
+  setOffset({...offset});
+  buildPlan();
+  if (sessionStorage.getItem("dermadose-editing")) setEditing(true);
+  const ready = () => new Promise(resolve => { const t = setInterval(() => { if (window.doseViewerReady) { clearInterval(t); resolve(); } }, 200); });
+  ready().then(() => {
+    graph = document.getElementById("dose-map");
+    const box = (corners, color, name, opacity) => ({type: "mesh3d", x: corners.map(p => p[0]), y: corners.map(p => p[1]),
+      z: corners.map(p => p[2]), i: [0,0,4,4,0,0,2,2,0,0,1,1], j: [1,2,5,6,1,4,3,6,2,4,3,5], k: [3,3,7,7,5,5,7,7,6,6,7,7],
+      color: color, opacity: opacity, flatshading: true, hoverinfo: "name", name: name, showscale: false, visible: !panel.hidden});
+    const traces = [];
+    if (O) {
+      traces.push(box(O.table, "#9aa6b8", "Tablero", 0.55));
+      if (O.mattress) traces.push(box(O.mattress, "#5f8fd6", `Colchoneta (${O.mattress_mm.toFixed(0)} mm bajo carga)`, 0.25));
+    }
+    const saved = sessionStorage.getItem("dermadose-camera");
+    (traces.length ? Plotly.addTraces(graph, traces) : Promise.resolve()).then(() => {
+      tableTraces = traces.map((_, i) => graph.data.length - traces.length + i);
+      if (saved) Plotly.relayout(graph, {"scene.camera": JSON.parse(saved)});
+      graph.on("plotly_relayout", event => {
+        const camera = event["scene.camera"] || (graph.layout.scene && graph.layout.scene.camera);
+        if (camera) sessionStorage.setItem("dermadose-camera", JSON.stringify(camera));
+      });
+      schedulePreview();
+    });
+  });
+})();
+</script>
