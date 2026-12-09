@@ -228,26 +228,11 @@
     previewShown = moved;
     const m = moved ? mul(invRigid(F.current), mul(motion(offset), F.original)) : null;
     window.dermadosePlace = m ? (p => apply(m, p)) : null;   // para los redibujos completos posteriores
-    const data = viewer.data;
-    if (!graph || !data.faces) { viewer.rerender(); return; }
-    // Solo cambian las posiciones: se mueven los vértices y el máximo sin recalcular colores.
-    const n = data.vertices.length;
-    if (!fastBuffers) fastBuffers = {x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n)};
-    const {x, y, z} = fastBuffers;
-    for (let i = 0; i < n; i++) {
-      const v = data.vertices[i];
-      if (m) { x[i] = m[0][0]*v[0] + m[0][1]*v[1] + m[0][2]*v[2] + m[0][3];
-               y[i] = m[1][0]*v[0] + m[1][1]*v[1] + m[1][2]*v[2] + m[1][3];
-               z[i] = m[2][0]*v[0] + m[2][1]*v[1] + m[2][2]*v[2] + m[2][3]; }
-      else { x[i] = v[0]; y[i] = v[1]; z[i] = v[2]; }
-    }
-    const modeSelect = document.getElementById("mode");
-    const peakRaw = data.peaks[modeSelect ? Number(modeSelect.value) || 0 : 0];
-    const peak = m ? apply(m, peakRaw) : peakRaw;
-    Plotly.restyle(graph, {x: [x.slice()], y: [y.slice()], z: [z.slice()]}, [0]);   // copias: Plotly conserva la referencia
-    Plotly.restyle(graph, {x: [[peak[0]]], y: [[peak[1]]], z: [[peak[2]]]}, [1]);
+    // El visor redibuja la malla en la posición nueva junto con sus colores, en un solo envío a Plotly.
+    // (Enviar solo las posiciones hacía que Plotly perdiera los colores y dibujara la malla en azul,
+    // su color por defecto, también al salir de la edición.)
+    viewer.rerender();
   }
-  let fastBuffers = null;
   function schedulePreview() { if (!previewQueued) { previewQueued = true; requestAnimationFrame(preview); } }
   // El redibujo 3D de la malla es costoso: se hace al soltar el paciente o 350 ms después del último cambio.
   let settleTimer = null;
