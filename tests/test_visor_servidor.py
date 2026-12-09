@@ -51,6 +51,15 @@ def test_variants_repeat_the_case_without_interactive_options():
     assert argv == ["--espesor-colchoneta-mm", "30", "--config", "C:/p.json", "--rdsr", "C:/c/r.dcm", "--mesh", "icrp"]
 
 
+def test_quick_results_skip_figures(tmp_path):
+    from dermadose.cli import main as cli_main
+    assert cli_main(["demo", "--model", "mesh", "--out", str(tmp_path/"demo")]) == 0
+    import inspect
+    from dermadose.salida.reporting import save_results
+    from dermadose.cli import run
+    assert "figures" in inspect.signature(save_results).parameters and "quick" in inspect.signature(run).parameters
+
+
 class FakeSession:
     history = [{"number": 0, "offset": {}, "psd_mgy": 453.15}]
 

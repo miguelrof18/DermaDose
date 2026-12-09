@@ -132,7 +132,7 @@ class Session:
             target = self.positions/(f"pos_{number:02d}_lat{clean['lateral_mm']:+g}_lon{clean['longitudinal_mm']:+g}"
                                      f"_giro{clean['rotation_deg']:+g}")
             argv = [str(self.folder)] + self.argv + [
-                "--salida", str(target), "--sin-base", "--visor",
+                "--salida", str(target), "--sin-base", "--visor", "--rapido",
                 "--desplazamiento-lateral-mm", str(clean["lateral_mm"]),
                 "--desplazamiento-longitudinal-mm", str(clean["longitudinal_mm"]), "--giro-deg", str(clean["rotation_deg"])]
             started = time.perf_counter()
@@ -146,9 +146,28 @@ class Session:
         finally:
             self.lock.release()
 
+    def report(self, number: int) -> Path:
+        """Informe PDF de una posición; las posiciones de prueba lo generan la primera vez que se pide."""
+        directory = self.directory(number)
+        path = directory/"informe_dosimetrico.pdf"
+        if not path.is_file():
+            from dermadose.salida.informe_pdf import generar_informe
+            config = _read_json(directory/"auditoria"/"configuracion_efectiva.json")
+            with self.lock:
+                path = Path(generar_informe(directory, rdsr=Path(self.audit["rdsr"]), equipo=config))
+        return path
+
     def page(self, number: int) -> bytes:
         directory = self.directory(number)
         html = (directory/VIEWER).read_text(encoding="utf-8")
+        # El enlace del informe apunta al servidor, que lo sirve o lo genera si la posición no lo tiene.
+        start = html.find('id="descargar-informe"')
+        if start >= 0:
+            tag_start = html.rfind("<a", 0, start)
+            href = html.find('href="', tag_start)
+            href_end = html.find('"', href + 6)
+            if tag_start >= 0 and 0 <= href < html.find(">", start) and href_end > href:
+                html = html[:href + 6] + f"/informe/{number}" + html[href_end:]
         state = {"current": number, "history": self.history, "outline": table_outline(directory)}
         panel = PANEL.replace("__STATE__", json.dumps(state, ensure_ascii=False).replace("<", "\\u003c"))
         index = html.rfind("</body>")
@@ -183,6 +202,19 @@ def make_handler(session: Session):
                     self._send(HTTPStatus.OK, session.page(int(path.rsplit("/", 1)[1])), "text/html; charset=utf-8")
                 except (KeyError, ValueError, OSError):
                     self._json(HTTPStatus.NOT_FOUND, {"error": "Posición no encontrada."})
+                return
+            if path.startswith("/informe/"):
+                try:
+                    pdf = session.report(int(path.rsplit("/", 1)[1])).read_bytes()
+                except (KeyError, ValueError, OSError) as exc:
+                    self._json(HTTPStatus.NOT_FOUND, {"error": f"Informe no disponible: {exc}"})
+                    return
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Disposition", 'attachment; filename="informe_dosimetrico.pdf"')
+                self.send_header("Content-Length", str(len(pdf)))
+                self.end_headers()
+                self.wfile.write(pdf)
                 return
             if path == "/api/historial":
                 self._json(HTTPStatus.OK, session.history)

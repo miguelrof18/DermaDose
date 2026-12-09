@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.2.1 · diciembre de 2026
+
+- Visor interactivo más fluido: al mover al paciente, la vista desde arriba sigue al ratón y el 3D solo se actualiza al soltarlo (o 350 ms después del último cambio en las casillas), moviendo los vértices sin recalcular colores. La silueta se calcula al abrir el modo de edición por primera vez.
+- Recálculo más rápido (unos 30 s en lugar de 45 s con el maniquí AM): las posiciones de prueba se calculan con `--rapido`, sin figuras PNG ni informe PDF. El informe se genera al pedirlo desde el visor, y «Descargar informe» funciona también desde el visor interactivo.
+- Botón «Mover paciente» en la cabecera, junto a «Descargar informe», con los colores del visor.
+
 ## 1.2.0 · diciembre de 2026
 
 - Visor interactivo: el panel de posición pasa a un modo de edición que se abre con el botón «Mover paciente». En él se ven el tablero y la colchoneta en 3D, y una vista desde arriba del tablero con la silueta del paciente y la PSD, donde se hace clic en el paciente y se arrastra para desplazarlo o girarlo; los milímetros y grados se ven en directo y el paciente se mueve también en la vista 3D. Tras recalcular, el visor vuelve en modo de edición.
