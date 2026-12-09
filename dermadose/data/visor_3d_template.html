@@ -126,6 +126,9 @@
   (() => {
     "use strict";
     const data = JSON.parse(document.getElementById("viewer-data").textContent);
+    // Para el modo de edición del visor interactivo: datos, redibujo y una transformación opcional
+    // (window.dermadosePlace) que solo cambia dónde se dibujan la malla y el máximo.
+    window.dermadoseViewer = {data: data, rerender: () => schedule()};
     if (!data.doses && data.sparse_doses) {
       // Expand the sparse per-mode maps written by interactive.py.
       const count = data.centers_mm.length;
@@ -270,9 +273,10 @@
         let x = [], y = [], z = [], i = [], j = [], k = [], facecolor = [], vertexcolor = [];
         const vDose = smooth.checked ? vertexValues(chosen) : null;
         if (active.length === 0) {
-          x = data.vertices.map(point => point[0]);
-          y = data.vertices.map(point => point[1]);
-          z = data.vertices.map(point => point[2]);
+          const place = window.dermadosePlace, shown = place ? data.vertices.map(place) : data.vertices;
+          x = shown.map(point => point[0]);
+          y = shown.map(point => point[1]);
+          z = shown.map(point => point[2]);
           if (vDose) vertexcolor = vDose.map(colorOf);
         }
         for (let face = 0; face < faceIndices.length; face++) {
@@ -307,7 +311,7 @@
         Plotly.restyle(graph, {x:[points.map(item => item.point[0])], y:[points.map(item => item.point[1])],
           z:[points.map(item => item.point[2])], "marker.color":[points.map(item => colorOf(values[item.index]))]}, [0]);
       }
-      const peak = data.peaks[chosen];
+      const peak = window.dermadosePlace ? window.dermadosePlace(data.peaks[chosen]) : data.peaks[chosen];
       const peakVisible = active.every(cut => inside(peak, cut)) && (!onlyDose.checked || peakDoses[chosen] > 0);
       Plotly.restyle(graph, {x:[[peak[0]]], y:[[peak[1]]], z:[[peak[2]]],
         text:[[(peakDoses[chosen]*1000).toFixed(3) + " mGy"]], visible:peakVisible}, [1]);

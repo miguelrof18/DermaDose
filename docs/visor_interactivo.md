@@ -8,23 +8,26 @@ Cuando la colocación del paciente es supuesta (maniquí ICRP, distancias de cab
 .\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\paciente01" --visor-interactivo
 ```
 
-o con doble clic en `EJECUTAR_VISOR_INTERACTIVO.bat` (pregunta la carpeta del caso, el perfil y la superficie, como `EJECUTAR_EJEMPLO.bat`).
+o con doble clic en `EJECUTAR_EJEMPLO.bat`, que ya abre este visor (pregunta la carpeta del caso, el perfil y la superficie).
 
 DermaDose calcula el caso como siempre (resultados, informe y registro en la base SQLite) y abre el visor en el navegador desde un servidor local: solo es accesible desde ese ordenador (`127.0.0.1`) y no necesita instalar nada más. La ventana de la consola debe quedar abierta mientras se usa el visor; se cierra con Ctrl+C. `--puerto` fija el puerto si hace falta.
 
 ## Usarlo
 
-El panel «Posición sobre el tablero» (botón arriba a la derecha para ocultarlo) tiene tres controles:
+El visor se abre como siempre. El botón **Mover paciente** (arriba a la derecha) entra en el modo de edición:
+
+- En la vista 3D aparecen el tablero (gris) y la colchoneta bajo carga (azul), y el paciente se mueve sobre ellos a medida que se cambia su posición.
+- El desplegable muestra el tablero visto desde arriba (cabecera arriba, izquierda del tablero a la derecha de la pantalla) con la silueta del paciente y la PSD en rojo. Con **Desplazar**, se hace clic en el paciente y se arrastra; con **Girar**, el arrastre lo gira alrededor de la cruz (el punto de anclaje). Los valores se ven y se pueden escribir en las casillas y deslizadores:
 
 | Control | Sentido positivo | Límite |
 |---|---|---|
-| Lateral (mm) | Hacia la izquierda del tablero (+x del tablero) | ±300 mm en el panel (±1000 mm en la línea de órdenes) |
-| Longitudinal (mm) | Hacia la cabecera (+z del tablero) | ±300 mm en el panel |
-| Giro (°) | Alrededor del eje vertical; la cabeza gira hacia la izquierda del tablero | ±30° en el panel (±45° en la línea de órdenes) |
+| Lateral (mm) | Hacia la izquierda del tablero (+x del tablero) | ±300 mm en el visor (±1000 mm en la línea de órdenes) |
+| Longitudinal (mm) | Hacia la cabecera (+z del tablero) | ±300 mm en el visor |
+| Giro (°) | Alrededor del eje vertical; la cabeza gira hacia la izquierda del tablero | ±30° en el visor (±45° en la línea de órdenes) |
 
-El desplazamiento se mide desde la posición del caso original. La altura no cambia: el paciente sigue apoyado en la colchoneta. El giro se hace alrededor del punto de anclaje del registro. El tablero se dibuja en gris y la colchoneta bajo carga en azul, en su posición respecto al paciente.
+El desplazamiento se cuenta desde la posición original del caso. La altura no cambia: el paciente sigue apoyado en la colchoneta. **Deshacer** vuelve a la posición que se está viendo.
 
-Al pulsar **Recalcular**, el programa repite el cálculo completo con el paciente desplazado (unos 45 s con el maniquí AM) y abre el visor de la nueva posición, con la misma vista de cámara. La tabla del panel lista todas las posiciones probadas con su PSD; un clic en una la vuelve a abrir.
+Al pulsar **Recalcular**, el programa repite el cálculo completo con el paciente en la nueva posición (unos 45 s con el maniquí AM) y abre su visor, en modo de edición y con la misma vista de cámara. La tabla del desplegable lista todas las posiciones probadas con su PSD; un clic en una la vuelve a abrir. **Salir de la edición** oculta el tablero y devuelve el paciente a la posición calculada.
 
 ## Qué se guarda
 

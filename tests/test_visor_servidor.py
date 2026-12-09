@@ -83,3 +83,12 @@ def test_server_routes():
         assert error.value.code == 404
     finally:
         server.shutdown()
+
+
+def test_edit_panel_is_a_button_with_a_plan_view():
+    from dermadose.visor_servidor import PANEL
+    assert 'id="ed-open"' in PANEL and "Mover paciente" in PANEL and 'id="ed-plan"' in PANEL
+    assert 'id="ed-panel" hidden' in PANEL          # el modo de edición empieza cerrado
+    from importlib.resources import files
+    template = files("dermadose").joinpath("data/visor_3d_template.html").read_text(encoding="utf-8")
+    assert "window.dermadoseViewer" in template and "window.dermadosePlace" in template

@@ -51,18 +51,26 @@ def variant_argv(base_argv: list[str], audit: dict) -> list[str]:
 
 
 def table_outline(results: Path) -> dict | None:
-    """Tablero y colchoneta en las coordenadas de la malla del visor (TC/LPS), para dibujarlos."""
-    from dermadose.geometria.reference_frames import ct_to_table
+    """Tablero, colchoneta y transformaciones TC -> tablero de esta variante, para el modo de edición.
+
+    ``table``/``mattress``: esquinas en las coordenadas de la malla del visor (TC/LPS). ``frames``:
+    ``current`` (TC -> tablero con el desplazamiento de esta variante), ``original`` (sin desplazamiento),
+    el pivote del giro en el tablero y el desplazamiento actual, para mover al paciente en el visor.
+    """
+    from dermadose.geometria.reference_frames import ct_to_table, manual_offset, support_lift_mm
     config = _read_json(results/"auditoria"/"configuracion_efectiva.json")
     registration = config.get("patient", {}).get("ct_registration")
     table = config.get("geometry", {}).get("table_calibration", {})
     if not registration or "anchor_table_mm" not in registration or not table.get("length_mm"):
         return None
-    transform, _ = ct_to_table(registration)
-    inverse = np.linalg.inv(transform)
+    current, _ = ct_to_table(registration)
+    original, _ = ct_to_table({k: v for k, v in registration.items() if k != "manual_offset"})
+    inverse = np.linalg.inv(current)
     length, width = float(table["length_mm"]), float(table.get("width_mm", 500.))
     thickness = float(table.get("thickness_mm", 30.))
     mattress = max(0., -float(registration["anchor_table_mm"][1]))
+    pivot = np.asarray(registration["anchor_table_mm"], dtype=float) - np.array([0., support_lift_mm(registration), 0.])
+    offset = manual_offset(registration) or {k: 0. for k in OFFSET_KEYS}
 
     def box(y_top, y_bottom):
         corners = [(x, y, z) for y in (y_top, y_bottom) for z in (0., -length) for x in (-width/2, width/2)]
@@ -70,7 +78,9 @@ def table_outline(results: Path) -> dict | None:
         return np.round(points[:, :3], 2).tolist()
 
     return {"table": box(0., thickness), "mattress": box(-mattress, 0.) if mattress > 0 else None,
-            "mattress_mm": mattress}
+            "mattress_mm": mattress, "length_mm": length, "width_mm": width,
+            "frames": {"current": np.round(current, 9).tolist(), "original": np.round(original, 9).tolist(),
+                       "pivot_mm": np.round(pivot, 3).tolist(), "offset": offset}}
 
 
 class Session:
@@ -212,103 +222,4 @@ def serve(folder: Path, results: Path, base_argv: list[str], *, port: int = 0, o
     return 0
 
 
-PANEL = r"""
-<style>
-  #pos-panel { position: fixed; right: 14px; top: 76px; width: 300px; max-height: calc(100vh - 96px); overflow: auto;
-    background: #182334ee; border: 1px solid #44597a; border-radius: 10px; padding: 12px 14px; z-index: 50;
-    font: 13px system-ui, -apple-system, Segoe UI, sans-serif; color: #e7edf7; box-shadow: 0 6px 24px #0008; }
-  #pos-panel h2 { margin: 0 0 8px; font-size: 14px; }
-  #pos-panel label { display: block; margin-top: 8px; font-size: 12px; color: #c9d5e4; }
-  #pos-panel .row { display: flex; gap: 6px; align-items: center; }
-  #pos-panel input[type=range] { flex: 1; accent-color: #77afea; }
-  #pos-panel input[type=number] { width: 74px; padding: 4px; border: 1px solid #53657b; border-radius: 6px; background: #111d2e; color: #e7edf7; }
-  #pos-panel button { margin-top: 10px; width: 100%; padding: 9px; border: 1px solid #6f8db3; border-radius: 7px; background: #2f5a8c; color: #fff; font-weight: 600; cursor: pointer; }
-  #pos-panel button:disabled { background: #3a4656; cursor: wait; }
-  #pos-panel table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
-  #pos-panel td, #pos-panel th { padding: 3px 4px; border-bottom: 1px solid #33435a; text-align: right; }
-  #pos-panel td:first-child, #pos-panel th:first-child { text-align: left; }
-  #pos-panel tr.current td { color: #ffd488; font-weight: 600; }
-  #pos-panel a { color: #8cc4ff; }
-  #pos-status { margin-top: 8px; font-size: 12px; color: #f3d894; min-height: 1.2em; }
-  #pos-panel .hint { font-size: 11px; color: #9fb0c6; margin: 6px 0 0; }
-  #pos-toggle { position: fixed; right: 14px; top: 40px; z-index: 51; padding: 5px 10px; border-radius: 6px;
-    border: 1px solid #6f8db3; background: #243249; color: #f2f6fb; font: 12px system-ui, sans-serif; cursor: pointer; }
-</style>
-<button id="pos-toggle" type="button">Posición sobre el tablero</button>
-<div id="pos-panel">
-  <h2>Posición sobre el tablero</h2>
-  <div id="pos-controls"></div>
-  <button id="pos-run" type="button">Recalcular</button>
-  <div id="pos-status"></div>
-  <p class="hint">Lateral: + hacia la izquierda del tablero. Longitudinal: + hacia la cabecera. Giro alrededor del eje
-    vertical: + lleva la cabeza hacia la izquierda del tablero. La altura no cambia: el paciente sigue apoyado en la
-    colchoneta. El tablero se dibuja en gris y la colchoneta en azul.</p>
-  <table><thead><tr><th>Posición</th><th>Lat.</th><th>Long.</th><th>Giro</th><th>PSD (mGy)</th></tr></thead><tbody id="pos-history"></tbody></table>
-</div>
-<script>
-(function () {
-  const S = __STATE__;
-  const entry = S.history.find(h => h.number === S.current) || S.history[0];
-  const fields = [["lateral_mm", "Lateral (mm)", 300, 5], ["longitudinal_mm", "Longitudinal (mm)", 300, 5],
-                  ["rotation_deg", "Giro (°)", 30, 1]];
-  const controls = document.getElementById("pos-controls");
-  for (const [key, label, limit, step] of fields) {
-    const value = entry.offset[key] || 0;
-    controls.insertAdjacentHTML("beforeend", `<label for="pos-${key}">${label}</label><div class="row">
-      <input type="range" id="pos-${key}-r" min="${-limit}" max="${limit}" step="${step}" value="${value}">
-      <input type="number" id="pos-${key}" min="${-limit}" max="${limit}" step="${step}" value="${value}"></div>`);
-    const range = document.getElementById(`pos-${key}-r`), box = document.getElementById(`pos-${key}`);
-    range.addEventListener("input", () => { box.value = range.value; });
-    box.addEventListener("input", () => { range.value = box.value; });
-  }
-  const body = document.getElementById("pos-history");
-  for (const h of S.history) {
-    const o = h.offset, sign = v => (v > 0 ? "+" : "") + Number(v).toFixed(0);
-    body.insertAdjacentHTML("beforeend", `<tr class="${h.number === S.current ? "current" : ""}">
-      <td><a href="/visor/${h.number}">${h.label}</a></td><td>${sign(o.lateral_mm)}</td><td>${sign(o.longitudinal_mm)}</td>
-      <td>${sign(o.rotation_deg)}</td><td>${h.psd_mgy.toFixed(1)}</td></tr>`);
-  }
-  const status = document.getElementById("pos-status"), run = document.getElementById("pos-run");
-  status.textContent = `Viendo: ${entry.label} · PSD ${entry.psd_mgy.toFixed(1)} mGy`;
-  run.addEventListener("click", async () => {
-    const offset = Object.fromEntries(fields.map(([key]) => [key, Number(document.getElementById(`pos-${key}`).value) || 0]));
-    run.disabled = true; let seconds = 0;
-    status.textContent = "Recalculando…";
-    const timer = setInterval(() => { seconds += 1; status.textContent = `Recalculando… ${seconds} s`; }, 1000);
-    try {
-      const reply = await fetch("/api/recalcular", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(offset)});
-      const result = await reply.json();
-      if (!reply.ok) throw new Error(result.error || reply.statusText);
-      location.href = `/visor/${result.number}`;
-    } catch (error) {
-      status.textContent = "Error: " + error.message;
-      run.disabled = false;
-    } finally { clearInterval(timer); }
-  });
-  const panel = document.getElementById("pos-panel");
-  document.getElementById("pos-toggle").addEventListener("click", () => { panel.hidden = !panel.hidden; });
-  // Tablero y colchoneta, y la cámara conservada entre posiciones.
-  const ready = () => new Promise(resolve => { const t = setInterval(() => { if (window.doseViewerReady) { clearInterval(t); resolve(); } }, 200); });
-  ready().then(() => {
-    const graph = document.getElementById("dose-map");
-    const traces = [];
-    const box = (corners, color, name, opacity) => ({type: "mesh3d", x: corners.map(p => p[0]), y: corners.map(p => p[1]),
-      z: corners.map(p => p[2]), i: [0,0,4,4,0,0,2,2,0,0,1,1], j: [1,2,5,6,1,4,3,6,2,4,3,5], k: [3,3,7,7,5,5,7,7,6,6,7,7],
-      color: color, opacity: opacity, flatshading: true, hoverinfo: "name", name: name, showscale: false});
-    if (S.outline) {
-      traces.push(box(S.outline.table, "#9aa6b8", "Tablero", 0.55));
-      if (S.outline.mattress) traces.push(box(S.outline.mattress, "#5f8fd6", `Colchoneta (${S.outline.mattress_mm.toFixed(0)} mm bajo carga)`, 0.25));
-    }
-    const saved = sessionStorage.getItem("dermadose-camera");
-    const after = traces.length ? Plotly.addTraces(graph, traces) : Promise.resolve();
-    after.then(() => {
-      if (saved) Plotly.relayout(graph, {"scene.camera": JSON.parse(saved)});
-      graph.on("plotly_relayout", event => {
-        const camera = event["scene.camera"] || (graph.layout.scene && graph.layout.scene.camera);
-        if (camera) sessionStorage.setItem("dermadose-camera", JSON.stringify(camera));
-      });
-    });
-  });
-})();
-</script>
-"""
+PANEL = (Path(__file__).parent/"data"/"visor_edicion.html").read_text(encoding="utf-8")
