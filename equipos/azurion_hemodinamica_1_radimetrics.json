@@ -16,17 +16,12 @@
       "thickness_mm": {
         "value": 5,
         "source": "Espesor equivalente de carbono macizo del tablero que se configurará también en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente). Sustituye los 30 mm de la hoja Calibración Radimetrics (D6), que son el grosor físico del tablero en sándwich: con el modelo de Radimetrics, exp(-mu(CHR)·rho·d) con carbono de 1,78 g/cm3, 30 mm darían T = 0,31-0,39, frente a 0,82-0,85 con 5 mm (≈1 mm Al a 100 kVp, CHR 3,6 mm Al)"
-      }
+      },
+      "mattress_density_g_cm3": {"value": 0.05, "source": "Sin efecto: la colchoneta vale 0 mm (Radimetrics no la modela)"}
     },
     "mattress_mm": {
-      "free": {
-        "value": 0,
-        "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"
-      },
-      "loaded": {
-        "value": 0,
-        "source": "El maniquí de Radimetrics se apoya directamente en la superficie de la mesa"
-      }
+      "free": {"value": 0, "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"},
+      "loaded": {"value": 0, "source": "El maniquí de Radimetrics se apoya directamente en la superficie de la mesa"}
     }
   },
   "patient": {
@@ -35,9 +30,13 @@
     "shoulders_from_head_edge_mm": {
       "value": 400,
       "source": "«Shoulder to table head distance» configurada en Radimetrics (hoja Calibración Radimetrics, C95)"
-    }
+    },
+    "head_from_head_edge_mm": {"value": 0, "source": "No se usa con phantom_anchor \"shoulders\""}
   },
   "dosimetry": {
-    "scatter_kernel": false
+    "surface_factors": "spectral",
+    "scatter_kernel": false,
+    "aluminium_fallback": "nearest_family",
+    "_notas": "Radimetrics no reparte la retrodispersión hacia los bordes: scatter_kernel debe seguir en false para la comparación."
   }
 }

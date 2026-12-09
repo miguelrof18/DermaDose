@@ -104,6 +104,8 @@ Configuración interna o perfil, con opciones:
 "scatter_kernel": {"enabled": true, "margin_mm": 100, "grid_mm": null, "length_cm": null}
 ```
 
+Con `"enabled": false` el núcleo queda apagado y las opciones a la vista, como en el perfil del Azurion. `--dispersion-fuera-campo` (en `dermadose.caso` y `dermadose.lote`) lo enciende en un cálculo y conserva las opciones del perfil.
+
 | Opción | Significado | Por defecto |
 |---|---|---|
 | `enabled` | Activa el núcleo | `true` si el bloque existe |
