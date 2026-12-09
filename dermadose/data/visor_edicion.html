@@ -1,26 +1,27 @@
 
 <!-- Modo de edición del visor interactivo (lo inyecta dermadose/visor_servidor.py antes de </body>). -->
 <style>
-  #ed-open { position: fixed; right: 16px; top: 14px; z-index: 60; padding: 9px 14px; border-radius: 8px;
-    border: 1px solid #f0b85a; background: #5a3d12; color: #fff3df; font: 600 13px system-ui, -apple-system, Segoe UI, sans-serif; cursor: pointer; }
-  #ed-open.on { background: #f0b85a; color: #241705; }
-  #ed-panel { position: fixed; right: 16px; top: 58px; width: 360px; max-height: calc(100vh - 74px); overflow: auto;
+  /* Mismo estilo que «Descargar informe» (.download), junto a él en la cabecera. */
+  .ed-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #ed-open { cursor: pointer; font-family: inherit; }
+  #ed-open.on { background: #334966; border-color: #7eb7fa; }
+  #ed-panel { position: fixed; right: 16px; top: 80px; width: 360px; max-height: calc(100vh - 74px); overflow: auto;
     background: #162131f2; border: 1px solid #4b6283; border-radius: 10px; padding: 12px 14px; z-index: 60;
     font: 13px system-ui, -apple-system, Segoe UI, sans-serif; color: #e7edf7; box-shadow: 0 8px 28px #000a; }
   #ed-panel[hidden] { display: none; }
   #ed-panel h2 { margin: 0 0 6px; font-size: 14px; }
   #ed-panel .tools { display: flex; gap: 6px; margin: 6px 0; }
   #ed-panel .tools button { flex: 1; padding: 6px; border-radius: 6px; border: 1px solid #4b5a70; background: #243249; color: #e7edf7; cursor: pointer; font: inherit; }
-  #ed-panel .tools button.on { background: #2f5a8c; border-color: #8cc4ff; }
+  #ed-panel .tools button.on { background: #334966; border-color: #7eb7fa; }
   #ed-plan { width: 100%; height: 430px; background: #0f1724; border: 1px solid #33435a; border-radius: 8px; touch-action: none; display: block; }
   #ed-plan .patient { cursor: grab; }
   #ed-plan.dragging .patient { cursor: grabbing; }
   #ed-panel .grid { display: grid; grid-template-columns: 1fr 86px; gap: 4px 8px; align-items: center; margin-top: 8px; font-size: 12px; }
-  #ed-panel input[type=range] { width: 100%; accent-color: #f0b85a; }
+  #ed-panel input[type=range] { width: 100%; accent-color: #77afea; }
   #ed-panel input[type=number] { width: 80px; padding: 4px; border: 1px solid #53657b; border-radius: 6px; background: #111d2e; color: #e7edf7; }
   #ed-panel .actions { display: flex; gap: 6px; margin-top: 10px; }
   #ed-panel .actions button { flex: 1; padding: 9px; border-radius: 7px; border: 1px solid #6f8db3; background: #243249; color: #fff; font-weight: 600; cursor: pointer; }
-  #ed-panel .actions #ed-run { background: #2f5a8c; }
+  #ed-panel .actions #ed-run { background: #334966; border-color: #7eb7fa; }
   #ed-panel .actions button:disabled { background: #3a4656; cursor: wait; }
   #ed-status { margin-top: 8px; font-size: 12px; color: #f3d894; min-height: 1.2em; }
   #ed-panel .hint { font-size: 11px; color: #9fb0c6; margin: 6px 0 0; line-height: 1.45; }
@@ -30,7 +31,7 @@
   #ed-panel tr.current td { color: #ffd488; font-weight: 600; }
   #ed-panel a { color: #8cc4ff; }
 </style>
-<button id="ed-open" type="button">Mover paciente</button>
+<button id="ed-open" class="download" type="button">Mover paciente</button>
 <div id="ed-panel" hidden>
   <h2>Mover al paciente sobre el tablero</h2>
   <div class="tools"><button id="ed-mode-move" type="button" class="on">Desplazar</button><button id="ed-mode-turn" type="button">Girar</button></div>
@@ -58,6 +59,12 @@
   const entry = S.history.find(h => h.number === S.current) || S.history[0];
   const O = S.outline, F = O && O.frames;
   const panel = document.getElementById("ed-panel"), openButton = document.getElementById("ed-open");
+  // El botón va en la cabecera, a la izquierda de «Descargar informe».
+  const download = document.getElementById("descargar-informe");
+  if (download && download.parentNode) {
+    const group = document.createElement("div"); group.className = "ed-actions";
+    download.parentNode.insertBefore(group, download); group.appendChild(openButton); group.appendChild(download);
+  }
   const status = document.getElementById("ed-status"), runButton = document.getElementById("ed-run");
   const plan = document.getElementById("ed-plan");
   const fmt = v => (v > 0 ? "+" : "") + Number(v).toFixed(0);
@@ -128,8 +135,8 @@
     plan.setAttribute("preserveAspectRatio", "xMidYMid meet");
     el("rect", {x: -W/2, y: 0, width: W, height: O.length_mm, fill: "#5f6b7c", stroke: "#a9b6c8", "stroke-width": 4});
     if (O.mattress) el("rect", {x: -W/2 + 8, y: 8, width: W - 16, height: O.length_mm - 16, fill: "#35588f", opacity: .55});
-    el("text", {x: -W/2 - 16, y: 26, fill: "#f0b85a", "font-size": 64, "text-anchor": "end"}, plan).textContent = "Cabecera";
-    el("line", {x1: -W/2, y1: 0, x2: W/2, y2: 0, stroke: "#f0b85a", "stroke-width": 6});
+    el("text", {x: -W/2 - 16, y: 26, fill: "#7eb7fa", "font-size": 64, "text-anchor": "end"}, plan).textContent = "Cabecera";
+    el("line", {x1: -W/2, y1: 0, x2: W/2, y2: 0, stroke: "#7eb7fa", "stroke-width": 6});
     patientGroup = el("g", {class: "patient"});
     let path = "";
     for (const [gy, cells] of rows) {
