@@ -1,5 +1,15 @@
 # Cambios
 
+## 1.0.0 · diciembre de 2026
+
+Primera versión estable. Recoge todo lo desarrollado hasta la 0.22.0 sin cambios en el cálculo: los resultados son idénticos a los de la 0.22.0.
+
+- Cálculo de la dosis de entrada en piel sobre una superficie 3D a partir del RDSR: inverso del cuadrado, transmisión de la mesa y la colchoneta según la calidad del haz y el ángulo (modelos CHR, DeLorenzo y combinado), factores B y f espectrales calculados con SpekPy para cada tubo, núcleo de retrodispersión opcional.
+- Superficie del paciente: malla de su TC (módulo DermaDose Surface para 3D Slicer, con registro TC–tablero) o maniquíes de malla de la ICRP (AM y AF), elegidos por el sexo del paciente.
+- Perfil de equipo en JSON que caracteriza cada sala: geometría y referencia de la mesa, haz (ánodo y CHR medidas), calibración, mesa y colchoneta, colocación del paciente.
+- Salidas: mapa de dosis, PSD puntual y en 1 cm², histograma dosis-área, informe PDF, visor 3D opcional, trazabilidad completa y base SQLite común a todos los casos.
+- Perfiles distribuidos: genérico, Azurion de Hemodinámica 1 y su emulación de Radimetrics.
+
 ## 0.22.0 · diciembre de 2026
 
 - Perfil del Azurion (`equipos/azurion_hemodinamica_1.json`): la transmisión de mesa y colchoneta deja de anclarse en T0 = 0,80 a 70 kV y 0,4 mm Cu y se calcula con el modelo `chr` a partir de 4 mm de carbono macizo (1,78 g/cm³) y la colchoneta de 65 mm de poliuretano (0,05 g/cm³, supuesta), para cada calidad del haz: T0 = 0,77 a 60 kV sin Cu, 0,816 a 70 kV con 0,4 mm Cu y 0,84 a 120 kV con 0,9 mm Cu. El espesor de 4 mm también es el de la mesa en la geometría. La colchoneta bajo carga sigue en 39 mm (40 % de compresión, supuesta).
