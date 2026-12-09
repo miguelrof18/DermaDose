@@ -90,7 +90,7 @@
         <label for="color-max">Máximo de la escala: <output id="color-max-value"></output></label>
         <input id="color-max" type="range">
         <button id="reset-colors" type="button">Restablecer escala de color</button>
-        <p class="small">Ajusta mínimo y máximo para resaltar diferencias dentro de ese intervalo. Gris: dosis cero; los valores fuera del intervalo usan el color del extremo más cercano.</p>
+        <p class="small">Ajusta mínimo y máximo para resaltar diferencias dentro de ese intervalo. Gris (piel sin color): dosis cero o por debajo del mínimo de la escala; por encima del máximo, el color del máximo.</p>
       </div>
       <div class="section">
         <h2>Geometría del campo</h2>
@@ -202,8 +202,9 @@
     const colorMax = document.getElementById("color-max");
     function scaleLimits() { return [Number(colorMin.value)/1000, Number(colorMax.value)/1000]; }
     function colorOf(value) {
-      if (value <= 0) return data.no_dose_color;
       const [low, high] = scaleLimits();
+      // Por debajo del mínimo de la escala la piel se ve sin color, como sin dosis.
+      if (value <= 0 || (low > 0 && value < low)) return data.no_dose_color;
       const fraction = high > low ? (value-low)/(high-low) : 1;
       return data.palette[Math.max(0, Math.min(255, Math.round(255*fraction)))];
     }
