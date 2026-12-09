@@ -89,18 +89,17 @@ def save_interactive(calculation: Calculation, path: Path) -> None:
         return [palette[int(level)] if value > 0 else no_dose
                 for level, value in zip(levels, dose)]
 
-    first_color = colors(total)
     if is_mesh:
         fig = go.Figure(go.Mesh3d(
             x=coords[:, 0], y=coords[:, 1], z=coords[:, 2],
             i=faces[:, 0], j=faces[:, 1], k=faces[:, 2],
-            facecolor=first_color, flatshading=False, hoverinfo="skip",
+            color=no_dose, flatshading=False, hoverinfo="skip",
             lighting=dict(ambient=1.0, diffuse=0.0, specular=0.0, roughness=1.0),
             lightposition=dict(x=600, y=800, z=-1200), name="piel"))
     else:
         fig = go.Figure(go.Scatter3d(
             x=coords[:, 0], y=coords[:, 1], z=coords[:, 2], mode="markers",
-            marker=dict(size=2.7, color=first_color, opacity=.85),
+            marker=dict(size=2.7, color=colors(total), opacity=.85),
             hoverinfo="skip", name="puntos de piel"))
     fig.add_trace(go.Scatter3d(x=[peaks[0][0]], y=[peaks[0][1]], z=[peaks[0][2]],
                                mode="markers", marker=dict(size=7, color="#f9fafb",

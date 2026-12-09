@@ -130,14 +130,29 @@
     // (window.dermadosePlace) que solo cambia dónde se dibujan la malla y el máximo.
     window.dermadoseViewer = {data: data, rerender: () => schedule()};
     if (!data.doses && data.sparse_doses) {
-      // Expand the sparse per-mode maps written by interactive.py.
-      const count = data.centers_mm.length;
-      data.doses = data.sparse_doses.map(s => {
-        const values = new Array(count).fill(0);
-        s.index.forEach((k, i) => { values[k] = s.value[i]; });
+      // Los mapas dispersos de interactive.py se expanden solo al usarlos y se guardan los
+      // últimos cuatro (la acumulada siempre): con cientos de miles de caras y un mapa por
+      // evento, expandirlos todos al cargar ocupaba cientos de MB y ralentizaba todo el visor.
+      const count = data.centers_mm.length, sparse = data.sparse_doses, cache = new Map();
+      const dense = mode => {
+        if (cache.has(mode)) return cache.get(mode);
+        const values = new Float64Array(count), s = sparse[mode];
+        for (let i = 0; i < s.index.length; i++) values[s.index[i]] = s.value[i];
+        cache.set(mode, values);
+        for (const key of cache.keys()) { if (cache.size <= 4) break; if (key !== 0) cache.delete(key); }
         return values;
-      });
-      delete data.sparse_doses;
+      };
+      data.doses = new Array(sparse.length);
+      for (let m = 0; m < sparse.length; m++) Object.defineProperty(data.doses, m, {get: () => dense(m), enumerable: true});
+      data.peakOf = mode => sparse[mode].value.reduce((peak, value) => Math.max(peak, value), 0);
+      data.valueAt = (mode, index) => {   // búsqueda binaria en el mapa disperso, sin expandirlo
+        const ix = sparse[mode].index; let lo = 0, hi = ix.length - 1;
+        while (lo <= hi) { const mid = (lo + hi) >> 1; if (ix[mid] === index) return sparse[mode].value[mid]; if (ix[mid] < index) lo = mid + 1; else hi = mid - 1; }
+        return 0;
+      };
+    } else {
+      data.peakOf = mode => data.doses[mode].reduce((peak, value) => Math.max(peak, value), 0);
+      data.valueAt = (mode, index) => data.doses[mode][index];
     }
     const axisNames = ["x", "y", "z"];
     const mode = document.getElementById("mode");
@@ -190,14 +205,15 @@
     function vertexValues(chosen) {
       if (vertexModes.has(chosen)) return vertexModes.get(chosen);
       const sums = new Float64Array(data.vertices.length), weights = new Float64Array(data.vertices.length);
+      const doses = data.doses[chosen];
       faceIndices.forEach((face, index) => face.forEach(vertex => {
-        sums[vertex] += data.doses[chosen][index]*data.area_mm2[index]; weights[vertex] += data.area_mm2[index];
+        sums[vertex] += doses[index]*data.area_mm2[index]; weights[vertex] += data.area_mm2[index];
       }));
       const values = Array.from(sums, (sum, index) => weights[index] ? sum/weights[index] : 0);
       if (vertexModes.size > 1) vertexModes.clear();
       vertexModes.set(chosen, values); return values;
     }
-    const peakDoses = data.doses.map(values => values.reduce((peak, value) => Math.max(peak, value), 0));
+    const peakDoses = Array.from({length: data.modes.length}, (_, mode) => data.peakOf(mode));
     for (let i = 0; i < data.modes.length; i++) {
       const option = document.createElement("option");
       option.value = String(i);
@@ -264,46 +280,53 @@
     let timer;
     let graph;
     function schedule() { clearTimeout(timer); timer = setTimeout(render, 100); }
+    // Escala de color para la intensidad por cara: gris (sin dosis o por debajo del mínimo) y la paleta del visor.
+    let geometryKey = null, visibleFaces = [], lastPlace = null, placeVersion = 0, scaleCache = null;
+    function colorscale() {
+      if (scaleCache) return scaleCache;
+      const gap = 0.002/1.002, stops = [[0, data.no_dose_color], [gap, data.no_dose_color]];
+      for (let q = 0; q <= 32; q++) stops.push([gap + 1e-6 + (1 - gap - 1e-6)*q/32, data.palette[Math.round(255*q/32)]]);
+      return (scaleCache = stops);
+    }
     function render() {
       if (!graph) return;
       const chosen = Number(mode.value), values = data.doses[chosen], active = cuts().filter(cut => cut.enabled);
       labels();
       let visibleCount = 0;
       if (faceIndices) {
-        let x = [], y = [], z = [], i = [], j = [], k = [], facecolor = [], vertexcolor = [];
-        const vDose = smooth.checked ? vertexValues(chosen) : null;
-        if (active.length === 0) {
-          const place = window.dermadosePlace, shown = place ? data.vertices.map(place) : data.vertices;
-          x = shown.map(point => point[0]);
-          y = shown.map(point => point[1]);
-          z = shown.map(point => point[2]);
-          if (vDose) vertexcolor = vDose.map(colorOf);
+        // La geometría (x, y, z, i, j, k) solo se reenvía si cambia: caras visibles o posición del
+        // paciente en el modo de edición. El color va como intensidad por cara con una escala, que
+        // Plotly dibuja mucho más deprisa que un color en texto para cada una de cientos de miles de caras.
+        const place = window.dermadosePlace;
+        if (place !== lastPlace) { lastPlace = place; placeVersion++; }
+        const key = (onlyDose.checked ? "d" + chosen : "all") + "|" + placeVersion;
+        const update = {};
+        if (key !== geometryKey) {
+          const selected = [];
+          for (let face = 0; face < faceIndices.length; face++) if (!onlyDose.checked || values[face] > 0) selected.push(face);
+          const n = selected.length, I = new Int32Array(n), J = new Int32Array(n), K = new Int32Array(n);
+          for (let q = 0; q < n; q++) { const t = faceIndices[selected[q]]; I[q] = t[0]; J[q] = t[1]; K[q] = t[2]; }
+          const count = data.vertices.length, X = new Float64Array(count), Y = new Float64Array(count), Z = new Float64Array(count);
+          for (let v = 0; v < count; v++) { const pt = place ? place(data.vertices[v]) : data.vertices[v]; X[v] = pt[0]; Y[v] = pt[1]; Z[v] = pt[2]; }
+          Object.assign(update, {x: [X], y: [Y], z: [Z], i: [I], j: [J], k: [K], flatshading: false,
+                                 lighting: {ambient: 1, diffuse: 0, specular: 0, roughness: 1}});
+          visibleFaces = selected; geometryKey = key;
         }
-        for (let face = 0; face < faceIndices.length; face++) {
-          if (onlyDose.checked && values[face] <= 0) continue;
-          const triangle = faceIndices[face];
-          if (active.length === 0) {
-            i.push(triangle[0]); j.push(triangle[1]); k.push(triangle[2]); facecolor.push(colorOf(values[face]));
-            visibleCount++;
-            continue;
+        visibleCount = visibleFaces.length;
+        if (smooth.checked) {
+          const vDose = vertexValues(chosen);
+          Object.assign(update, {vertexcolor: [vDose.map(colorOf)], facecolor: [null], intensity: [null]});
+        } else {
+          const [low, high] = scaleLimits(), span = Math.max(high - low, 1e-12), floor = low - span*0.002;
+          const intensity = new Float32Array(visibleFaces.length);
+          for (let q = 0; q < visibleFaces.length; q++) {
+            const v = values[visibleFaces[q]];
+            intensity[q] = (v <= 0 || (low > 0 && v < low)) ? floor : v;
           }
-          let polygon = triangle.map(index => [...data.vertices[index], vDose ? vDose[index] : 0]);
-          for (const cut of active) {
-            polygon = clipPolygon(polygon, cut);
-            if (polygon.length < 3) break;
-          }
-          if (polygon.length < 3) continue;
-          const first = x.length;
-          for (const point of polygon) { x.push(point[0]); y.push(point[1]); z.push(point[2]); if (vDose) vertexcolor.push(colorOf(point[3])); }
-          for (let node = 1; node + 1 < polygon.length; node++) {
-            i.push(first); j.push(first + node); k.push(first + node + 1);
-            facecolor.push(colorOf(values[face]));
-          }
-          visibleCount++;
+          Object.assign(update, {intensity: [intensity], intensitymode: "cell", colorscale: [colorscale()],
+                                 cmin: floor, cmax: high, showscale: false, facecolor: [null], vertexcolor: [null]});
         }
-        Plotly.restyle(graph, {x:[x], y:[y], z:[z], i:[i], j:[j], k:[k],
-          facecolor:[smooth.checked ? [] : facecolor], vertexcolor:[vertexcolor], flatshading:false,
-          lighting:{ambient:1, diffuse:0, specular:0, roughness:1}}, [0]);
+        Plotly.restyle(graph, update, [0]);
       } else {
         const points = data.vertices.map((point, index) => ({point, index})).filter(item =>
           (!onlyDose.checked || values[item.index] > 0) && active.every(cut => inside(item.point, cut)));
@@ -363,7 +386,7 @@
     function renderInspection() {
       const active = cuts().filter(cut => cut.enabled), chosen = Number(mode.value);
       const enabled = document.getElementById("inspect-points").checked;
-      const ids = enabled ? data.centers_mm.map((_, i) => i).filter(i => data.doses[chosen][i] > 0 && active.every(cut => inside(data.centers_mm[i], cut))) : [];
+      const doses = data.doses[chosen], ids = enabled ? data.centers_mm.map((_, i) => i).filter(i => doses[i] > 0 && active.every(cut => inside(data.centers_mm[i], cut))) : [];
       setPoints(8, ids.map(i => data.centers_mm[i].map((v,j) => v+.3*data.normals[i][j])), enabled,
         {customdata:[ids], hoverinfo:"all", hovertemplate:"Punto %{customdata}<br>Clic para inspeccionar<extra></extra>", "marker.size":3});
       const hotspots = data.metrics && data.metrics.hotspots && data.metrics.hotspots.regions || [];
@@ -495,7 +518,7 @@
         lines.push("Distancia a fuente: " + distance.toFixed(2) + " mm",
           "Incidencia: " + angle.toFixed(2) + "° · geometría seleccionada");
       }
-      data.doses.slice(1).forEach((values,i)=>lines.push("Evento " + (i+1) + ": " + (values[index]*1000).toFixed(4) + " mGy"));
+      for (let m = 1; m < data.modes.length; m++) lines.push("Evento " + m + ": " + (data.valueAt(m, index)*1000).toFixed(4) + " mGy");
       document.getElementById("point-info").textContent = lines.join("\n");
       const shown = cuts().every(cut=>inside(p,cut)) && (!onlyDose.checked || data.doses[Number(mode.value)][index] > 0);
       setPoints(9, [p], shown, {"marker.size":6});
