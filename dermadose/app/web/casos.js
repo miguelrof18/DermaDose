@@ -2,16 +2,18 @@
 
 const reportFields = {
   paciente: "Paciente", sexo: "Sexo", edad: "Edad (años)", peso: "Peso (kg)", talla: "Talla (cm)",
-  procedimiento: "Procedimiento", region: "Región", medico: "Médico",
-  sala: "Sala", centro: "Centro"
+  procedimiento: "Procedimiento"
 };
 const calculationFields = {
-  espesor_colchoneta_mm: "Colchoneta bajo carga (mm)", distancia_hombros_mm: "Cabecera a hombros (mm)",
-  distancia_cabeza_mm: "Cabeza al borde (mm)", desplazamiento_lateral_mm: "Desplazamiento lateral (mm)",
-  desplazamiento_longitudinal_mm: "Desplazamiento longitudinal (mm)", giro_deg: "Giro (°)",
-  evento_referencia: "Evento de referencia", permitir_estimaciones: "Admitir colocación estimada",
-  sin_ajuste_apoyo: "Desactivar el ajuste del apoyo", dispersion_fuera_campo: "Dispersión fuera del campo",
+  dispersion_fuera_campo: "Dispersión fuera del campo",
   rapido: "Cálculo rápido sin informe ni figuras", visor: "Generar visor 3D"
+};
+const tableFields = {
+  ancho_tablero_mm: "Ancho lateral del tablero (mm)",
+  espesor_carbono_mm: "Espesor equivalente de carbono (mm)",
+  densidad_tablero_g_cm3: "Densidad del tablero (g/cm³)",
+  espesor_colchoneta_mm: "Espesor de la colchoneta sin carga (mm)",
+  densidad_colchoneta_g_cm3: "Densidad de la colchoneta sin carga (g/cm³)"
 };
 const jsonRequest = (url, method, data) => request(url, {
   method, headers: {"Content-Type": "application/json", "X-DermaDose": "1"}, body: JSON.stringify(data)
@@ -206,10 +208,101 @@ async function newCase() {
   });
 }
 
+function caseTabs(container) {
+  const selectors = document.createElement("div");
+  selectors.setAttribute("role", "tablist");
+  selectors.setAttribute("aria-label", "Secciones de la ficha");
+  selectors.className = "case-tabs";
+  container.append(selectors);
+  const tabs = ["Ficha", "Mesa"].map((title, index) => {
+    const control = button(title);
+    control.id = "case-tab-" + index;
+    control.setAttribute("role", "tab");
+    control.setAttribute("aria-controls", "case-panel-" + index);
+    const panel = document.createElement("section");
+    panel.id = "case-panel-" + index;
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", control.id);
+    selectors.append(control);
+    container.append(panel);
+    return {control, panel};
+  });
+  function focusTab(index) {
+    for (const [position, {control, panel}] of tabs.entries()) {
+      control.setAttribute("aria-selected", String(index === position));
+      control.tabIndex = index === position ? 0 : -1;
+      panel.hidden = index !== position;
+    }
+  }
+  for (const [index, {control}] of tabs.entries()) {
+    control.onclick = () => focusTab(index);
+    control.onkeydown = event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+      focusTab(next);
+      tabs[next].control.focus();
+    };
+  }
+  focusTab(0);
+  return tabs.map(tab => tab.panel);
+}
+
+function showFactors(container, factors) {
+  const content = group(container, "Factores dosimétricos");
+  const cf = document.createElement("p");
+  const model = document.createElement("p");
+  const format = value => typeof value === "number" ? value.toLocaleString("es", {maximumFractionDigits: 6}) : "—";
+  const declared = factors?.cf ?? factors?.cf_interno?.value;
+  cf.textContent = "CF (factor de calibración del kerma) · " + (Array.isArray(declared)
+    ? declared.map(row => format(row.kvp) + " kV: " + format(row.cf)).join(" · ") : format(declared));
+  if (factors?.cf_fuente) cf.title = factors.cf_fuente;
+  else if (declared != null && !factors?.cf_interno) cf.textContent += " · sin origen indicado en el perfil";
+  const modelLabels = {
+    spectral: "Espectro del tubo con factores de Benmakhlouf",
+    benmakhlouf_2011: "Benmakhlouf et al. (2011), tabla 3",
+    tabulated_water: "Factores de agua tabulados (perfil interno)"
+  };
+  model.textContent = "Retrodispersión y conversión a dosis en agua · " +
+    (modelLabels[factors?.efectivo] || "Pendiente de un perfil válido");
+  content.append(cf, model);
+}
+
+function tableForm(container, mesa) {
+  if (!mesa) {
+    const message = document.createElement("p");
+    message.textContent = "Elige un único perfil de equipo en formato actual para editar la mesa.";
+    container.append(message);
+    return null;
+  }
+  const fields = group(container, "Tablero y colchoneta");
+  for (const [key, label] of Object.entries(tableFields)) field(fields, label, key, mesa[key], {type: "number"});
+  const model = field(fields, "Modelo de transmisión", "modelo", mesa.modelo, {
+    choices: [["chr", "Modelo de atenuación exponencial"], ["delorenzo", "Ajuste experimental de DeLorenzo"]]
+  });
+  const note = document.createElement("p");
+  function describeModel() {
+    note.textContent = model.value === "delorenzo"
+      ? "El ajuste experimental usa la calidad del haz, el área y el ángulo. Los espesores y densidades de la ficha quedan reservados para el modelo exponencial. El espesor de la colchoneta sí interviene en la colocación."
+      : "La transmisión se calcula con la capa hemirreductora y las propiedades del tablero y la colchoneta. Usa el espesor de la colchoneta sin carga.";
+    if (model.value === "chr" && mesa.t0 != null && !fields.querySelector('[name="espesor_carbono_mm"]').value) {
+      note.textContent = "El perfil usa una transmisión T₀ de " + mesa.t0 +
+        " que ya incluye la colchoneta. Introducir un espesor de carbono da prioridad al modelo por espesores.";
+    }
+  }
+  model.onchange = describeModel;
+  fields.querySelector('[name="espesor_carbono_mm"]').oninput = describeModel;
+  describeModel();
+  fields.append(note);
+  return fields;
+}
+
 async function openCase(id) {
   const url = "/api/casos/" + encodeURIComponent(id);
-  const body = modal(id);
+  const container = modal(id);
   const [detail, profiles] = await Promise.all([request(url), request("/api/casos/perfiles")]);
+  const [body, table] = caseTabs(container);
+  const mesa = tableForm(table, detail.mesa);
   const files = group(body, "Ficheros y superficie");
   const info = document.createElement("p");
   info.textContent = [detail.rdsr.join(", ") || "RDSR pendiente", detail.perfiles.join(", ") || "Perfil pendiente",
@@ -239,16 +332,14 @@ async function openCase(id) {
   reportForm(report, detail.datos_informe, {procedimiento: detail.procedimiento, ...detail.sugerencias});
   const options = group(body, "Opciones de cálculo", true);
   for (const [key, label] of Object.entries(calculationFields)) {
-    const flags = ["permitir_estimaciones", "sin_ajuste_apoyo", "dispersion_fuera_campo", "rapido", "visor"];
-    field(options, label, key, detail.opciones[key] ?? (key === "visor" ? true : ""), {
-      type: flags.includes(key) ? "checkbox" : key === "evento_referencia" ? "text" : "number",
-      help: key === "evento_referencia" ? "kerma_weighted, first, max_kerma o un número de evento" : null
-    });
+    field(options, label, key, detail.opciones[key] ?? (key === "visor"), {type: "checkbox"});
   }
+  showFactors(body, detail.factores);
   const commands = document.createElement("div");
   commands.className = "actions";
-  body.append(commands);
+  container.append(commands);
   const save = async () => {
+    if (mesa) await jsonRequest(url + "/mesa", "PUT", formValues(mesa));
     await jsonRequest(url + "/opciones", "PUT", formValues(options));
     await jsonRequest(url + "/datos", "PUT", formValues(report));
   };

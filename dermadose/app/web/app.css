@@ -58,3 +58,5 @@ td small { display: block; color: #f3d894; margin-top: .3rem; }
 td:last-child button + button { margin-left: .35rem; }
 
 .case-form-grid label[hidden] { display: none; }
+.case-tabs { display: flex; gap: .45rem; border-bottom: 1px solid #2b384b; padding-bottom: .6rem; }
+.case-tabs [aria-selected="true"] { background: #345579; border-color: #9dc8f9; }

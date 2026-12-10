@@ -134,20 +134,25 @@ class Handler(BaseHTTPRequestHandler):
                                 row = casos.inspect_case(folder)
                                 if row["estado"] == "incompleto":
                                     return self.error(422, "caso_incompleto", row["motivo"])
-                                options = casos.option_args(casos.read_object(casos.case_file(folder, "_dermadose_app.json")))
+                                saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
+                                options = casos.option_args({key: saved[key] for key in
+                                                            ("dispersion_fuera_campo", "rapido", "visor") if key in saved})
                                 job = self.server.jobs.add(folder, preferences["paralelo"], kind=action, options=options)
                             return self.send_json({"trabajo": job}, 202)
-                        if (self.command, action) in {("PUT", "datos"), ("PUT", "opciones"), ("POST", "ficheros")}:
+                        if (self.command, action) in {("PUT", "datos"), ("PUT", "opciones"), ("PUT", "mesa"), ("POST", "ficheros")}:
                             data = self.read_json(32 * 1024 * 1024 if action == "ficheros" else 65536)
                             with self.server.lock:
                                 if any(job["caso"] == folder.name and job["estado"] in ACTIVE for job in self.server.jobs.list()):
                                     raise JobConflict("Espere a que termine el cálculo para editar el caso.")
                                 if action == "ficheros":
                                     result = casos.replace_input(folder, data)
+                                elif action == "mesa":
+                                    result = casos.save_table(folder, data)
                                 elif action == "datos":
                                     path = casos.case_file(folder, "datos_informe.json")
                                     previous = casos.read_object(path)
-                                    casos.write_object(path, {**{k: v for k, v in previous.items() if k not in casos.REPORT_FIELDS},
+                                    casos.write_object(path, {**{k: v for k, v in previous.items() if k not in casos.REPORT_FIELDS or
+                                                               (k in {"region", "medico", "sala", "centro"} and k not in data)},
                                                               **casos.report_values(data)})
                                     result = casos.detail(folder)
                                 else:

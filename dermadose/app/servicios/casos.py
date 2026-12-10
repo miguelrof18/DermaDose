@@ -289,12 +289,13 @@ def detail(folder):
         phantom = {"nombre": model["nombre"], "criterios": model["criterios"], "avisos": model["avisos"]}
     except ValueError as exc:
         phantom = {"avisos": [str(exc)]}
-    profiles = [p.name for p in sorted(folder.glob("*.json"))
-                if not p.name.startswith((".", "_")) and p.name not in {"datos_informe.json", "registro_tc.json"}]
+    profiles = [path.name for path, _ in profile_candidates(folder)]
+    mesa, factors = case_equipment(folder)
     return {**inspect_case(folder), "rdsr": [p.name for p in reports], "perfiles": profiles,
             "datos_informe": report, "sugerencias": {key: patient.get(source) for key, source in (("sexo", "sexo"), ("edad", "edad_anios"),
                             ("peso", "peso_kg"), ("talla", "talla_cm"))},
-            "opciones": read_object(case_file(folder, "_dermadose_app.json")), "maniqui": phantom}
+            "opciones": read_object(case_file(folder, "_dermadose_app.json")), "maniqui": phantom,
+            "mesa": mesa, "factores": factors}
 
 
 def replace_input(folder, data):
@@ -318,4 +319,113 @@ def replace_input(folder, data):
         atomic_bytes(case_file(folder, candidates[0].name if candidates else source.name), source.read_bytes())
     else:
         raise ValueError("Indique un único fichero para sustituir.")
+    return detail(folder)
+
+
+TABLE_FIELDS = {
+    "ancho_tablero_mm": ("size_mm", 1),
+    "espesor_carbono_mm": ("tabletop", "thickness_mm"),
+    "densidad_tablero_g_cm3": ("tabletop", "density_g_cm3"),
+    "espesor_colchoneta_mm": ("mattress", "thickness_mm"),
+    "densidad_colchoneta_g_cm3": ("mattress", "density_g_cm3"),
+    "modelo": ("transmission", "model"),
+}
+
+
+def profile_candidates(folder):
+    candidates = []
+    for path in sorted(folder.glob("*.json")):
+        if path.name.startswith((".", "_")) or path.name in {"datos_informe.json", "registro_tc.json"}:
+            continue
+        path = case_file(folder, path.name)
+        try:
+            value = read_object(path)
+        except (OSError, ValueError):
+            continue
+        if is_simple_profile(value) or {"version", "manufacturer", "model", "geometry", "factors"} <= value.keys():
+            candidates.append((path, value))
+    return candidates
+
+
+def declared(value):
+    return value.get("value") if isinstance(value, dict) and "value" in value else value
+
+
+def case_equipment(folder):
+    selected = profile_candidates(folder)
+    if len(selected) != 1:
+        return None, None
+    path, profile_data = selected[0]
+    if not is_simple_profile(profile_data):
+        return None, {"efectivo": profile_data.get("surface_factors", {}).get("provider"),
+                      "cf_interno": profile_data.get("factors", {}).get("cf")}
+    table = profile_data.get("table", {})
+    mesa = {}
+    for key, (section, attr) in TABLE_FIELDS.items():
+        if section == "size_mm":
+            size = declared(table.get(section))
+            value = size[attr] if isinstance(size, list) and len(size) == 3 else None
+        else:
+            value = (table.get(section) or {}).get(attr)
+        mesa[key] = declared(value)
+    mesa["modelo"] = mesa["modelo"] or "chr"
+    if mesa["espesor_colchoneta_mm"] and mesa["densidad_colchoneta_g_cm3"] is None:
+        from dermadose.entrada.profile import MATTRESS_DENSITY
+        mesa["densidad_colchoneta_g_cm3"] = MATTRESS_DENSITY
+    mesa["t0"] = declared((table.get("transmission") or {}).get("t0"))
+    cf = profile_data.get("calibration", {}).get("cf")
+    factors = {"cf": declared(cf), "cf_fuente": cf.get("source") if isinstance(cf, dict) else None,
+               "efectivo": None}
+    try:
+        # Resolves automatic selection and spectral fallback using the case's own profile.
+        stat = path.stat()
+        factors["efectivo"] = effective_factors(path, stat.st_mtime_ns, stat.st_size)
+    except (ValueError, KeyError, TypeError, OSError):
+        pass
+    return mesa, factors
+
+
+@lru_cache(maxsize=256)
+def effective_factors(path, modified, size):
+    internal = to_internal(read_object(path), path.parent)
+    return internal["_profile"]["beam_characterization"]["surface_factors"]
+
+
+def save_table(folder, changes):
+    import math
+    from copy import deepcopy
+
+    if not isinstance(changes, dict) or set(changes) - TABLE_FIELDS.keys():
+        raise ValueError("Hay parámetros de mesa desconocidos.")
+    selected = profile_candidates(folder)
+    if len(selected) != 1 or not is_simple_profile(selected[0][1]):
+        raise ValueError("Para editar la mesa, elija un único perfil de equipo en formato actual.")
+    path, profile_data = selected[0]
+    table = profile_data["table"]
+    original, _ = case_equipment(folder)
+    for key, value in changes.items():
+        if key == "modelo":
+            if value not in {"chr", "delorenzo"}:
+                raise ValueError("Seleccione un modelo de transmisión válido.")
+        elif value not in ("", None):
+            if isinstance(value, bool):
+                raise ValueError(f"Revise {key}.")
+            value = float(value)
+            if not math.isfinite(value) or value < 0 or (key != "espesor_colchoneta_mm" and value == 0):
+                raise ValueError(f"Revise {key}.")
+        else:
+            continue
+        if original[key] == value:
+            continue
+        section, attr = TABLE_FIELDS[key]
+        if section == "size_mm":
+            current = table[section]
+            size = deepcopy(declared(current))
+            size[attr] = value
+            table[section] = size
+        else:
+            table.setdefault(section, {})[attr] = value
+    to_internal(profile_data, path.parent)
+    if profile_data != read_object(path):
+        write_object(path, profile_data)
     return detail(folder)

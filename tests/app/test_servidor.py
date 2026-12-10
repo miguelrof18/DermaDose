@@ -169,3 +169,40 @@ def test_new_case_edit_and_check(app, tmp_path):
     assert "--prepare-only" in app.jobs.log(job_id, 0)["lineas"][0]
     assert not (tmp_path / "caso" / "resultados").exists()
     assert source.read_bytes() == raw
+
+
+def test_table_fields_come_from_case_profile_and_update_engine_inputs(tmp_path):
+    import shutil
+    from dermadose.app.servicios import casos
+    from dermadose.entrada.profile import to_internal
+
+    folder = tmp_path / "caso"
+    folder.mkdir()
+    original = casos.offered_profiles()["azurion_hemodinamica_1.json"]
+    profile = folder / original.name
+    shutil.copyfile(original, profile)
+    mesa, factors = casos.case_equipment(folder)
+    assert mesa["ancho_tablero_mm"] == 500
+    assert mesa["espesor_carbono_mm"] == 4
+    assert mesa["espesor_colchoneta_mm"] == 65
+    assert mesa["densidad_tablero_g_cm3"] == 1.78
+    assert factors["cf"] == 1
+    assert factors["efectivo"] in {"spectral", "benmakhlouf_2011"}
+
+    before = profile.read_bytes()
+    with pytest.raises(ValueError):
+        casos.save_table(folder, {"densidad_tablero_g_cm3": -1})
+    assert profile.read_bytes() == before
+    cambios = {"ancho_tablero_mm": "520", "espesor_colchoneta_mm": "70",
+               "densidad_colchoneta_g_cm3": ".06", "modelo": "delorenzo"}
+    detail = casos.save_table(folder, cambios)
+    internal = to_internal(casos.read_object(profile), folder)
+    assert internal["geometry"]["table_calibration"]["width_mm"] == 520
+    assert internal["geometry"]["table_calibration"]["radimetrics"]["other_readings_mm"]["anchura_del_colchon"] == 70
+    assert internal["table_attenuation"]["model"] == "delorenzo_2018"
+    assert detail["mesa"]["densidad_colchoneta_g_cm3"] == .06
+    assert casos.case_equipment(folder)[0]["modelo"] == "delorenzo"
+    casos.save_table(folder, {"modelo": "chr"})
+    internal = to_internal(casos.read_object(profile), folder)
+    assert internal["table_attenuation"]["mattress"]["density_g_cm3"] == .06
+    assert original.read_bytes() == before
