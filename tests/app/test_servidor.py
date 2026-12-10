@@ -73,3 +73,44 @@ def test_browse_protected_entry_does_not_hide_siblings(tmp_path, monkeypatch):
     monkeypatch.setattr(config_app.os, "scandir", lambda _: nullcontext([ProtectedEntry(), visible_entry]))
     assert config_app.browse(str(tmp_path))["carpetas"] == [{"nombre": "Casos", "ruta": str(visible)}]
     assert config_app.browse("")["carpetas"][0]["nombre"] == "Carpeta personal"
+
+
+def test_cases_and_job_routes(app, tmp_path):
+    from pathlib import Path
+    import sys
+    from pydicom.dataset import FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, XRayRadiationDoseSRStorage
+    from dermadose.app.trabajos import Jobs
+
+    app.jobs.close()
+    app.jobs = Jobs(lambda *_: [sys.executable, "-c", "print('Calculando')"], lambda *_: None)
+    folder = tmp_path / "caso"
+    folder.mkdir()
+    (tmp_path / "_dermadose_app").mkdir()
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    assert json.loads(request(app, "GET", "/api/casos")[1])[0]["estado"] == "incompleto"
+    assert request(app, "POST", "/api/casos/caso/calcular", headers={"X-DermaDose": "1"})[0] == 422
+    meta = FileMetaDataset()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    data = FileDataset(str(folder / "dosis.dcm"), {}, file_meta=meta, preamble=b"\0" * 128)
+    data.SOPClassUID = XRayRadiationDoseSRStorage
+    data.StudyDate = "20261210"
+    data.StudyDescription = "Tórax"
+    data.save_as(folder / "dosis.dcm")
+    from dermadose.entrada.profile import GENERIC
+    (folder / "equipo.json").write_bytes(Path(GENERIC).read_bytes())
+    status, payload = request(app, "GET", "/api/casos")
+    assert status == 200 and json.loads(payload) == [{
+        "id": "caso", "estado": "listo", "motivo": "", "fecha": "20261210", "procedimiento": "Tórax",
+    }]
+    assert request(app, "POST", "/api/casos/%2e%2e/calcular", headers={"X-DermaDose": "1"})[0] == 403
+
+    accepted, payload = request(app, "POST", "/api/casos/caso/calcular", headers={"X-DermaDose": "1"})
+    assert accepted == 202
+    job_id = json.loads(payload)["trabajo"]["id"]
+    from test_trabajos import wait_for
+    def finished():
+        job = json.loads(request(app, "GET", f"/api/trabajos/{job_id}")[1])
+        return job if job["fin"] else None
+    assert wait_for(finished)["estado"] == "terminado"
+    assert "Calculando" in json.loads(request(app, "GET", f"/api/trabajos/{job_id}/log")[1])["lineas"]

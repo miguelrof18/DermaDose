@@ -37,3 +37,13 @@ h2 { margin-top: 0; }
 #directories { padding: .3rem; max-height: 36vh; overflow-y: auto; background: #192435; border: 1px solid #2b384b; border-radius: 6px; list-style: none; }
 #directories li button { width: 100%; text-align: left; border: 0; background: transparent; overflow-wrap: anywhere; }
 #error { color: #ffaaaa; }
+select { font: inherit; background: #111d2e; color: inherit; padding: .5rem; border: 1px solid #53657b; border-radius: 6px; }
+#case-panel .toolbar { flex-wrap: wrap; align-items: end; margin-bottom: 1rem; }
+#case-panel label { display: grid; gap: .35rem; }
+#case-panel { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: #172232; }
+th, td { padding: .7rem; border-bottom: 1px solid #2b384b; text-align: left; }
+td small { display: block; color: #f3d894; margin-top: .3rem; }
+#job-panel { margin-top: 1.5rem; padding: 1rem; background: #172232; border: 1px solid #2b384b; }
+#job-panel details { margin-top: .75rem; }
+#job-log { max-height: 18rem; overflow: auto; white-space: pre-wrap; }

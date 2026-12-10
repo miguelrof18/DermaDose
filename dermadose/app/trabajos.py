@@ -1,0 +1,221 @@
+"""Cola de cálculos aislados que publica resultados solo tras finalizar."""
+
+from collections import OrderedDict, deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+from threading import RLock, Thread
+from uuid import uuid4
+
+ACTIVE = {"en_cola", "ejecutando"}
+
+
+class JobConflict(ValueError):
+    pass
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+@dataclass
+class Job:
+    folder: Path
+    id: str = field(default_factory=lambda: uuid4().hex)
+    estado: str = "en_cola"
+    inicio: str | None = None
+    fin: str | None = None
+    fase: str = "En cola"
+    codigo_salida: int | None = None
+    error: str | None = None
+    cancelled: bool = False
+    process: subprocess.Popen | None = None
+
+    @property
+    def directory(self):
+        return self.folder.parent / "_dermadose_app" / "trabajos"
+
+    def snapshot(self):
+        return {key: getattr(self, key) for key in ("id", "estado", "inicio", "fin", "fase", "codigo_salida", "error")} | {
+            "caso": self.folder.name, "tipo": "calcular"}
+
+
+def command(folder, output):
+    return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--salida", str(output), "--sin-base", "--visor"]
+
+
+def publish(folder, staging):
+    from dermadose.salida.base_datos import registrar_caso
+
+    database = folder.parent / "dermadose.sqlite"
+    if database.resolve() != database:
+        raise PermissionError("La base debe estar dentro de la carpeta de casos.")
+    target = folder / "resultados"
+    backup = staging / "anterior"
+    if target.is_symlink() or target.resolve().parent != folder:
+        raise PermissionError("La carpeta de resultados debe pertenecer al caso.")
+    had_results = target.exists()
+    if had_results:
+        target.rename(backup)
+    try:
+        (staging / "resultados").rename(target)
+        try:
+            registrar_caso(target, database)
+        except Exception:
+            target.rename(staging / "resultados")
+            raise
+    except Exception:
+        if had_results:
+            backup.rename(target)
+        raise
+
+
+class Jobs:
+    def __init__(self, build_command=command, publish_results=publish):
+        self.build_command = build_command
+        self.publish_results = publish_results
+        self.lock = RLock()
+        self.pending = deque()
+        self.history = OrderedDict()
+        self.running = {}
+        self.parallel = 1
+        self.closed = False
+
+    def add(self, folder, parallel):
+        with self.lock:
+            if self.closed or any(j.folder == folder and j.estado in ACTIVE for j in self.history.values()):
+                raise JobConflict("Ya hay un cálculo activo para este caso o la cola está cerrada.")
+            job = Job(folder)
+            self.history[job.id] = job
+            self.pending.append(job)
+            self.parallel = parallel
+            self._schedule()
+            return job.snapshot()
+
+    def _schedule(self):
+        while self.pending and not self.closed and len(self.running) < self.parallel:
+            job = self.pending.popleft()
+            if job.cancelled:
+                continue
+            thread = Thread(target=self._run, args=(job,))
+            self.running[job.id] = thread
+            job.estado, job.inicio, job.fase = "ejecutando", now(), "Preparando entradas"
+            thread.start()
+
+    def _run(self, job):
+        stage = job.folder / ("._dermadose_" + job.id)
+        try:
+            if job.directory.resolve() != job.directory:
+                raise PermissionError("La carpeta de trabajos debe estar dentro de la carpeta de casos.")
+            job.directory.mkdir(parents=True, exist_ok=True)
+            stage.mkdir()
+            args = self.build_command(job.folder, stage / "resultados")
+            with (job.directory / (job.id + ".log")).open("x", encoding="utf-8", buffering=1) as log:
+                log.write("Orden: " + subprocess.list2cmdline(args) + "\nDirectorio: " + str(job.folder) + "\n")
+                with self.lock:
+                    if job.cancelled:
+                        return
+                    job.process = subprocess.Popen(
+                        args, cwd=job.folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                        start_new_session=os.name != "nt",
+                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                    )
+                with job.process.stdout as output:
+                    for line in output:
+                        log.write(line)
+                        with self.lock:
+                            if line.startswith("Calculando ") or line.startswith("Generando "):
+                                job.fase = line.strip()
+                            if "ERROR CONTROLADO:" in line:
+                                job.error = line.split("ERROR CONTROLADO:", 1)[1].strip()
+                job.codigo_salida = job.process.wait()
+            with self.lock:
+                if job.cancelled:
+                    return
+                if job.codigo_salida:
+                    raise RuntimeError(job.error or "El cálculo terminó con error. Consulte el registro.")
+                job.fase = "Guardando resultados"
+                self.publish_results(job.folder, stage)
+                job.estado = "terminado"
+        except Exception as exc:
+            with self.lock:
+                if not job.cancelled:
+                    job.estado, job.error = "error", str(exc)
+        finally:
+            # Preserve a backup if restoring it failed.
+            if not (stage / "anterior").exists() or job.estado == "terminado":
+                shutil.rmtree(stage, ignore_errors=True)
+            with self.lock:
+                if job.cancelled:
+                    job.estado = "cancelado"
+                job.fin = now()
+                job.fase = {"terminado": "Terminado", "cancelado": "Cancelado", "error": "Error"}[job.estado]
+                self.running.pop(job.id)
+                finished = [key for key, item in self.history.items() if item.estado not in ACTIVE]
+                for key in finished[:-50]:
+                    self.history.pop(key)
+                self._schedule()
+
+    def list(self):
+        with self.lock:
+            return [job.snapshot() for job in reversed(self.history.values())]
+
+    def _get(self, job_id):
+        if job_id not in self.history:
+            raise FileNotFoundError("No existe ese trabajo.")
+        return self.history[job_id]
+
+    def get(self, job_id):
+        with self.lock:
+            return self._get(job_id).snapshot()
+
+    def log(self, job_id, start):
+        with self.lock:
+            job = self._get(job_id)
+            path = job.directory / (job.id + ".log")
+            terminal = job.estado not in ACTIVE
+        try:
+            with path.open(encoding="utf-8") as stream:
+                from itertools import islice
+                lines = [line.rstrip("\r\n") for line in islice(stream, start, start + 300) if line.endswith("\n")]
+        except FileNotFoundError:
+            lines = []
+        return {"lineas": lines, "siguiente": start + len(lines), "terminado": terminal and len(lines) < 300}
+
+    def cancel(self, job_id):
+        with self.lock:
+            job = self._get(job_id)
+            if job.estado not in ACTIVE:
+                return job.snapshot()
+            job.cancelled = True
+            if job.estado == "en_cola":
+                self.pending.remove(job)
+                job.estado, job.fin, job.fase = "cancelado", now(), "Cancelado"
+            elif job.process is not None and job.process.poll() is None:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(job.process.pid)], capture_output=True,
+                                   creationflags=subprocess.CREATE_NO_WINDOW, check=False)
+                    if job.process.poll() is None:
+                        job.process.kill()
+                else:
+                    try:
+                        os.killpg(job.process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            return job.snapshot()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            for job in list(self.history.values()):
+                self.cancel(job.id)
+            threads = list(self.running.values())
+        for thread in threads:
+            thread.join()
