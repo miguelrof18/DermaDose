@@ -277,6 +277,7 @@ def test_results_filters_csv_and_case_files(app, tmp_path):
     assert status == 200 and json.loads(payload)["ficheros"] == ["informe.pdf"]
     assert request(app, "GET", "/caso/caso%20A/informe.pdf") == (200, b"%PDF-1.7")
     assert json.loads(request(app, "GET", "/api/resultados/caso%20A/eventos")[1])[0]["kvp"] == 80
+    assert json.loads(request(app, "GET", "/api/resultados")[1])["filas"][0]["tiene_informe"] is True
     assert json.loads(request(app, "GET", "/api/resultados/caso%20A/auditoria/configuracion_efectiva.json")[1])["modelo"] == "ensayo"
     assert request(app, "GET", "/api/resultados/caso%20A/auditoria/..%2Finforme_dosimetrico.pdf")[0] == 404
     assert request(app, "GET", "/caso/%2e%2e/informe.pdf")[0] == 403
@@ -288,3 +289,12 @@ def test_results_filters_csv_and_case_files(app, tmp_path):
         pytest.skip("Este sistema no permite crear enlaces simbólicos.")
     assert request(app, "GET", "/caso/caso%20A/figuras/mapa_3d.png")[0] == 403
     assert request(app, "POST", "/api/base/reconstruir")[0] == 403
+
+
+def test_report_option_validation_and_calculation_command(app, tmp_path):
+    from dermadose.app.servicios.casos import option_args
+
+    assert "--informe" in option_args({"informe": True, "rapido": True})
+    assert "--sin-informe" in option_args({"informe": False})
+    with pytest.raises(ValueError):
+        option_args({"informe": "false"})

@@ -38,11 +38,13 @@ NRD_KAR = {
 }
 PROCEDURE_ALIASES = {
     "coronariografia": "Coronariografía", "angiografia coronaria": "Coronariografía",
+    "coronariografia diagnostica": "Coronariografía",
     "coronary angiography": "Coronariografía", "ca": "Coronariografía", "cag": "Coronariografía",
     "icp": "Intervención coronaria percutánea", "pci": "Intervención coronaria percutánea",
     "ptca": "Intervención coronaria percutánea", "actp": "Intervención coronaria percutánea",
     "angioplastia coronaria": "Intervención coronaria percutánea",
     "intervencion coronaria percutanea": "Intervención coronaria percutánea",
+    "intervencion coronaria percutanea (icp)": "Intervención coronaria percutánea",
     "percutaneous coronary intervention": "Intervención coronaria percutánea",
 }
 
@@ -181,7 +183,14 @@ def list_results(root, query):
         histogram = Counter(math.floor(psd * 2) / 2 for psd in psds)
         rows = con.execute(f"SELECT {', '.join(COLUMNS)} FROM casos{where} {order} LIMIT ? OFFSET ?",
                            (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE))
-        result.update(total=len(stats), filas=[dict(row) for row in rows],
+        page_rows = [dict(row) for row in rows]
+        for row in page_rows:
+            try:
+                artifact(root, row["caso_id"], "informe.pdf")
+                row["tiene_informe"] = True
+            except (OSError, ValueError):
+                row["tiene_informe"] = False
+        result.update(total=len(stats), filas=page_rows,
                       histograma=sorted(histogram.items()), meses=monthly_counts(monthly),
                       procedimientos=procedure_summary(stats))
         for key in ("sala", "superficie"):

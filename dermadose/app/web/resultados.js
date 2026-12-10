@@ -19,7 +19,6 @@ let resultColumns = null;
 let resultQuery = {pagina: 1, orden: "fecha_procedimiento", dir: "desc"};
 let requestVersion = 0;
 let detailVersion = 0;
-let plotLibrary;
 let resultFolder;
 
 function valueText(value) {
@@ -29,41 +28,55 @@ function valueText(value) {
 
 function localChart(target, pairs, title) {
   target.replaceChildren();
-  if (!pairs.length) {
+  if (!Array.isArray(pairs) || !pairs.length) {
     target.textContent = "Sin datos.";
     return;
   }
-  if (!plotLibrary) {
-    plotLibrary = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "/plotly.min.js";
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
+  const width = Math.max(640, pairs.length * 52 + 70);
+  const left = 55, top = 25, height = 190, plotWidth = width - left - 15;
+  const maximum = Math.max(1, ...pairs.map(([, count]) => count));
+  const step = Math.max(1, Math.ceil(maximum / 5));
+  const ceiling = Math.ceil(maximum / step) * step;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} 275`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Casos por mes: " + pairs.map(([month, n]) => `${month}: ${n}`).join(", "));
+  svg.style.minWidth = width + "px";
+  function node(tag, attrs, text) {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+    if (text != null) element.textContent = text;
+    svg.append(element);
+    return element;
   }
-  const graph = document.createElement("div");
-  target.append(graph);
-  plotLibrary.then(() => {
-    if (!graph.isConnected) return;
-    Plotly.newPlot(graph, [{
-      type: "bar",
-      x: pairs.map(([key]) => key), y: pairs.map(([, count]) => count),
-      marker: {color: "#7eb7fa", line: {color: "#172232", width: 1}}, width: 1,
-      hovertemplate: "%{x}<br>%{y} casos<extra></extra>"
-    }], {
-      height: 245, margin: {t: 10, r: 12, b: 45, l: 42}, paper_bgcolor: "#172232", plot_bgcolor: "#172232",
-      bargap: 0, font: {color: "#e7edf7"},
-      xaxis: {title, type: "category", categoryorder: "array", categoryarray: pairs.map(([key]) => key)},
-      yaxis: {title: "Casos", rangemode: "tozero", dtick: 1}
-    }, {responsive: true, displayModeBar: false});
-  }).catch(() => { if (graph.isConnected) graph.textContent = "No se pudo cargar el gráfico."; });
+  for (let value = 0; value <= ceiling; value += step) {
+    const y = top + height * (1 - value / ceiling);
+    node("line", {x1: left, x2: width - 15, y1: y, y2: y, stroke: "#334966"});
+    node("text", {x: left - 8, y: y + 4, "text-anchor": "end", fill: "#a9b9cd", "font-size": 12}, value);
+  }
+  const barWidth = plotWidth / pairs.length;
+  pairs.forEach(([month, count], index) => {
+    const x = left + index * barWidth;
+    const bar = node("rect", {x, y: top + height * (1 - count / ceiling),
+      width: barWidth, height: height * count / ceiling, fill: "#7eb7fa", stroke: "#172232"});
+    const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    tooltip.textContent = `${month}: ${count} casos`;
+    bar.append(tooltip);
+    node("text", {x: x + barWidth / 2, y: 235, "text-anchor": "middle", fill: "#a9b9cd", "font-size": 11}, month);
+  });
+  node("text", {x: left, y: 15, fill: "#e7edf7", "font-size": 12}, "Casos");
+  node("text", {x: width / 2, y: 265, "text-anchor": "middle", fill: "#e7edf7", "font-size": 12}, title);
+  target.append(svg);
 }
 
 function procedureTable(rows) {
   const target = byId("results-procedures");
   target.replaceChildren();
-  if (!rows.length) { target.textContent = "Sin datos."; return; }
+  if (!Array.isArray(rows)) {
+    target.textContent = "Actualiza DermaDose y reinicia la aplicación para cargar el resumen por procedimiento.";
+    return;
+  }
+  if (!rows.length) { target.textContent = "Sin datos para los filtros seleccionados."; return; }
   const table = document.createElement("table");
   const caption = table.createCaption();
   caption.textContent = "Dosis por procedimiento · todos los casos que coinciden con los filtros";
@@ -134,13 +147,22 @@ function resultTable(table, rows, columns, sortable = false) {
         open.onclick = () => openResult(row.caso_id);
         tr.insertCell().append(open);
       }
-      tr.addEventListener("click", event => { if (!event.target.closest("button")) openResult(row.caso_id); });
+      const cell = tr.insertCell();
+      if (row.tiene_informe) cell.append(reportLink(row.caso_id));
+      else cell.textContent = "Sin informe";
+      tr.addEventListener("click", event => { if (!event.target.closest("button, a")) openResult(row.caso_id); });
     }
   }
   if (sortable && !columns.includes("caso_id")) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = "Acción";
+    headers.append(th);
+  }
+  if (sortable) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = "Informe";
     headers.append(th);
   }
 }

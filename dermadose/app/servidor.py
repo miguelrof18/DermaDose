@@ -185,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
                                     return self.error(422, "caso_incompleto", row["motivo"])
                                 saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
                                 options = casos.option_args({key: saved[key] for key in
-                                                            ("dispersion_fuera_campo", "rapido", "visor") if key in saved})
+                                                            ("dispersion_fuera_campo", "rapido", "visor", "informe") if key in saved})
                                 job = self.server.jobs.add(folder, preferences["paralelo"], kind=action, options=options)
                             return self.send_json({"trabajo": job}, 202)
                         if (self.command, action) in {("PUT", "datos"), ("PUT", "opciones"), ("PUT", "mesa"), ("POST", "ficheros")}:

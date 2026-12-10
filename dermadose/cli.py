@@ -35,7 +35,8 @@ def _console(message: str) -> None:
 
 
 def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool = False,
-        viewer: bool = False, database: Path | None = None, quick: bool = False) -> dict:
+        viewer: bool = False, database: Path | None = None, quick: bool = False,
+        generate_report: bool | None = None) -> dict:
     """Calcula un caso y guarda sus resultados; con ``database`` lo registra en esa base SQLite."""
     equipment = Equipment.load(config)
     report = read_rdsr(rdsr)
@@ -82,7 +83,7 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
             outputs["incertidumbre"] = str(destination/"auditoria"/"incertidumbre.json")
         except Exception as exc:  # noqa: BLE001
             print(f"AVISO: no se pudo estimar la incertidumbre de la PSD: {exc}", file=sys.stderr)
-    if stage == "skin_dose" and not quick:
+    if stage == "skin_dose" and (not quick if generate_report is None else generate_report):
         # The PDF report never stops a calculation: a failure is reported and the run goes on.
         try:
             from dermadose.salida.informe_pdf import generar_informe
@@ -92,6 +93,7 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
                   "rehágalo con: python -m dermadose.informe " + str(destination), file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"AVISO: no se pudo generar el informe PDF: {exc}", file=sys.stderr)
+    if stage == "skin_dose" and not quick:
         if database is not None:
             try:
                 from dermadose.salida.base_datos import registrar_caso

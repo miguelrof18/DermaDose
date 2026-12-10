@@ -55,3 +55,11 @@ def test_empty_database_and_invalid_dates(tmp_path):
         db.executemany("INSERT INTO casos(caso_id,fecha_procedimiento) VALUES(?,?)", [
             ("a", "20260230"), ("b", "2026-13-01"), ("c", None)])
     assert list_results(tmp_path, {})["meses"] == []
+
+
+def test_procedure_names_offered_by_case_form():
+    rows = procedure_summary([
+        {"procedimiento": "Coronariografía diagnóstica", "psd_gy": 1, "ka_r_gy": .53},
+        {"procedimiento": "Intervención coronaria percutánea (ICP)", "psd_gy": 1, "ka_r_gy": 1.3},
+    ])
+    assert [row["media_sobre_nrd_pct"] for row in rows] == [100, 100]

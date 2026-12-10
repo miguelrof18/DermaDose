@@ -176,9 +176,13 @@ def report_values(values):
 def option_args(values):
     import math
 
-    if not isinstance(values, dict) or set(values) - (NUMERIC_OPTIONS.keys() | FLAGS.keys() | {"evento_referencia"}):
+    if not isinstance(values, dict) or set(values) - (NUMERIC_OPTIONS.keys() | FLAGS.keys() | {"evento_referencia", "informe"}):
         raise ValueError("Hay opciones de cálculo desconocidas.")
     args = []
+    if "informe" in values:
+        if type(values["informe"]) is not bool:
+            raise ValueError("Valor no válido para informe.")
+        args.append("--informe" if values["informe"] else "--sin-informe")
     for key, (flag, minimum) in NUMERIC_OPTIONS.items():
         if key in values and values[key] != "":
             if isinstance(values[key], bool):

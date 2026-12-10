@@ -62,7 +62,7 @@ td:last-child button + button { margin-left: .35rem; }
 .report-link:hover { background: #334966; }
 
 .case-form-grid label[hidden] { display: none; }
-.case-tabs { display: flex; gap: .45rem; border-bottom: 1px solid #2b384b; padding-bottom: .6rem; }
+.case-tabs { display: flex; flex-wrap: wrap; gap: .45rem; border-bottom: 1px solid #2b384b; padding-bottom: .6rem; }
 .case-tabs [aria-selected="true"] { background: #345579; border-color: #9dc8f9; }
 .results-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
 .results-filters label:has(input:not([type=checkbox]), select) { display: grid; gap: .3rem; }
@@ -83,5 +83,9 @@ td:last-child button + button { margin-left: .35rem; }
 #result-tabs { flex-wrap: wrap; }
 .research-note { font-size: 12px; }
 .procedure-summary { grid-column: 1 / -1; min-width: 0; }
+.results-charts > section { min-width: 0; }
+#results-months { overflow-x: auto; }
+#results-months svg { display: block; width: 100%; height: auto; }
+#results-procedures table { min-width: 900px; }
 #results-procedures caption { text-align: left; color: #a9b9cd; padding-bottom: .75rem; }
 #results-procedures th { vertical-align: bottom; }

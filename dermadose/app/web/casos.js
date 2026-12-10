@@ -6,7 +6,8 @@ const reportFields = {
 };
 const calculationFields = {
   dispersion_fuera_campo: "Dispersión fuera del campo",
-  rapido: "Cálculo rápido sin informe ni figuras", visor: "Generar visor 3D"
+  rapido: "Cálculo rápido sin figuras PNG", visor: "Generar visor 3D",
+  informe: "Generar informe PDF"
 };
 const tableFields = {
   espesor_carbono_mm: "Espesor equivalente de carbono (mm)",
@@ -205,7 +206,7 @@ function caseTabs(container) {
   selectors.setAttribute("aria-label", "Secciones de la ficha");
   selectors.className = "case-tabs";
   container.append(selectors);
-  const tabs = ["Ficha", "Mesa"].map((title, index) => {
+  const tabs = ["Ficha", "Mesa", "Factores dosimétricos"].map((title, index) => {
     const control = button(title);
     control.id = "case-tab-" + index;
     control.setAttribute("role", "tab");
@@ -230,7 +231,8 @@ function caseTabs(container) {
     control.onkeydown = event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+        : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
       focusTab(next);
       tabs[next].control.focus();
     };
@@ -292,7 +294,7 @@ async function openCase(id) {
   const url = "/api/casos/" + encodeURIComponent(id);
   const container = modal(id);
   const [detail, profiles] = await Promise.all([request(url), request("/api/casos/perfiles")]);
-  const [body, table] = caseTabs(container);
+  const [body, table, factors] = caseTabs(container);
   const mesa = tableForm(table, detail.mesa);
   const files = group(body, "Ficheros y superficie");
   const info = document.createElement("p");
@@ -323,12 +325,25 @@ async function openCase(id) {
   reportForm(report, detail.datos_informe, {procedimiento: detail.procedimiento, ...detail.sugerencias});
   const options = group(body, "Opciones de cálculo", true);
   for (const [key, label] of Object.entries(calculationFields)) {
-    field(options, label, key, detail.opciones[key] ?? (key === "visor"), {type: "checkbox"});
+    field(options, label, key, detail.opciones[key] ?? (key === "visor" || key === "informe"), {type: "checkbox"});
   }
-  showFactors(body, detail.factores);
+  options.parentElement.open = true;
+  showFactors(factors, detail.factores);
   const commands = document.createElement("div");
   commands.className = "actions";
   container.append(commands);
+  if (detail.tiene_informe) commands.append(reportLink(id));
+  else if (detail.estado === "calculado") {
+    const generate = button("Generar informe");
+    commands.append(generate);
+    generate.onclick = action(generate, async () => {
+      await save();
+      const {trabajo} = await request("/api/resultados/" + encodeURIComponent(id) + "/informe",
+        {method: "POST", headers: {"X-DermaDose": "1"}});
+      byId("case-dialog").close();
+      watchJob(trabajo);
+    });
+  }
   const save = async () => {
     if (mesa) await jsonRequest(url + "/mesa", "PUT", formValues(mesa));
     await jsonRequest(url + "/opciones", "PUT", formValues(options));

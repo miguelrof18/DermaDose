@@ -100,6 +100,17 @@ let cases = [];
 let caseRequest = 0;
 let activeJob = null;
 
+function reportLink(id) {
+  const report = document.createElement("a");
+  report.className = "report-link";
+  report.href = "/caso/" + encodeURIComponent(id) + "/informe.pdf";
+  report.target = "_blank";
+  report.rel = "noopener";
+  report.textContent = "Ver informe";
+  report.setAttribute("aria-label", "Ver informe de " + id + " (nueva pestaña)");
+  return report;
+}
+
 function drawCases() {
   const search = byId("case-search").value.toLocaleLowerCase("es");
   const state = byId("case-status").value;
@@ -145,14 +156,7 @@ function drawCases() {
     const actions = tr.insertCell();
     actions.append(open, button);
     if (row.tiene_informe) {
-      const report = document.createElement("a");
-      report.className = "report-link";
-      report.href = "/caso/" + encodeURIComponent(row.id) + "/informe.pdf";
-      report.target = "_blank";
-      report.rel = "noopener";
-      report.textContent = "Ver informe";
-      report.setAttribute("aria-label", "Ver informe de " + row.id + " (nueva pestaña)");
-      actions.append(report);
+      actions.append(reportLink(row.id));
     }
     byId("case-rows").append(tr);
   }
@@ -198,6 +202,10 @@ function watchJob(job) {
       if (active || !log.terminado) setTimeout(poll, 750);
       else {
         refreshCases();
+        if (state.estado === "terminado" && state.tipo === "informe") {
+          const link = reportLink(state.caso);
+          byId("job-status").append(" · ", link);
+        }
         if (location.hash === "#/resultados") window.dispatchEvent(new Event("dermadose:resultados"));
       }
     } catch (error) {

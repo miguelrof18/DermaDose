@@ -412,6 +412,22 @@ def test_cli_outputs_auditable_and_machine_readable(case, tmp_path, capsys):
     assert "PatientName" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("quick,report", [(False, False), (True, True)])
+def test_report_generation_is_independent_of_quick_mode(case, tmp_path, monkeypatch, quick, report):
+    from dermadose.salida import informe_pdf
+
+    generated = []
+    def generate(destination, **kwargs):
+        pdf = destination / "informe_dosimetrico.pdf"
+        pdf.write_bytes(b"%PDF-1.7")
+        generated.append(pdf)
+        return pdf
+    monkeypatch.setattr(informe_pdf, "generar_informe", generate)
+    output = run(case[0], case[1], "skin_dose", tmp_path / "output", quick=quick, generate_report=report)
+    assert bool(generated) is report
+    assert ("informe_dosimetrico" in output["files"]) is report
+
+
 def _mesh_equipment(case, tmp_path):
     from shutil import copyfile
     asset = tmp_path / "adult_female.stl"

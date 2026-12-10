@@ -4,6 +4,9 @@ El panel Resultados presenta los casos por mes como barras contiguas. Los meses
 sin casos entre el primero y el último aparecen con cero; se omiten fechas inválidas
 o ausentes. La tabla de dosis sustituye la distribución de PSD y usa todos los casos
 filtrados, independientemente de la página visible.
+La gráfica mensual se dibuja como SVG local, sin cargar Plotly, y permite
+desplazamiento horizontal si hay muchos meses. La tabla también permite
+desplazamiento horizontal en pantallas estrechas.
 
 Por procedimiento se muestran casos, recuentos con PSD y Ka,r válidos, medias en Gy,
 mediana de Ka,r, NRD y cocientes media/NRD y mediana/NRD en porcentaje.

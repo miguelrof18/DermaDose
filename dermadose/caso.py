@@ -436,6 +436,11 @@ def main(argv=None):
     parser.add_argument('--rapido', action='store_true',
                         help='Sin figuras PNG ni informe PDF (posiciones de prueba del visor interactivo; '
                              'el informe se genera al pedirlo)')
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument('--informe', dest='generar_informe', action='store_true', default=None,
+                         help='Generar informe PDF, también en modo rápido')
+    reports.add_argument('--sin-informe', dest='generar_informe', action='store_false',
+                         help='No generar informe PDF')
     parser.add_argument('--sin-base', action='store_true',
                         help='No registrar el caso en la base SQLite (lo usan las variantes del visor interactivo)')
     parser.add_argument('--visor', action='store_true',
@@ -523,7 +528,7 @@ def main(argv=None):
         result = run(Path(audit['rdsr']), effective, 'skin_dose', destination,
                      viewer=args.visor or args.open_viewer or args.visor_interactivo,
                      database=None if args.sin_base else (args.base or folder.resolve().parent/'dermadose.sqlite'),
-                     quick=args.rapido)
+                     quick=args.rapido, generate_report=args.generar_informe)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         if args.visor_interactivo:
             from dermadose.visor_servidor import serve
