@@ -79,9 +79,9 @@ def test_mattress_and_generic_file():
     assert readings["anchura_del_colchon"] == 65 and "colchoneta_bajo_carga" not in readings   # bajo carga: lo calcula el programa
     from dermadose.caso import MATTRESS_LOADED_FRACTION
     assert MATTRESS_LOADED_FRACTION*65 == pytest.approx(39)
-    with pytest.raises(InputError, match="único valor"):
-        to_internal(completo({"table": {"mattress_mm": {"free": 65, "loaded": 39}}}))
-    sin_densidad = completo({}); del sin_densidad["table"]["transmission"]["density_g_cm3"]
+    with pytest.raises(InputError, match="formato de mesa antiguo"):
+        to_internal(completo({"table": {"mattress_mm": 65}}))
+    sin_densidad = completo({}); del sin_densidad["table"]["tabletop"]["density_g_cm3"]
     with pytest.raises(InputError, match="density_g_cm3"):
         to_internal(sin_densidad)
     assert is_simple_profile(json.loads(GENERIC.read_text(encoding="utf8")))
@@ -154,7 +154,9 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     """El perfil de la sala escribe todas las opciones; el núcleo, como objeto con enabled false, sigue apagado."""
     from dermadose.haz.scatter_kernel import parse_settings
     data = json.loads(AZURION.read_text(encoding="utf8"))
-    assert {"model", "thickness_mm", "mattress_density_g_cm3"} <= set(data["table"]["transmission"])
+    assert set(data["table"]["tabletop"]) == {"thickness_mm", "density_g_cm3"}
+    assert set(data["table"]["mattress"]) == {"thickness_mm", "density_g_cm3", "material"}
+    assert set(data["table"]["transmission"]) == {"model"}
     assert {"posture", "phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} <= set(data["patient"])
     assert {"surface_factors", "scatter_kernel", "aluminium_fallback"} <= set(data["dosimetry"])
     internal = to_internal(data, AZURION.parent)

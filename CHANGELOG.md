@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Perfil: la mesa se ordena en tres bloques: `table.tabletop` {`thickness_mm`, `density_g_cm3`}, `table.mattress` {`thickness_mm`, `density_g_cm3`, `material`} y `table.transmission` (solo el `model`, y `t0`, `kvp`, `cu_mm` si se mide). Un perfil con el formato anterior da un error que explica el nuevo. Resultados idénticos.
 - `table.transmission.density_g_cm3`: la densidad de la fibra de carbono del tablero se escribe en el perfil (antes fija en 1,78 g/cm³; obligatoria con el modelo `chr`).
 - `table.mattress_mm` es un único valor, el espesor de la colchoneta sin carga. El espesor bajo el paciente ya no se escribe: el programa lo calcula al colocar al paciente (60 % del libre).
 - Se elimina el modelo de transmisión de mesa `chr_campo` y el campo `table.transmission.field_area_cm2`. Quedan `chr` y `delorenzo`.

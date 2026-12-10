@@ -77,7 +77,7 @@ def test_migracion_de_base_antigua(tmp_path):
 
 
 def test_incertidumbre_perfil_sala():
-    config = {"_profile": {"assumed_fields": ["table.mattress_mm"]}}
+    config = {"_profile": {"assumed_fields": ["table.mattress.density_g_cm3"]}}
     r = budget(config, "maniqui", 0.453)
     assert r["calibracion_medida"] and r["psd_p2_5_gy"] < 0.453 < r["psd_p97_5_gy"]
     sin = budget({"_profile": {"assumed_fields": ["calibration.cf"]}}, "maniqui", 0.453)

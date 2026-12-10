@@ -16,8 +16,18 @@
   "table": {
     "size_mm": [2500, 500, 30],
     "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    "transmission": {"model": "chr", "density_g_cm3": 1.78, "t0": 0.8, "kvp": 70, "cu_mm": 0.4},
-    "mattress_mm": 50
+    "tabletop": {
+      "density_g_cm3": 1.78
+    },
+    "mattress": {
+      "thickness_mm": 50
+    },
+    "transmission": {
+      "model": "chr",
+      "t0": 0.8,
+      "kvp": 70,
+      "cu_mm": 0.4
+    }
   },
   "patient": {
     "posture": "supine_head_first",

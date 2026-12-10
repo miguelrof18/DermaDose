@@ -52,24 +52,29 @@
   "table": {
     "_ayuda": {
       "size_mm": "[largo, ancho, espesor] del tablero (mm).",
-      "transmission": "Transmisión de mesa y colchoneta. model: \"chr\" (por defecto; atenuación en fibra de carbono según la CHR del haz y el camino 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho de DeLorenzo et al. 2018, sin datos de la sala). El modelo chr se ancla de una de dos maneras: t0 medida con haz perpendicular a kvp y cu_mm (kerma sobre la colchoneta con la mesa en el haz / sin ella; ya incluye la colchoneta), o thickness_mm, espesor equivalente de carbono macizo del tablero (3 a 6 mm en tableros comerciales), al que se suma la colchoneta de mattress_mm con mattress_density_g_cm3 (0,05 si falta). density_g_cm3 es la densidad de la fibra de carbono del tablero (1,78 g/cm3, valor de Bayer). Con thickness_mm, ese espesor es también el de la mesa en la geometría. Es el dato que más pesa en la dosis después de la calibración.",
-      "mattress_mm": "Espesor de la colchoneta sin carga (mm); 0 si no hay. El espesor bajo el paciente lo calcula el programa (60 % del libre).",
+      "tabletop": "Tablero de la mesa. thickness_mm: espesor equivalente de carbono macizo (mm; 3 a 6 en tableros comerciales, no el grosor físico del sándwich); es también el espesor de la mesa en la geometría. density_g_cm3: densidad de ese carbono (1,78 g/cm3, valor de Bayer).",
+      "mattress": "Colchoneta. thickness_mm: espesor sin carga (mm; 0 si no hay); el espesor bajo el paciente lo calcula el programa (60 % del libre). density_g_cm3: densidad de la espuma sin comprimir (0,03 a 0,10; 0,05 si falta). material: \"polyurethane\".",
+      "transmission": "Modelo de atenuación de tablero y colchoneta. model: \"chr\" (atenuación según la CHR de cada evento y el camino 1/cos θ, con tabletop y mattress) o \"delorenzo\" (ajuste genérico de haz ancho de DeLorenzo et al. 2018, sin datos de la sala). Si se mide la transmisión con el haz perpendicular, t0 a kvp y cu_mm (kerma sobre la colchoneta con la mesa / sin ella): sustituye a tabletop.thickness_mm y ya incluye la colchoneta. Es el dato que más pesa en la dosis después de la calibración.",
       "readings_to_motion": "Matriz 3x3 que traduce las lecturas de mesa del RDSR en movimientos del tablero. Se mide con python -m dermadose.calibrar_mesa (docs/sistemas_de_referencia.md).",
       "reference": "Isocentro sobre el tablero para unas lecturas conocidas: {\"isocenter_on_table_mm\": [l, -h, -d], \"readings_mm\": [longitudinal, lateral, altura]}, con l lateral con signo, h altura sobre el tablero y d distancia al borde de cabecera. En null se estima suponiendo que el punto diana estaba en el isocentro."
     },
     "size_mm": [2500, 500, 30],
+    "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    "tabletop": {
+      "thickness_mm": null,
+      "density_g_cm3": 1.78
+    },
+    "mattress": {
+      "thickness_mm": 50,
+      "density_g_cm3": null,
+      "material": "polyurethane"
+    },
     "transmission": {
       "model": "chr",
-      "density_g_cm3": 1.78,
       "t0": 0.8,
       "kvp": 70,
-      "cu_mm": 0.4,
-      "thickness_mm": null,
-      "mattress_density_g_cm3": null,
-      "mattress_material": "polyurethane"
+      "cu_mm": 0.4
     },
-    "mattress_mm": 50,
-    "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     "reference": null
   },
   "patient": {
