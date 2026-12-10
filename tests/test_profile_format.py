@@ -158,7 +158,8 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     assert set(data["table"]["mattress"]) == {"thickness_mm", "density_g_cm3", "material"}
     assert set(data["table"]["transmission"]) == {"model"}
     assert {"posture", "phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} <= set(data["patient"])
-    assert {"surface_factors", "scatter_kernel", "aluminium_fallback"} <= set(data["dosimetry"])
+    assert {"surface_factors", "scatter_kernel"} <= set(data["dosimetry"])
+    assert "aluminium_fallback" not in data["dosimetry"]
     internal = to_internal(data, AZURION.parent)
     assert parse_settings(internal) is None
     # Lo que enciende --dispersion-fuera-campo (caso.py): conserva las opciones del perfil.

@@ -35,5 +35,5 @@
     "head_from_head_edge_mm": 0,
     "phantom_anchor": "head"
   },
-  "dosimetry": {"surface_factors": "benmakhlouf_2011", "aluminium_fallback": "nearest_family", "scatter_kernel": false}
+  "dosimetry": {"surface_factors": "benmakhlouf_2011", "scatter_kernel": false}
 }

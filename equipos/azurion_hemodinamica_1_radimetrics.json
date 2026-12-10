@@ -69,7 +69,6 @@
   },
   "dosimetry": {
     "surface_factors": "spectral",
-    "aluminium_fallback": "nearest_family",
     "scatter_kernel": false,
     "_notas": "Radimetrics no reparte la retrodispersión hacia los bordes: scatter_kernel debe seguir en false para la comparación."
   }

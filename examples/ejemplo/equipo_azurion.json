@@ -63,8 +63,7 @@
   },
   "dosimetry": {
     "surface_factors": "spectral",
-    "aluminium_fallback": "nearest_family",
     "scatter_kernel": {"enabled": false, "shape": "exponential_over_r", "margin_mm": 100, "grid_mm": null, "length_cm": null},
-    "_notas": "surface_factors: \"spectral\" (espectro de este tubo, a partir del ánodo y las CHR) o \"benmakhlouf_2011\" (tabla 3 de Benmakhlouf); aluminium_fallback solo actúa con \"benmakhlouf_2011\". scatter_kernel: con \"enabled\": true reparte la retrodispersión hacia los bordes del campo y la piel vecina (opción de investigación; en el caso de demostración baja la PSD un 4,8 %). margin_mm: hasta qué distancia del borde del campo se calcula (0-300 mm); grid_mm (0,5-20 mm) y length_cm (0,2-30 cm, longitud del núcleo) en null los elige el programa. Para activarlo en un solo cálculo sin tocar el perfil: --dispersion-fuera-campo."
+    "_notas": "surface_factors: \"spectral\" (espectro de este tubo, a partir del ánodo y las CHR) o \"benmakhlouf_2011\" (tabla 3 de Benmakhlouf). scatter_kernel: con \"enabled\": true reparte la retrodispersión hacia los bordes del campo y la piel vecina (opción de investigación; en el caso de demostración baja la PSD un 4,8 %). margin_mm: hasta qué distancia del borde del campo se calcula (0-300 mm); grid_mm (0,5-20 mm) y length_cm (0,2-30 cm, longitud del núcleo) en null los elige el programa. Para activarlo en un solo cálculo sin tocar el perfil: --dispersion-fuera-campo."
   }
 }

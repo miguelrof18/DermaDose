@@ -84,4 +84,8 @@ def test_perfil_generico_aluminio():
     from pathlib import Path
     g = json.loads((Path(DATA_DIR)/"perfil_generico.json").read_text())
     assert g["beam"]["fixed_filtration_mm_al"] == 3.1
-    assert g["dosimetry"]["aluminium_fallback"] == "nearest_family"
+    from dermadose.entrada.profile import to_internal
+    assert "aluminium_fallback" not in g["dosimetry"]
+    assert to_internal(g)["surface_factors"]["aluminium_fallback"] == "nearest_family"
+    g["dosimetry"]["aluminium_fallback"] = "none"
+    assert to_internal(g)["surface_factors"]["aluminium_fallback"] == "nearest_family"
