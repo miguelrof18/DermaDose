@@ -39,6 +39,10 @@ class ExampleError(ValueError):
     pass
 
 
+# Espesor de la colchoneta bajo el paciente: el 60 % del espesor sin carga (compresión del 40 % de la
+# espuma bajo la espalda; supuesto). La atenuación no cambia al comprimirse: la masa por área es la misma.
+MATTRESS_LOADED_FRACTION = 0.6
+
 def read_json(path):
     data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
     if not isinstance(data, dict):
@@ -240,16 +244,17 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
     def mattress():
         nonlocal pad_mm
         # Never asked at run time: the mattress belongs to the equipment profile
-        # (table.mattress_mm.loaded, or .free with the 60 % estimate);
+        # (table.mattress_mm, its unloaded thickness; under the patient it is MATTRESS_LOADED_FRACTION of it);
         # --espesor-colchoneta-mm only overrides it for one run.
         source = 'explicit'
         if pad_mm is None and readings.get('colchoneta_bajo_carga') is not None:
             pad_mm, source = float(readings['colchoneta_bajo_carga']), 'equipment_profile_loaded_mattress'
         if pad_mm is None and readings.get('anchura_del_colchon') is not None:
-            pad_mm, source = 0.6*float(readings['anchura_del_colchon']), 'estimated_60_percent_of_unloaded_mattress'
+            pad_mm = MATTRESS_LOADED_FRACTION*float(readings['anchura_del_colchon'])
+            source = 'computed_60_percent_of_unloaded_mattress'
         if pad_mm is None or not math.isfinite(float(pad_mm)) or float(pad_mm) < 0:
             raise ExampleError('Falta el espesor de la colchoneta en el perfil del equipo: añada '
-                               'table.mattress_mm.loaded (bajo carga, en mm; 0 sin colchoneta) o use '
+                               'table.mattress_mm (espesor sin carga, en mm; 0 sin colchoneta) o use '
                                '--espesor-colchoneta-mm.')
         return float(pad_mm), source
 

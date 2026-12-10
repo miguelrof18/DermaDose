@@ -1,11 +1,4 @@
 {
-  "_instrucciones": [
-    "Plantilla de perfil de equipo de DermaDose. Copie este fichero con el nombre de la sala (por ejemplo equipos/hemodinamica_2.json) y sustituya los valores por los de su equipo.",
-    "Un campo en null, o borrado, toma el valor por defecto del perfil genérico (dermadose/data/perfil_generico.json). Los valores de esta plantilla son esos mismos valores por defecto.",
-    "Cada dato puede escribirse con su origen: {\"value\": 810, \"source\": \"manual del equipo\"}. Sin \"source\" se considera supuesto y se avisa en los resultados.",
-    "Las claves que empiezan por \"_\" son notas: el programa las ignora y pueden borrarse.",
-    "Comprobar el perfil: python -m dermadose.perfil equipos/hemodinamica_2.json   Guía completa: docs/perfil_equipo.md"
-  ],
   "device": {
     "_ayuda": {
       "name": "Nombre de la sala; aparece en los resultados.",
@@ -22,19 +15,19 @@
   },
   "geometry": {
     "_ayuda": {
-      "source_to_isocenter_mm": "Distancia foco–isocentro (mm). Manual o DCM 113748 de un RDSR. Respaldo si el RDSR no la da.",
+      "source_to_isocenter_mm": "Opcional. Las distancias foco–isocentro, foco–detector y foco–punto de referencia se leen de cada evento del RDSR (DCM 113748, 113750 y 113737). Ponla (mm) solo si los RDSR del equipo no la traen.",
       "reference_point_from_isocenter_mm": "Distancia del punto de referencia (donde el equipo da Ka,r) al isocentro, hacia el foco (mm). Casi siempre 150 (IEC 60601-2-43).",
       "field_size_at": "Plano en el que el RDSR da el tamaño del campo: \"detector\" o \"isocenter\" (declaración de conformidad DICOM).",
       "collimation": "Forma del colimador: \"rectangular\" o \"circular\".",
       "angle_signs": "[1, 1] si un ángulo primario positivo es oblicua anterior izquierda y uno secundario positivo es craneal (convenio DICOM); -1 en el que vaya al revés.",
-      "source_to_detector_mm": "Distancia foco–detector de respaldo (mm); cada evento usa la del RDSR (DCM 113750)."
+      "source_to_detector_mm": "Opcional, como source_to_isocenter_mm: solo si los RDSR no traen DCM 113750 (mm)."
     },
-    "source_to_isocenter_mm": 750,
+    "source_to_isocenter_mm": null,
     "reference_point_from_isocenter_mm": 150,
     "field_size_at": "detector",
     "collimation": "rectangular",
     "angle_signs": [1, 1],
-    "source_to_detector_mm": 1200
+    "source_to_detector_mm": null
   },
   "beam": {
     "_ayuda": {
@@ -59,23 +52,23 @@
   "table": {
     "_ayuda": {
       "size_mm": "[largo, ancho, espesor] del tablero (mm).",
-      "transmission": "Transmisión de mesa y colchoneta. model: \"chr\" (por defecto; atenuación en fibra de carbono según la CHR del haz y el camino 1/cos θ), \"delorenzo\" (ajuste genérico de haz ancho de DeLorenzo et al. 2018, sin datos de la sala) o \"chr_campo\" (chr × factor de área de DeLorenzo normalizado a field_area_cm2). El modelo chr se ancla de una de dos maneras: t0 medida con haz perpendicular a kvp y cu_mm (kerma sobre la colchoneta con la mesa en el haz / sin ella; ya incluye la colchoneta), o thickness_mm, espesor equivalente de carbono macizo del tablero (3 a 6 mm en tableros comerciales), al que se suma la colchoneta de mattress_mm.free con mattress_density_g_cm3 (0,05 si falta). Con thickness_mm, ese espesor es también el de la mesa en la geometría. Es el dato que más pesa en la dosis después de la calibración.",
-      "mattress_mm": "Espesor de la colchoneta libre (free) y comprimida bajo el paciente (loaded), en mm. Escriba los dos.",
+      "transmission": "Transmisión de mesa y colchoneta. model: \"chr\" (por defecto; atenuación en fibra de carbono según la CHR del haz y el camino 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho de DeLorenzo et al. 2018, sin datos de la sala). El modelo chr se ancla de una de dos maneras: t0 medida con haz perpendicular a kvp y cu_mm (kerma sobre la colchoneta con la mesa en el haz / sin ella; ya incluye la colchoneta), o thickness_mm, espesor equivalente de carbono macizo del tablero (3 a 6 mm en tableros comerciales), al que se suma la colchoneta de mattress_mm con mattress_density_g_cm3 (0,05 si falta). density_g_cm3 es la densidad de la fibra de carbono del tablero (1,78 g/cm3, valor de Bayer). Con thickness_mm, ese espesor es también el de la mesa en la geometría. Es el dato que más pesa en la dosis después de la calibración.",
+      "mattress_mm": "Espesor de la colchoneta sin carga (mm); 0 si no hay. El espesor bajo el paciente lo calcula el programa (60 % del libre).",
       "readings_to_motion": "Matriz 3x3 que traduce las lecturas de mesa del RDSR en movimientos del tablero. Se mide con python -m dermadose.calibrar_mesa (docs/sistemas_de_referencia.md).",
       "reference": "Isocentro sobre el tablero para unas lecturas conocidas: {\"isocenter_on_table_mm\": [l, -h, -d], \"readings_mm\": [longitudinal, lateral, altura]}, con l lateral con signo, h altura sobre el tablero y d distancia al borde de cabecera. En null se estima suponiendo que el punto diana estaba en el isocentro."
     },
     "size_mm": [2500, 500, 30],
     "transmission": {
       "model": "chr",
+      "density_g_cm3": 1.78,
       "t0": 0.8,
       "kvp": 70,
       "cu_mm": 0.4,
       "thickness_mm": null,
       "mattress_density_g_cm3": null,
-      "mattress_material": "polyurethane",
-      "field_area_cm2": 300
+      "mattress_material": "polyurethane"
     },
-    "mattress_mm": {"free": 50, "loaded": 30},
+    "mattress_mm": 50,
     "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     "reference": null
   },

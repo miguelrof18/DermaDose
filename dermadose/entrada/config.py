@@ -162,9 +162,10 @@ class Equipment:
             if len(g["table_origin_mm"]) != 3 or not np.all(np.isfinite(g["table_origin_mm"])):
                 raise InputError("Origen de mesa inválido.")
         for key in ("source_to_isocenter_mm", "source_to_detector_mm", "source_to_irp_mm"):
-            if not math.isfinite(float(g[key])) or float(g[key]) <= 0:
+            if g[key] is not None and (not math.isfinite(float(g[key])) or float(g[key]) <= 0):   # None: solo del RDSR
                 raise InputError(f"Geometría: {key} inválida.")
-        if g["source_to_detector_mm"] <= g["source_to_isocenter_mm"]:
+        if None not in (g["source_to_detector_mm"], g["source_to_isocenter_mm"]) and \
+                g["source_to_detector_mm"] <= g["source_to_isocenter_mm"]:
             raise InputError("SID debe superar la distancia fuente-isocentro.")
         if not math.isfinite(float(g.get("table_plane_z_mm", 0))) or not all(
                 math.isfinite(float(g[k])) and float(g[k]) > 0 for k in ("table_half_width_mm", "table_half_length_mm")):

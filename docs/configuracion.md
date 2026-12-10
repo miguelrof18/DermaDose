@@ -24,7 +24,7 @@ Para usar las dimensiones medidas del tablero de Hemodinámica 1 y completar la 
 | `manufacturer`, `model` | Fabricante y modelo de equipo que representa el perfil. |
 | `validation_status` | Estado de caracterización o validación declarado. Los perfiles publicados son de investigación o simulación. |
 | `dose_medium` | Medio de la dosis calculada, `water` o `skin` según el modelo. |
-| `geometry.source_to_isocenter_mm`, `source_to_detector_mm`, `source_to_irp_mm` | Distancias de referencia desde el foco al isocentro, detector y punto de referencia intervencionista, respectivamente. La geometría efectiva por evento se obtiene del RDSR según las reglas del perfil. |
+| `geometry.source_to_isocenter_mm`, `source_to_detector_mm`, `source_to_irp_mm` | Distancias de referencia desde el foco al isocentro, detector y punto de referencia intervencionista, respectivamente. Se leen de cada evento del RDSR; en el perfil son opcionales y solo se usan si un evento no las trae (si falta en ambos, el cálculo se detiene con un error que lo dice). |
 | `geometry.field_reference` | Plano de referencia de las dimensiones del campo, detector o isocentro. |
 | `geometry.primary_sign`, `secondary_sign` | Signos de los ángulos del arco en la convención interna. |
 | `geometry.rotation_order` | Orden de aplicación de los giros primario y secundario. |

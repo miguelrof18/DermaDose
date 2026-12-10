@@ -137,7 +137,10 @@ def test_constant_bsf_needs_a_declared_length(tmp_path):
     assert result.summary['scatter_kernel']['length_cm_range'] == [4., 4.]
 
 
+from perfiles_prueba import completo
+
+
 def test_profile_switch_reaches_the_engine():
-    internal = to_internal({'dosimetry': {'surface_factors': 'benmakhlouf_2011', 'scatter_kernel': True}}, ROOT)
+    internal = to_internal(completo({'dosimetry': {'surface_factors': 'benmakhlouf_2011', 'scatter_kernel': True}}), ROOT)
     assert internal['scatter_kernel'] is True
-    assert 'scatter_kernel' not in to_internal({}, ROOT)
+    assert 'scatter_kernel' not in to_internal(completo({}), ROOT)

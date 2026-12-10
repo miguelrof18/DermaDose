@@ -28,7 +28,7 @@ cada campo, con qué se rellena y qué pasa si falta: [docs/perfil_equipo.md](..
 ## Usarlo en un caso
 
 Copie el perfil entero a la carpeta del caso, junto al RDSR. Cada perfil es completo
-e independiente (`"extends": "none"`): no depende de ningún otro fichero y funciona
-en cualquier carpeta. Para otra sala, u otra configuración de la misma, cree un perfil
-nuevo copiando uno completo o partiendo de `plantilla_equipo.json`; no lo haga heredar
-de otro perfil.
+e independiente: no depende de ningún otro fichero y funciona en cualquier carpeta.
+Para otra sala, u otra configuración de la misma, cree un perfil nuevo copiando uno
+completo o partiendo de `plantilla_equipo.json`. Compruébelo con
+`python -m dermadose.perfil <perfil.json>`.

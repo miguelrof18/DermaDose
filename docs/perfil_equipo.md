@@ -2,20 +2,19 @@
 
 Un fichero JSON por angiógrafo y uso, con siete bloques. Cada perfil es completo e
 independiente: si una misma sala necesita dos configuraciones (por ejemplo, la de la
-sala y la que emula Radimetrics), se escriben dos perfiles enteros, sin que uno herede
-del otro, de modo que un cambio en uno no altera el otro. Los perfiles de `equipos/`
-llevan `"extends": "none"` y escriben todos los campos. Ningún campo es obligatorio:
-en un perfil sin `"extends"`, lo que falte se toma del perfil genérico sintético
-(`dermadose/data/perfil_generico.json`). Los resultados avisan de cada dato supuesto.
+sala y la que emula Radimetrics), se escriben dos perfiles enteros. Un perfil nunca
+toma datos de otro ni del perfil genérico: lo que el cálculo necesita tiene que estar
+escrito, y si falta algo el programa se detiene y dice qué campo es. Los campos que
+pueden faltar son los marcados como opcionales en la tabla (por ejemplo, las distancias
+del foco, que se leen del RDSR, o `table.reference`, que se estima). Los resultados
+avisan de cada dato supuesto.
 
 Un valor se puede escribir tal cual (`810`) o con su origen
 (`{"value": 810, "source": "manual del equipo"}`). Sin `source`, el programa lo
 trata como supuesto y lo lista en `configuration_warnings`.
 
 Un campo en `null` equivale a no escribirlo. Las claves que empiezan por `_`
-(por ejemplo `_ayuda`) son notas y se ignoran. Un subcampo que falte dentro de
-`mattress_mm` o `transmission` se toma del perfil genérico, no de los demás
-subcampos: escriba los dos espesores de la colchoneta.
+(por ejemplo `_ayuda`) son notas y se ignoran. Escriba todos los subcampos de `transmission`.
 
 Perfiles en [`equipos/`](../equipos): `azurion_hemodinamica_1.json` (ejemplo
 completo, con el origen de cada dato) y `plantilla_equipo.json` (todos los
@@ -25,12 +24,12 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 |---|---|---|---|
 | `device` | `name`, `manufacturer`, `model`, `notes` | Identificación; el cálculo no depende de la marca. | Equipo genérico |
 | | `institution` | Centro y servicio; primera línea de la cabecera del informe PDF. | «Servicio de Radiofísica Hospitalaria y Protección Radiológica» |
-| `geometry` | `source_to_isocenter_mm` | Distancia foco–isocentro (respaldo de DCM 113748). | 750 |
+| `geometry` | `source_to_isocenter_mm` | Opcional. Las distancias foco–isocentro, foco–detector y foco–punto de referencia se leen de cada evento del RDSR (DCM 113748, 113750 y 113737); solo se ponen aquí si los RDSR del equipo no las traen. | Del RDSR |
 | | `reference_point_from_isocenter_mm` | Punto de referencia de Ka,r medido desde el isocentro hacia el foco. | 150 (IEC 60601-2-43) |
 | | `field_size_at` | `detector` o `isocenter`: dónde da el RDSR el tamaño del campo. | `detector` |
 | | `collimation` | `rectangular` o `circular`. | `rectangular` |
 | | `angle_signs` | `[±1, ±1]`: signo de los ángulos primario y secundario frente al convenio DICOM (+1: detector a la izquierda del paciente y hacia la cabecera). | `[1, 1]` |
-| | `source_to_detector_mm` | Respaldo si el RDSR no da DCM 113750. | 1200 |
+| | `source_to_detector_mm` | Opcional, como la anterior (DCM 113750). | Del RDSR |
 | `beam` | `anode_angle_deg` | Ángulo del ánodo, de la placa del tubo o del manual de servicio. No se ajusta. | 12 |
 | | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae (con SpekPy y el ángulo, o con las CHR de la tabla 3 de Benmakhlouf); si no, 2,5 |
 | | `al_with_cu_filter_mm` | Al que el equipo añade con cada filtro de Cu. | 0 |
@@ -41,8 +40,8 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m dermadose.calibrar_mesa` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
 | | `reference` | `{isocenter_on_table_mm, readings_mm}`: el isocentro en el tablero para unas lecturas. | Se estima (técnica isocéntrica) |
 | | `aluminium_fallback` (bloque `dosimetry`) | Con `benmakhlouf_2011`: `nearest_family` usa la familia de Al más próxima que cubra el cobre del evento si el Al fijo más el del RDSR no está tabulado; `none` rechaza el evento. | `nearest_family` en el perfil genérico |
-| | `transmission` | `model` elige el modelo de transmisión de mesa y colchoneta: `chr` (por defecto) atenuación exponencial en carbono según la CHR del haz y el camino 1/cos θ, anclada en `{t0, kvp, cu_mm}` o, en su lugar, `thickness_mm` (tablero) con la colchoneta de `mattress_mm.free` y `mattress_density_g_cm3`; `delorenzo` ajuste genérico de haz ancho de DeLorenzo et al. (2018), que depende de kV, Cu, área del campo en la piel y ángulo, sin parámetros de la sala; `chr_campo` el modelo `chr` multiplicado por el factor de área de DeLorenzo normalizado a `field_area_cm2` (área del campo con el que se midió `t0`; 300 cm² si falta). Una `t0` medida sobre la colchoneta ya la incluye. | `chr`, 0,80 a 70 kV y 0,4 mm Cu |
-| | `mattress_mm` | `{free, loaded}`: colchoneta libre y bajo carga. | 50 y 30 |
+| | `transmission` | `model` elige el modelo de transmisión de mesa y colchoneta: `chr` (por defecto) atenuación exponencial en carbono según la CHR del haz y el camino 1/cos θ, anclada en `{t0, kvp, cu_mm}` o, en su lugar, `thickness_mm` (tablero) de densidad `density_g_cm3` (fibra de carbono; 1,78 g/cm³ es el valor de Bayer), con la colchoneta de `mattress_mm` y `mattress_density_g_cm3`; `delorenzo` ajuste genérico de haz ancho de DeLorenzo et al. (2018), que depende de kV, Cu, área del campo en la piel y ángulo, sin parámetros de la sala. Una `t0` medida sobre la colchoneta ya la incluye. | `chr`, 0,80 a 70 kV y 0,4 mm Cu |
+| | `mattress_mm` | Espesor de la colchoneta sin carga (mm; 0 si no hay). Se usa para su atenuación; el espesor bajo el paciente, que coloca la piel, lo calcula el programa como el 60 % de este (compresión del 40 %, supuesta). | 50 |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
 | | `phantom_anchor` | Parte del maniquí ICRP que se alinea con el borde de cabecera: `head` (vértice de la cabeza, a `head_from_head_edge_mm`) o `shoulders` (parte superior de los hombros, a `shoulders_from_head_edge_mm`, como Radimetrics). Con los pies primero, siempre los pies. | `head` |

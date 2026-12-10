@@ -1,11 +1,4 @@
 {
-  "_instrucciones": [
-    "Perfil independiente y completo: no hereda de ningún otro (\"extends\": \"none\"). Para otra sala, u otro uso de esta, cree un perfil nuevo a partir de equipos/plantilla_equipo.json o copiando este entero. Las claves que empiezan por \"_\" son notas: el programa las ignora.",
-    "Cada dato lleva su origen ({\"value\": ..., \"source\": ...}); sin \"source\" se considera supuesto y se avisa en los resultados.",
-    "Guía de cada campo: equipos/plantilla_equipo.json y docs/perfil_equipo.md.",
-    "Comprobar el perfil: python -m dermadose.perfil equipos/azurion_hemodinamica_1.json"
-  ],
-  "extends": "none",
   "device": {
     "name": "Azurion Hemodinámica 1",
     "manufacturer": "Philips",
@@ -13,12 +6,10 @@
     "notes": "Tubo MRC 200 0407 en carcasa ROT-GS1004. Datos de Caracterizacion_Azurion.xlsx y del perfil de investigación azurion_benmakhlouf_spekpy.json."
   },
   "geometry": {
-    "source_to_isocenter_mm": {"value": 810, "source": "Philips, datos del producto; coincide con DCM 113748 de los RDSR"},
     "reference_point_from_isocenter_mm": {"value": 150, "source": "IEC 60601-2-43; foco–IRP 660 mm en los RDSR (DCM 113737)"},
     "field_size_at": "detector",
     "collimation": "rectangular",
-    "angle_signs": [1, 1],
-    "source_to_detector_mm": {"value": 1044.3, "source": "respaldo; cada evento usa DCM 113750"}
+    "angle_signs": [1, 1]
   },
   "beam": {
     "anode_angle_deg": {"value": 11, "source": "MRC 200 0407, documentación de servicio"},
@@ -51,26 +42,20 @@
       "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
     },
     "transmission": {
-      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ), \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala) o \"chr_campo\" (chr × factor de área de DeLorenzo normalizado a field_area_cm2). Anclaje del modelo chr: thickness_mm (espesor de carbono, con la colchoneta de mattress_mm.free a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
+      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala). Anclaje del modelo chr: thickness_mm (espesor de carbono a density_g_cm3, con la colchoneta de mattress_mm a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
       "model": "chr",
       "thickness_mm": {
         "value": 4,
         "source": "Espesor equivalente de carbono macizo (1,78 g/cm3) del tablero en sándwich de 30 mm; supuesto, coherente con los equivalentes de 0,3-1 mm Al que declaran los fabricantes. T0 depende de la CHR de cada evento (ec. de docs/configuracion.md)"
       },
+      "density_g_cm3": {"value": 1.78, "source": "Valor de Bayer para tableros de fibra de carbono (Radimetrics); supuesto, no medido en esta mesa"},
       "mattress_density_g_cm3": {
         "value": 0.05,
         "source": "Supuesta, no medida: espuma de poliuretano sin comprimir (0,03 a 0,10 g/cm3 en estos productos)"
       },
-      "mattress_material": "polyurethane",
-      "field_area_cm2": {"value": 300, "source": "Área de referencia del factor de campo; solo se usa con model \"chr_campo\""}
+      "mattress_material": "polyurethane"
     },
-    "mattress_mm": {
-      "free": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"},
-      "loaded": {
-        "value": 39,
-        "source": "Supuesto, no medido: compresión del 40 % de los 65 mm bajo la espalda del paciente (0,6 × 65 mm)"
-      }
-    }
+    "mattress_mm": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"}
   },
   "patient": {
     "posture": "supine_head_first",

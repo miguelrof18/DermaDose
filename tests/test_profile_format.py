@@ -7,14 +7,16 @@ from dermadose.entrada.config import Factor
 from dermadose.domain import InputError
 from dermadose.entrada.profile import GENERIC, is_simple_profile, to_internal
 
+from perfiles_prueba import completo
+
 ROOT = Path(__file__).resolve().parents[1]
 AZURION = ROOT/"equipos"/"azurion_hemodinamica_1.json"
 
 
 def test_empty_profile_is_the_generic_one():
-    internal = to_internal({"extends": "generico"})
-    assert internal["geometry"]["source_to_isocenter_mm"] == 750
-    assert internal["geometry"]["source_to_irp_mm"] == 600
+    internal = to_internal(json.loads(GENERIC.read_text(encoding="utf8")))
+    assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
+    assert internal["geometry"]["source_to_irp_mm"] is None
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
     assert internal["factors"]["cf"]["value"] == 1.0
     assert "calibration.cf" in internal["_profile"]["assumed_fields"]
@@ -26,7 +28,7 @@ def test_azurion_profile_matches_internal_profile():
     assert is_simple_profile(data)
     new = to_internal(data, AZURION.parent)
     old = json.loads((ROOT/"tests"/"data"/"equipos_internos"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf8"))
-    for key in ("source_to_isocenter_mm", "source_to_irp_mm", "field_reference", "collimation_shape"):
+    for key in ("field_reference", "collimation_shape"):
         assert new["geometry"][key] == old["geometry"][key]
     tc = new["geometry"]["table_calibration"]
     old_tc = json.loads((ROOT/"tests"/"data"/"mesa_formato_antiguo.json").read_text(encoding="utf8"))
@@ -43,8 +45,8 @@ def test_azurion_profile_matches_internal_profile():
 
 
 def test_bare_numbers_values_and_lists():
-    internal = to_internal({"calibration": {"cf": [{"kvp": 70, "cf": 1.02}, {"kvp": 100, "cf": 1.05}]},
-                            "geometry": {"source_to_isocenter_mm": {"value": 800, "source": "manual"}}})
+    internal = to_internal(completo({"calibration": {"cf": [{"kvp": 70, "cf": 1.02}, {"kvp": 100, "cf": 1.05}]},
+                                     "geometry": {"source_to_isocenter_mm": {"value": 800, "source": "manual"}}}))
     f = Factor.from_dict("cf", internal["factors"]["cf"])
     assert float(f.evaluate(kvp=85.)) == pytest.approx(1.035)
     assert internal["geometry"]["source_to_isocenter_mm"] == 800
@@ -57,10 +59,16 @@ def test_errors_are_explicit():
     with pytest.raises(InputError, match="campos desconocidos"):
         to_internal({"geometry": {"sod": 750}})
     with pytest.raises(InputError, match="collimation"):
-        to_internal({"geometry": {"collimation": "hexagonal"}})
+        to_internal(completo({"geometry": {"collimation": "hexagonal"}}))
     # Spectral tables that cannot be found or built (no SpekPy here) do not stop the run.
-    internal = to_internal({"beam": {"anode_angle_deg": 7, "fixed_filtration_mm_al": 3.3},
-                            "dosimetry": {"surface_factors": "spectral"}})
+    internal = to_internal(completo({"beam": {"anode_angle_deg": 7, "fixed_filtration_mm_al": 3.3, "al_with_cu_filter_mm": 0},
+                                     "dosimetry": {"surface_factors": "spectral"}}))
+    # Sin herencia: un perfil al que le falta un campo necesario se rechaza y dice cuál.
+    sin_cf = completo({}); del sin_cf["calibration"]["cf"]
+    with pytest.raises(InputError, match="falta el campo calibration.cf"):
+        to_internal(sin_cf)
+    with pytest.raises(InputError, match="extends"):
+        to_internal(completo({"extends": "generico"}))
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
     assert any("tablas espectrales" in w for w in internal["_profile"]["warnings"])
 
@@ -68,7 +76,14 @@ def test_errors_are_explicit():
 def test_mattress_and_generic_file():
     internal = to_internal(json.loads(AZURION.read_text(encoding="utf8")), AZURION.parent)
     readings = internal["geometry"]["table_calibration"]["radimetrics"]["other_readings_mm"]
-    assert readings["colchoneta_bajo_carga"] == 39 and readings["anchura_del_colchon"] == 65
+    assert readings["anchura_del_colchon"] == 65 and "colchoneta_bajo_carga" not in readings   # bajo carga: lo calcula el programa
+    from dermadose.caso import MATTRESS_LOADED_FRACTION
+    assert MATTRESS_LOADED_FRACTION*65 == pytest.approx(39)
+    with pytest.raises(InputError, match="único valor"):
+        to_internal(completo({"table": {"mattress_mm": {"free": 65, "loaded": 39}}}))
+    sin_densidad = completo({}); del sin_densidad["table"]["transmission"]["density_g_cm3"]
+    with pytest.raises(InputError, match="density_g_cm3"):
+        to_internal(sin_densidad)
     assert is_simple_profile(json.loads(GENERIC.read_text(encoding="utf8")))
 
 
@@ -76,14 +91,17 @@ TEMPLATE = ROOT/"equipos"/"plantilla_equipo.json"
 
 
 def test_template_loads_and_equals_the_generic_profile():
-    """The template's values are the defaults: null fields and "_" notes are ignored."""
+    """La plantilla se rellena: sin el Al fijo (ni CHR) no se puede usar; rellena, coincide con el genérico."""
     data = json.loads(TEMPLATE.read_text(encoding="utf8"))
-    data["device"] = {}          # only the placeholders of the name differ
+    with pytest.raises(InputError, match="falta el campo beam.fixed_filtration_mm_al"):
+        to_internal(data, TEMPLATE.parent)
+    data["device"] = {"name": "Equipo genérico"}
+    data["beam"].update(anode_angle_deg=12, fixed_filtration_mm_al=3.1)
+    data["dosimetry"]["surface_factors"] = "benmakhlouf_2011"
     template = to_internal(data, TEMPLATE.parent)
-    generic = to_internal({"extends": "generico"})
+    generic = to_internal(json.loads(GENERIC.read_text(encoding="utf8")))
     for block in ("geometry", "factors", "surface_factors", "table_attenuation"):
         assert template.get(block) == generic.get(block), block
-    assert template["_profile"]["beam_characterization"]["fixed_filtration_mm_al"] == 3.1
 
 
 def test_template_documents_every_field():
@@ -96,9 +114,9 @@ def test_template_documents_every_field():
 
 
 def test_null_fields_and_notes_inside_blocks_are_ignored():
-    with_notes = to_internal({"geometry": {"_ayuda": {"x": "nota"}, "source_to_isocenter_mm": None,
-                                           "collimation": "circular"}})
-    assert with_notes["geometry"]["source_to_isocenter_mm"] == 750
+    with_notes = to_internal(completo({"geometry": {"_ayuda": {"x": "nota"}, "source_to_isocenter_mm": None,
+                                                    "collimation": "circular"}}))
+    assert with_notes["geometry"]["source_to_isocenter_mm"] is None
     assert with_notes["geometry"]["collimation_shape"] == "circular"
     with pytest.raises(InputError, match="campos desconocidos"):
         to_internal({"geometry": {"collimaton": "circular"}})
@@ -122,21 +140,21 @@ def test_radimetrics_emulation_profile():
     assert table["phantom_anchor"] == "shoulders"
     assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
-    assert readings["shoulder_to_head"] == 400 and readings["colchoneta_bajo_carga"] == 0
+    assert readings["shoulder_to_head"] == 400 and readings["anchura_del_colchon"] == 0
     assert internal["factors"]["cf"]["value"] == 1.0
-    assert internal["geometry"]["source_to_isocenter_mm"] == 810       # heredado de la sala
+    assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
 
 def test_phantom_anchor_is_checked():
     with pytest.raises(InputError, match="phantom_anchor"):
-        to_internal({"extends": "generico", "patient": {"phantom_anchor": "pies"}})
+        to_internal(completo({"patient": {"phantom_anchor": "pies"}}))
 
 
 def test_room_profile_lists_every_option_and_keeps_kernel_off():
     """El perfil de la sala escribe todas las opciones; el núcleo, como objeto con enabled false, sigue apagado."""
     from dermadose.haz.scatter_kernel import parse_settings
     data = json.loads(AZURION.read_text(encoding="utf8"))
-    assert {"model", "thickness_mm", "mattress_density_g_cm3", "field_area_cm2"} <= set(data["table"]["transmission"])
+    assert {"model", "thickness_mm", "mattress_density_g_cm3"} <= set(data["table"]["transmission"])
     assert {"posture", "phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} <= set(data["patient"])
     assert {"surface_factors", "scatter_kernel", "aluminium_fallback"} <= set(data["dosimetry"])
     internal = to_internal(data, AZURION.parent)
@@ -154,7 +172,7 @@ def test_distributed_profiles_are_standalone(tmp_path):
     assert len(files) == 4
     for f in files:
         data = json.loads(f.read_text(encoding="utf8"))
-        assert data.get("extends") == "none", f.name
+        assert "extends" not in data and "_instrucciones" not in data, f.name
         copy = tmp_path/f.name
         copy.write_text(f.read_text(encoding="utf8"), encoding="utf8")
         assert to_internal(json.loads(copy.read_text(encoding="utf8")), tmp_path)["validation_status"]
@@ -162,5 +180,5 @@ def test_distributed_profiles_are_standalone(tmp_path):
     for a, b in (("azurion_hemodinamica_1.json", "equipo_azurion.json"),
                  ("azurion_hemodinamica_1_radimetrics.json", "equipo_azurion_radimetrics.json")):
         assert (ROOT/"equipos"/a).read_text(encoding="utf8") == (ROOT/"examples"/"ejemplo"/b).read_text(encoding="utf8")
-    with pytest.raises(InputError, match="completos e independientes"):
+    with pytest.raises(InputError, match="completo e independiente"):
         to_internal({"extends": "no_existe.json"}, tmp_path)

@@ -6,20 +6,18 @@
     "notes": "Valores sintéticos: sirven para un mapa plausible y para probar el programa, no para una dosis absoluta."
   },
   "geometry": {
-    "source_to_isocenter_mm": 750,
     "reference_point_from_isocenter_mm": 150,
     "field_size_at": "detector",
     "collimation": "rectangular",
-    "angle_signs": [1, 1],
-    "source_to_detector_mm": 1200
+    "angle_signs": [1, 1]
   },
   "beam": {"anode_angle_deg": 12, "fixed_filtration_mm_al": 3.1, "al_with_cu_filter_mm": 0},
   "calibration": {"cf": 1.0},
   "table": {
     "size_mm": [2500, 500, 30],
     "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    "transmission": {"model": "chr", "t0": 0.8, "kvp": 70, "cu_mm": 0.4, "field_area_cm2": 300},
-    "mattress_mm": {"free": 50, "loaded": 30}
+    "transmission": {"model": "chr", "density_g_cm3": 1.78, "t0": 0.8, "kvp": 70, "cu_mm": 0.4},
+    "mattress_mm": 50
   },
   "patient": {
     "posture": "supine_head_first",
