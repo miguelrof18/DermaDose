@@ -2,7 +2,7 @@
 
 const reportFields = {
   paciente: "Paciente", sexo: "Sexo", edad: "Edad (años)", peso: "Peso (kg)", talla: "Talla (cm)",
-  procedimiento: "Procedimiento", nrd: "Nivel de referencia", region: "Región", medico: "Médico",
+  procedimiento: "Procedimiento", region: "Región", medico: "Médico",
   sala: "Sala", centro: "Centro"
 };
 const calculationFields = {
@@ -39,14 +39,53 @@ function field(parent, label, name, value = "", options = {}) {
 }
 
 function formValues(container) {
-  return Object.fromEntries(Array.from(container.querySelectorAll("[name]")).map(input =>
+  return Object.fromEntries(Array.from(container.querySelectorAll("[name]:not([name=''])")).map(input =>
     [input.name, input.type === "checkbox" ? input.checked : input.value]));
 }
 
+const procedures = [
+  "Coronariografía diagnóstica",
+  "Intervención coronaria percutánea (ICP)",
+  "Coronariografía e intervención coronaria percutánea (ICP)",
+  "Intervención coronaria percutánea primaria (ICP primaria)",
+  "Intervención coronaria percutánea de oclusión crónica total (ICP de OCT)",
+  "Cateterismo cardíaco derecho",
+  "Cateterismo cardíaco izquierdo",
+  "Cateterismo cardíaco derecho e izquierdo",
+  "Implante valvular aórtico transcatéter (TAVI)",
+  "Reparación mitral transcatéter borde a borde (TEER mitral)",
+  "Reparación tricuspídea transcatéter borde a borde (TEER tricuspídea)",
+  "Valvuloplastia aórtica con balón",
+  "Valvuloplastia mitral con balón",
+  "Cierre percutáneo de la orejuela izquierda",
+  "Cierre percutáneo de foramen oval permeable (FOP)",
+  "Cierre percutáneo de comunicación interauricular (CIA)",
+  "Cierre percutáneo de comunicación interventricular (CIV)",
+  "Cierre percutáneo de fuga paravalvular"
+];
+
 function reportForm(container, data = {}, suggestions = {}) {
   for (const [key, label] of Object.entries(reportFields)) {
-    const choices = {sexo: [["", suggestions.sexo ? "RDSR: " + suggestions.sexo : "Sin indicar"], ["H", "H"], ["M", "M"]],
-      nrd: [["", "Deducir del procedimiento"], ["coronariografía", "Coronariografía"], ["ICP", "ICP"]]}[key];
+    if (key === "procedimiento") {
+      const current = data[key] || "";
+      const choices = [["", suggestions[key] ? "RDSR: " + suggestions[key] : "Seleccione un procedimiento"],
+        ...procedures.map(procedure => [procedure, procedure])];
+      if (current && !procedures.includes(current)) choices.push([current, current]);
+      choices.push(["__otro__", "Otro procedimiento…"]);
+      const select = field(container, label, "", current, {choices});
+      const custom = field(container, "Especificar procedimiento", key, current);
+      custom.parentElement.hidden = true;
+      select.addEventListener("change", () => {
+        const other = select.value === "__otro__";
+        custom.parentElement.hidden = !other;
+        custom.value = other ? "" : select.value;
+        if (other) custom.focus();
+      });
+      continue;
+    }
+    const choices = key === "sexo"
+      ? [["", suggestions.sexo ? "RDSR: " + suggestions.sexo : "Sin indicar"], ["H", "H"], ["M", "M"]]
+      : null;
     field(container, label, key, data[key], {
       choices, type: ["edad", "peso", "talla"].includes(key) ? "number" : "text",
       placeholder: suggestions[key]

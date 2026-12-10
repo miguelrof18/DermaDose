@@ -56,3 +56,5 @@ td small { display: block; color: #f3d894; margin-top: .3rem; }
 #case-dialog details { border-top: 1px solid #2b384b; padding: .75rem 0; }
 #case-dialog-error { color: #ffaaaa; }
 td:last-child button + button { margin-left: .35rem; }
+
+.case-form-grid label[hidden] { display: none; }
