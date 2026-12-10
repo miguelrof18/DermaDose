@@ -44,18 +44,18 @@
       "readings_mm": [88, 694, 887],
       "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
     },
-    "transmission": {
-      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala). Anclaje del modelo chr: thickness_mm (espesor de carbono a density_g_cm3, con la colchoneta de mattress_mm a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
-      "model": "chr",
-      "thickness_mm": {
-        "value": 5,
-        "source": "Espesor equivalente de carbono macizo del tablero que se configurará también en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente). Sustituye los 30 mm de la hoja Calibración Radimetrics (D6), que son el grosor físico del tablero en sándwich: con el modelo de Radimetrics, exp(-mu(CHR)·rho·d) con carbono de 1,78 g/cm3, 30 mm darían T = 0,31-0,39, frente a 0,82-0,85 con 5 mm (≈1 mm Al a 100 kVp, CHR 3,6 mm Al)"
-      },
-      "density_g_cm3": {"value": 1.78, "source": "Radimetrics usa carbono de 1,78 g/cm3 (valor de Bayer); se mantiene para emularlo"},
-      "mattress_density_g_cm3": {"value": 0.05, "source": "Sin efecto: la colchoneta vale 0 mm (Radimetrics no la modela)"},
-      "mattress_material": "polyurethane"
+    "tabletop": {
+      "thickness_mm": {"value": 5, "source": "Espesor equivalente de carbono macizo del tablero que se configurará también en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente). Sustituye los 30 mm de la hoja Calibración Radimetrics (D6), que son el grosor físico del tablero en sándwich: con el modelo de Radimetrics, exp(-mu(CHR)·rho·d) con carbono de 1,78 g/cm3, 30 mm darían T = 0,31-0,39, frente a 0,82-0,85 con 5 mm (≈1 mm Al a 100 kVp, CHR 3,6 mm Al)"},
+      "density_g_cm3": {"value": 1.78, "source": "Radimetrics usa carbono de 1,78 g/cm3 (valor de Bayer); se mantiene para emularlo"}
     },
-    "mattress_mm": {"value": 0, "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"}
+    "mattress": {
+      "thickness_mm": {"value": 0, "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"},
+      "density_g_cm3": {"value": 0.05, "source": "Sin efecto: la colchoneta vale 0 mm (Radimetrics no la modela)"},
+      "material": "polyurethane"
+    },
+    "transmission": {
+      "model": "chr"
+    }
   },
   "patient": {
     "posture": "supine_head_first",

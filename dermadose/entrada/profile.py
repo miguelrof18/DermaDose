@@ -35,7 +35,7 @@ FIELDS = {
                  "angle_signs", "source_to_detector_mm"},
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
-    "table": {"size_mm", "readings_to_motion", "reference", "transmission", "mattress_mm"},
+    "table": {"size_mm", "readings_to_motion", "reference", "tabletop", "mattress", "transmission"},
     "patient": {"posture", "shoulders_from_head_edge_mm", "head_from_head_edge_mm", "phantom_anchor"},
     "dosimetry": {"surface_factors", "scatter_kernel", "aluminium_fallback"},
 }
@@ -91,6 +91,67 @@ def load_profile(data: dict) -> dict:
     return _without_blanks({k: v for k, v in data.items() if not str(k).startswith("_")})
 
 
+TABLE_SUBFIELDS = {
+    "tabletop": {"thickness_mm", "density_g_cm3"},
+    "mattress": {"thickness_mm", "density_g_cm3", "material"},
+    "transmission": {"model", "t0", "kvp", "cu_mm"},
+}
+
+
+def _old_table_format(table: dict) -> None:
+    """Error claro para perfiles con la mesa en el formato anterior."""
+    viejos = [k for k in ("mattress_mm",) if k in table] + [
+        f"transmission.{k}" for k in ("thickness_mm", "density_g_cm3", "mattress_density_g_cm3", "mattress_material")
+        if k in (table.get("transmission") or {})]
+    if viejos:
+        raise InputError(f"Perfil: formato de mesa antiguo ({', '.join(viejos)}). Ahora el tablero va en "
+                         "table.tabletop {thickness_mm, density_g_cm3}, la colchoneta en table.mattress "
+                         "{thickness_mm, density_g_cm3, material} y table.transmission solo lleva el modelo "
+                         "(y t0, kvp, cu_mm si se mide). Véase equipos/plantilla_equipo.json.")
+
+
+def _table_internal(table: dict) -> dict:
+    """Traduce la mesa del perfil (tablero, colchoneta y modelo de transmisión, cada uno en su bloque)
+    a los nombres que usa el cálculo."""
+    for bloque, campos in TABLE_SUBFIELDS.items():
+        valor = table.get(bloque)
+        if valor is not None and not isinstance(valor, dict):
+            raise InputError(f"Perfil: table.{bloque} debe ser un bloque {{...}} con {sorted(campos)}.")
+        extra = set(valor or {}) - campos
+        if extra:
+            raise InputError(f"Perfil: campos desconocidos en table.{bloque}: {sorted(extra)}.")
+    out = {k: v for k, v in table.items() if k not in ("tabletop", "mattress")}
+    tr = dict(table.get("transmission") or {})
+    top, mat = table.get("tabletop") or {}, table.get("mattress") or {}
+    for clave, destino in (("thickness_mm", "thickness_mm"), ("density_g_cm3", "density_g_cm3")):
+        if clave in top:
+            tr[destino] = top[clave]
+    if mat:
+        if "thickness_mm" not in mat:
+            raise InputError("Perfil: falta table.mattress.thickness_mm (espesor de la colchoneta sin carga; 0 si no hay).")
+        out["mattress_mm"] = mat["thickness_mm"]
+        if "density_g_cm3" in mat:
+            tr["mattress_density_g_cm3"] = mat["density_g_cm3"]
+        if "material" in mat:
+            tr["mattress_material"] = mat["material"]
+    out["transmission"] = tr
+    return out
+
+
+def _table_assumed(table: dict) -> list[str]:
+    """Datos de la mesa sin origen ("source"): se avisan como supuestos."""
+    numeric = {"tabletop": ("thickness_mm", "density_g_cm3"), "mattress": ("thickness_mm", "density_g_cm3"),
+               "transmission": ("t0",)}
+    out = [f"table.{b}.{k}" for b, keys in numeric.items() for k in keys
+           if k in (table.get(b) or {}) and _source(table[b][k]) is None]
+    # Solo una T0 medida (con su origen) caracteriza la transmisión; un espesor equivalente o el
+    # ajuste de DeLorenzo son supuestos, y así entra en el presupuesto de incertidumbre.
+    tr = table.get("transmission") or {}
+    if not ("t0" in tr and _source(tr["t0"]) is not None and str(_value(tr.get("model", "chr"))).lower() == "chr"):
+        out.insert(0, "table.transmission")
+    return out
+
+
 def _mattress_free(table: dict):
     """table.mattress_mm: espesor de la colchoneta sin carga (mm). El espesor bajo el paciente no se
     escribe: lo calcula el programa al colocar al paciente (caso.MATTRESS_LOADED_FRACTION)."""
@@ -123,6 +184,8 @@ def _check_fields(profile: dict) -> None:
         # Campos que existieron y ya no se usan: se ignoran para que los perfiles antiguos sigan valiendo.
         for viejo in RETIRED.get(block, ()):
             profile.get(block, {}).pop(viejo, None)
+        if block == "table":
+            _old_table_format(profile.get("table", {}))
         extra = set(profile.get(block, {})) - FIELDS[block]
         if extra:
             raise InputError(f"Perfil: campos desconocidos en {block}: {sorted(extra)}.")
@@ -304,14 +367,16 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
 def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     characterization = _characterize_beam(profile, profile)
     dev, geo, beam = profile["device"], profile["geometry"], profile["beam"]
-    cal, tab, pat, dos = profile["calibration"], profile["table"], profile["patient"], profile["dosimetry"]
+    cal, pat, dos = profile["calibration"], profile["patient"], profile["dosimetry"]
+    tab = _table_internal(profile["table"])
     tracked = {"geometry": ("source_to_isocenter_mm", "reference_point_from_isocenter_mm"),
                "beam": ("anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm"),
                "calibration": ("cf",),
-               "table": ("readings_to_motion", "reference", "transmission", "mattress_mm"),
+               "table": ("readings_to_motion", "reference"),
                "patient": ("shoulders_from_head_edge_mm",)}
     assumed = [f"{block}.{key}" for block, keys in tracked.items() for key in keys
                if key in profile[block] and _source(profile[block][key]) is None]
+    assumed += _table_assumed(profile["table"])
     if "reference" not in profile["table"]:
         assumed.append("table.reference (ausente: se estima)")
 
@@ -400,15 +465,15 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     attenuation = {"model": models[model], "al_with_cu_mm": with_cu}
     if model == "chr":
         if "density_g_cm3" not in tr:
-            raise InputError("Perfil: falta table.transmission.density_g_cm3, la densidad de la fibra de carbono del "
+            raise InputError("Perfil: falta table.tabletop.density_g_cm3, la densidad de la fibra de carbono del "
                              "tablero (g/cm3; 1,78 es la que da Bayer para Radimetrics).")
-        attenuation["density_g_cm3"] = _positive(tr["density_g_cm3"], "table.transmission.density_g_cm3")
+        attenuation["density_g_cm3"] = _positive(tr["density_g_cm3"], "table.tabletop.density_g_cm3")
     if model == "delorenzo":
         attenuation.update(identifier="DELORENZO-2018",
                            provenance=(_source(tr) or "Ajuste genérico de DeLorenzo et al. (2018), no medido en esta mesa"))
     elif "t0" not in tr and "thickness_mm" not in tr:
-        raise InputError("Perfil: table.transmission necesita t0 (transmisión de tablero y colchoneta) o "
-                         "thickness_mm (espesor equivalente de carbono del tablero).")
+        raise InputError("Perfil: el modelo chr necesita table.tabletop.thickness_mm (espesor equivalente de carbono "
+                         "del tablero) o table.transmission.t0 medida (tablero y colchoneta).")
     # thickness_mm prevalece sobre t0.
     elif "thickness_mm" not in tr:
         attenuation.update(t0_reference=float(_value(tr["t0"])), kvp_ref=float(_value(tr.get("kvp", 70))),
@@ -417,11 +482,11 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                            provenance=(_source(tr) or "T0 supuesta, no medida en esta mesa")
                            + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
     else:
-        carbon = _positive(_value(tr["thickness_mm"]), "table.transmission.thickness_mm")
+        carbon = _positive(_value(tr["thickness_mm"]), "table.tabletop.thickness_mm")
         # El espesor declarado es el de la mesa: la geometría (qué rayos la cruzan) usa el mismo,
         # no el tercer valor de size_mm.
         table["thickness_mm"] = carbon
-        table["thickness_source"] = "table.transmission.thickness_mm"
+        table["thickness_source"] = "table.tabletop.thickness_mm"
         attenuation.update(thickness_mm=carbon, identifier=f"HVL-CARBON-{carbon:g}MM",
                            provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
                            + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
@@ -440,7 +505,9 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     if posture not in POSTURES:
         raise InputError(f"Perfil: patient.posture debe ser uno de {list(POSTURES)}.")
     characterized = [k for k in ("calibration.cf", "table.transmission", "table.reference")
-                     if k not in assumed and (k != "table.reference" or tab.get("reference"))]
+                     if not any(a == k or a.startswith(k + ".") or (k == "table.transmission" and
+                                a.startswith(("table.tabletop", "table.mattress"))) for a in assumed)
+                     and (k != "table.reference" or tab.get("reference"))]
     return {
         "version": f"profile:{dev.get('name', 'equipo')}",
         "manufacturer": dev.get("manufacturer", "generic"), "model": dev.get("model", "generic"),

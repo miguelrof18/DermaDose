@@ -14,7 +14,7 @@ Un valor se puede escribir tal cual (`810`) o con su origen
 trata como supuesto y lo lista en `configuration_warnings`.
 
 Un campo en `null` equivale a no escribirlo. Las claves que empiezan por `_`
-(por ejemplo `_ayuda`) son notas y se ignoran. Escriba todos los subcampos de `transmission`.
+(por ejemplo `_ayuda`) son notas y se ignoran. La mesa se describe en tres bloques: `tabletop` (tablero), `mattress` (colchoneta) y `transmission` (modelo de atenuación).
 
 Perfiles en [`equipos/`](../equipos): `azurion_hemodinamica_1.json` (ejemplo
 completo, con el origen de cada dato) y `plantilla_equipo.json` (todos los
@@ -36,12 +36,13 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `hvl_measured` | Lista de `{kvp, cu_mm, hvl_mm_al}`. Sin `fixed_filtration_mm_al`, las CHR sin Cu fijan el aluminio y las con Cu lo comprueban (ver [Caracterizar el haz de una sala](#caracterizar-el-haz-de-una-sala)). Siempre se comparan con las tablas usadas; una diferencia mayor del 5 % da un aviso. | — |
 | | `spectral_dataset` | Carpeta de tablas de B y f propias, relativa al perfil (la escribe `--caracterizar --tablas`). | Una del paquete con el mismo ánodo y Al; si no hay, se generan para el tubo y se guardan en caché (requiere SpekPy) |
 | `calibration` | `cf` | Número, o lista `[{kvp, cf}]`. | 1,0 |
-| `table` | `size_mm` | Largo, ancho y espesor del tablero. Si `transmission.thickness_mm` existe, el espesor de la mesa es ese, también para la geometría. | `[2500, 500, 30]` |
+| `table` | `size_mm` | Largo, ancho y espesor del tablero. Si `tabletop.thickness_mm` existe, el espesor de la mesa es ese, también para la geometría. | `[2500, 500, 30]` |
 | | `readings_to_motion` | Matriz 3 × 3; columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Se mide con `python -m dermadose.calibrar_mesa` (ver [Sistemas de referencia](sistemas_de_referencia.md)). | Identidad |
 | | `reference` | `{isocenter_on_table_mm, readings_mm}`: el isocentro en el tablero para unas lecturas. | Se estima (técnica isocéntrica) |
 | | `aluminium_fallback` (bloque `dosimetry`) | Con `benmakhlouf_2011`: `nearest_family` usa la familia de Al más próxima que cubra el cobre del evento si el Al fijo más el del RDSR no está tabulado; `none` rechaza el evento. | `nearest_family` en el perfil genérico |
-| | `transmission` | `model` elige el modelo de transmisión de mesa y colchoneta: `chr` (por defecto) atenuación exponencial en carbono según la CHR del haz y el camino 1/cos θ, anclada en `{t0, kvp, cu_mm}` o, en su lugar, `thickness_mm` (tablero) de densidad `density_g_cm3` (fibra de carbono; 1,78 g/cm³ es el valor de Bayer), con la colchoneta de `mattress_mm` y `mattress_density_g_cm3`; `delorenzo` ajuste genérico de haz ancho de DeLorenzo et al. (2018), que depende de kV, Cu, área del campo en la piel y ángulo, sin parámetros de la sala. Una `t0` medida sobre la colchoneta ya la incluye. | `chr`, 0,80 a 70 kV y 0,4 mm Cu |
-| | `mattress_mm` | Espesor de la colchoneta sin carga (mm; 0 si no hay). Se usa para su atenuación; el espesor bajo el paciente, que coloca la piel, lo calcula el programa como el 60 % de este (compresión del 40 %, supuesta). | 50 |
+| | `tabletop` | Tablero: `thickness_mm`, espesor equivalente de carbono macizo (mm; 3 a 6 en tableros comerciales, no el grosor físico del sándwich), que es también el espesor de la mesa en la geometría; `density_g_cm3`, densidad de ese carbono (1,78 g/cm³, valor de Bayer). | 1,78 g/cm³ |
+| | `mattress` | Colchoneta: `thickness_mm`, espesor sin carga (mm; 0 si no hay; el espesor bajo el paciente lo calcula el programa como el 60 %); `density_g_cm3`, densidad de la espuma sin comprimir (0,05 si falta); `material` (`polyurethane`). | 50 mm |
+| | `transmission` | `model`: `chr` (atenuación exponencial según la CHR de cada evento y el camino 1/cos θ, con el tablero y la colchoneta anteriores) o `delorenzo` (ajuste genérico de DeLorenzo et al., 2018, sin datos de la sala). Si se mide la transmisión con haz perpendicular, `t0` a `kvp` y `cu_mm`: sustituye a `tabletop.thickness_mm` y ya incluye la colchoneta. Solo una `t0` medida, con su origen, cuenta como transmisión caracterizada. | `chr` |
 | `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
 | | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
 | | `phantom_anchor` | Parte del maniquí ICRP que se alinea con el borde de cabecera: `head` (vértice de la cabeza, a `head_from_head_edge_mm`) o `shoulders` (parte superior de los hombros, a `shoulders_from_head_edge_mm`, como Radimetrics). Con los pies primero, siempre los pies. | `head` |

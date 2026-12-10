@@ -41,21 +41,18 @@
       "readings_mm": [88, 694, 887],
       "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
     },
-    "transmission": {
-      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala). Anclaje del modelo chr: thickness_mm (espesor de carbono a density_g_cm3, con la colchoneta de mattress_mm a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
-      "model": "chr",
-      "thickness_mm": {
-        "value": 4,
-        "source": "Espesor equivalente de carbono macizo (1,78 g/cm3) del tablero en sándwich de 30 mm; supuesto, coherente con los equivalentes de 0,3-1 mm Al que declaran los fabricantes. T0 depende de la CHR de cada evento (ec. de docs/configuracion.md)"
-      },
-      "density_g_cm3": {"value": 1.78, "source": "Valor de Bayer para tableros de fibra de carbono (Radimetrics); supuesto, no medido en esta mesa"},
-      "mattress_density_g_cm3": {
-        "value": 0.05,
-        "source": "Supuesta, no medida: espuma de poliuretano sin comprimir (0,03 a 0,10 g/cm3 en estos productos)"
-      },
-      "mattress_material": "polyurethane"
+    "tabletop": {
+      "thickness_mm": {"value": 4, "source": "Espesor equivalente de carbono macizo (1,78 g/cm3) del tablero en sándwich de 30 mm; supuesto, coherente con los equivalentes de 0,3-1 mm Al que declaran los fabricantes. T0 depende de la CHR de cada evento (ec. de docs/configuracion.md)"},
+      "density_g_cm3": {"value": 1.78, "source": "Valor de Bayer para tableros de fibra de carbono (Radimetrics); supuesto, no medido en esta mesa"}
     },
-    "mattress_mm": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"}
+    "mattress": {
+      "thickness_mm": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"},
+      "density_g_cm3": {"value": 0.05, "source": "Supuesta, no medida: espuma de poliuretano sin comprimir (0,03 a 0,10 g/cm3 en estos productos)"},
+      "material": "polyurethane"
+    },
+    "transmission": {
+      "model": "chr"
+    }
   },
   "patient": {
     "posture": "supine_head_first",
