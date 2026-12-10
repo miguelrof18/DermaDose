@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DermaDose</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#/casos">DermaDose</a>
+    <nav aria-label="Secciones">
+      <a href="#/casos">Casos</a><a href="#/perfiles">Perfiles</a><a href="#/resultados">Resultados</a>
+    </nav>
+    <button id="open-folder" type="button">Cambiar carpeta</button>
+  </header>
+  <main>
+    <p id="folder" class="location"></p>
+    <h1 id="page-title" tabindex="-1">Casos</h1>
+    <p id="page-message"></p>
+    <p id="status" role="status"></p>
+  </main>
+  <dialog id="folder-dialog" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">Carpeta de casos</h2>
+    <p>Selecciona la carpeta que contiene todos los casos.</p>
+    <form id="browse-form">
+      <label for="path">Ruta de la carpeta</label>
+      <div class="path-row"><input id="path" type="text" spellcheck="false"><button>Explorar</button></div>
+    </form>
+    <div class="toolbar"><button id="roots">Unidades</button><button id="parent">Subir un nivel</button></div>
+    <ul id="directories" aria-label="Subcarpetas"></ul>
+    <p id="error" role="alert"></p>
+    <div class="actions">
+      <form method="dialog"><button>Cancelar</button></form>
+      <button type="button" class="primary" id="select-folder">Usar esta carpeta</button>
+    </div>
+  </dialog>
+</body>
+</html>

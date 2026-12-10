@@ -15,11 +15,13 @@ spectral = ["spekpy==2.5.4"]
 
 [project.scripts]
 dermadose = "dermadose.cli:main"
+dermadose-app = "dermadose.app.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["dermadose*"]
 
 [tool.setuptools.package-data]
+"dermadose.app" = ["web/*"]
 dermadose = ["data/*.json", "data/*.stl", "data/*.txt", "data/visor_3d_template.html", "data/visor_edicion.html", "data/benmakhlouf_2011/*", "data/derived_*/*"]
 
 [tool.pytest.ini_options]

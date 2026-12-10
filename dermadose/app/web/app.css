@@ -1,0 +1,39 @@
+:root {
+  color-scheme: dark;
+  font: 14px system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #101722;
+  color: #e7edf7;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header {
+  background: #172232; border-bottom: 1px solid #2b384b;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem;
+  padding: 1rem clamp(1rem, 5vw, 4rem);
+}
+a { color: inherit; }
+.brand { font-size: 19px; font-weight: 700; text-decoration: none; }
+nav { display: flex; gap: .35rem; }
+nav a { padding: .6rem .8rem; color: #a9b9cd; text-decoration: none; border-radius: 6px; }
+nav a[aria-current] { background: #243249; color: #f2f6fb; }
+header button { margin-left: auto; }
+main { max-width: 76rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 4rem); }
+h1, h2 { font-size: 19px; }
+p { color: #a9b9cd; }
+.location, #error { overflow-wrap: anywhere; }
+button, input { font: inherit; font-size: 13px; padding: .58rem .8rem; }
+button { color: #f2f6fb; background: #243249; border: 1px solid #6f8db3; border-radius: 7px; cursor: pointer; }
+button:hover:not(:disabled) { background: #334966; }
+button:disabled { opacity: .55; cursor: default; }
+.primary { background: #345579; }
+:focus-visible { outline: 2px solid #7eb7fa; outline-offset: 3px; }
+input { background: #111d2e; border: 1px solid #53657b; border-radius: 6px; color: #e7edf7; min-width: 0; }
+dialog { width: min(94vw, 44rem); background: #172232; color: inherit; border: 1px solid #53657b; border-radius: 10px; padding: 1.5rem; }
+dialog::backdrop { background: #060b13c9; }
+h2 { margin-top: 0; }
+.path-row, .toolbar, .actions { display: flex; gap: .6rem; margin-top: .6rem; }
+.path-row input { flex: 1; }
+.actions { justify-content: flex-end; }
+#directories { padding: .3rem; max-height: 36vh; overflow-y: auto; background: #192435; border: 1px solid #2b384b; border-radius: 6px; list-style: none; }
+#directories li button { width: 100%; text-align: left; border: 0; background: transparent; overflow-wrap: anywhere; }
+#error { color: #ffaaaa; }
