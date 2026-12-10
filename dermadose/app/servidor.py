@@ -6,10 +6,12 @@ from importlib.util import find_spec
 import json
 import logging
 from threading import Lock
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from dermadose import __version__
 from .config_app import Preferences, browse
+from .servicios.casos import inspect_case, list_cases, resolve_case
+from .trabajos import ACTIVE, JobConflict, Jobs
 
 ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
           "/app.js": ("app.js", "text/javascript")}
@@ -18,6 +20,7 @@ LOG = logging.getLogger(__name__)
 
 class AppServer(ThreadingHTTPServer):
     def __init__(self, port=8765, preferences=None, folder=None, parallel=None):
+        self.jobs = Jobs()
         self.preferences = preferences or Preferences()
         self.overrides = {}
         self.lock = Lock()
@@ -27,6 +30,10 @@ class AppServer(ThreadingHTTPServer):
         if parallel is not None:
             self.overrides["paralelo"] = parallel
         super().__init__(("127.0.0.1", port), Handler)
+
+    def server_close(self):
+        self.jobs.close()
+        super().server_close()
 
     def effective_preferences(self):
         return {**self.preferences.read(), **self.overrides}
@@ -86,7 +93,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({
                         "aplicacion": "dermadose-app", "version": __version__,
                         "carpeta_casos": self.server.effective_preferences()["carpeta_casos"],
-                        "spekpy": find_spec("spekpy") is not None, "trabajos_activos": [],
+                        "spekpy": find_spec("spekpy") is not None,
+                        "trabajos_activos": [j for j in self.server.jobs.list() if j["estado"] in ACTIVE],
                     })
                 if url.path == "/api/preferencias":
                     return self.send_json(self.server.effective_preferences())
@@ -94,9 +102,39 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(browse(parse_qs(url.query).get("ruta", [""])[0]))
             if self.command == "PUT" and url.path == "/api/preferencias":
                 return self.send_json(self.server.save_preferences(self.read_json()))
+            segments = url.path.strip("/").split("/")
+            if segments[:2] == ["api", "casos"]:
+                preferences = self.server.effective_preferences()
+                root = preferences["carpeta_casos"]
+                if root is None:
+                    raise ValueError("Seleccione primero una carpeta de casos.")
+                if self.command == "GET" and len(segments) == 2:
+                    return self.send_json(list_cases(root))
+                if self.command == "POST" and len(segments) == 4 and segments[3] == "calcular":
+                    folder = resolve_case(root, unquote(segments[2]))
+                    row = inspect_case(folder)
+                    if row["estado"] == "incompleto":
+                        return self.error(422, "caso_incompleto", row["motivo"])
+                    job = self.server.jobs.add(folder, preferences["paralelo"])
+                    return self.send_json({"trabajo": job}, 202)
+            if segments[:2] == ["api", "trabajos"]:
+                jobs = self.server.jobs
+                if self.command == "GET" and len(segments) == 2:
+                    return self.send_json(jobs.list())
+                if self.command == "GET" and len(segments) == 3:
+                    return self.send_json(jobs.get(segments[2]))
+                if self.command == "GET" and len(segments) == 4 and segments[3] == "log":
+                    start = int(parse_qs(url.query).get("desde", ["0"])[0])
+                    if start < 0:
+                        raise ValueError("La línea inicial debe ser positiva o cero.")
+                    return self.send_json(jobs.log(segments[2], start))
+                if self.command == "POST" and len(segments) == 4 and segments[3] == "cancelar":
+                    return self.send_json(jobs.cancel(segments[2]))
             self.error(404, "ruta_desconocida", "Ruta no disponible.")
+        except JobConflict as exc:
+            self.error(409, "trabajo_activo", str(exc))
         except FileNotFoundError as exc:
-            self.error(404, "ruta_inexistente", f"No se encuentra la ruta solicitada. {exc.filename or ''}")
+            self.error(404, "ruta_inexistente", f"No se encuentra la ruta solicitada. {exc.filename or str(exc)}")
         except PermissionError as exc:
             self.error(403, "sin_acceso", str(exc))
         except (ValueError, RuntimeError) as exc:

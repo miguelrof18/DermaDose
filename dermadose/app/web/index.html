@@ -20,6 +20,21 @@
     <h1 id="page-title" tabindex="-1">Casos</h1>
     <p id="page-message"></p>
     <p id="status" role="status"></p>
+    <section id="case-panel" hidden aria-label="Listado de casos">
+      <div class="toolbar">
+        <label>Buscar <input id="case-search" type="search"></label>
+        <label>Estado <select id="case-status"><option value="">Todos</option><option value="listo">Listo</option><option value="calculado">Calculado</option><option value="incompleto">Incompleto</option></select></label>
+        <button id="refresh-cases" type="button">Actualizar</button>
+      </div>
+      <table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table>
+      <p id="case-empty"></p>
+    </section>
+    <section id="job-panel" hidden aria-labelledby="jobTitle">
+      <h2 id="jobTitle">Cálculo</h2>
+      <p id="job-status" role="status"></p>
+      <button id="cancel-job" type="button">Cancelar cálculo</button>
+      <details><summary>Registro del cálculo</summary><pre id="job-log" tabindex="0"></pre></details>
+    </section>
   </main>
   <dialog id="folder-dialog" aria-labelledby="dialog-title">
     <h2 id="dialog-title">Carpeta de casos</h2>

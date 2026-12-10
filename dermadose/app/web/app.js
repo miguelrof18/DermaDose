@@ -20,7 +20,11 @@ function renderPage() {
   link.setAttribute("aria-current", "page");
   byId("page-title").textContent = link.textContent;
   byId("folder").textContent = folder || "Carpeta de casos sin seleccionar";
-  byId("page-message").textContent = folder
+  const showCases = Boolean(folder) && link.hash === "#/casos";
+  byId("case-panel").hidden = !showCases;
+  byId("job-panel").hidden = !showCases || !activeJob;
+  if (showCases) refreshCases();
+  byId("page-message").textContent = showCases ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
     : "Selecciona una carpeta para empezar.";
 }
@@ -84,6 +88,107 @@ byId("select-folder").addEventListener("click", async event => {
     button.disabled = false;
   }
 });
+const labels = {
+  incompleto: "Incompleto", listo: "Listo", calculado: "Calculado",
+  en_cola: "En cola", ejecutando: "Calculando", terminado: "Terminado",
+  error: "Error", cancelado: "Cancelado"
+};
+let cases = [];
+let caseRequest = 0;
+let activeJob = null;
+
+function drawCases() {
+  const search = byId("case-search").value.toLocaleLowerCase("es");
+  const state = byId("case-status").value;
+  const rows = cases.filter(row => (!state || row.estado === state) &&
+    (row.id + " " + row.procedimiento).toLocaleLowerCase("es").includes(search));
+  byId("case-rows").replaceChildren();
+  byId("case-empty").textContent = rows.length ? "" : "No hay casos para mostrar.";
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    for (const value of [row.id, row.fecha.replace(/^(\d{4})(\d{2})(\d{2})$/, "$3/$2/$1") || "—",
+                         row.procedimiento || "—", labels[row.estado]]) {
+      const td = tr.insertCell();
+      td.textContent = value;
+    }
+    tr.cells[3].title = row.motivo;
+    if (row.motivo) {
+      const reason = document.createElement("small");
+      reason.textContent = row.motivo;
+      tr.cells[3].append(reason);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Calcular";
+    button.disabled = row.estado === "incompleto";
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const {trabajo} = await request("/api/casos/" + encodeURIComponent(row.id) + "/calcular",
+                                        {method: "POST", headers: {"X-DermaDose": "1"}});
+        watchJob(trabajo);
+      } catch (error) {
+        byId("status").textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    };
+    tr.insertCell().append(button);
+    byId("case-rows").append(tr);
+  }
+}
+
+async function refreshCases() {
+  const id = ++caseRequest;
+  try {
+    const data = await request("/api/casos");
+    if (id !== caseRequest) return;
+    cases = data;
+    drawCases();
+  } catch (error) {
+    if (id === caseRequest) byId("status").textContent = error.message;
+  }
+}
+
+function watchJob(job) {
+  activeJob = job.id;
+  byId("job-panel").hidden = false;
+  byId("jobTitle").textContent = "Cálculo · " + job.caso;
+  byId("job-log").textContent = "";
+  byId("job-status").textContent = labels[job.estado];
+  byId("cancel-job").hidden = false;
+  let start = 0;
+  async function poll() {
+    if (activeJob !== job.id) return;
+    try {
+      const state = await request("/api/trabajos/" + job.id);
+      const log = await request("/api/trabajos/" + job.id + "/log?desde=" + start);
+      if (activeJob !== job.id) return;
+      byId("job-status").textContent = state.error || state.fase;
+      byId("job-log").textContent += log.lineas.map(line => line + "\n").join("");
+      start = log.siguiente;
+      const active = ["en_cola", "ejecutando"].includes(state.estado);
+      byId("cancel-job").hidden = !active;
+      if (active || !log.terminado) setTimeout(poll, 750);
+      else refreshCases();
+    } catch (error) {
+      if (activeJob === job.id) byId("job-status").textContent = error.message;
+    }
+  }
+  poll();
+}
+byId("case-search").addEventListener("input", drawCases);
+byId("case-status").addEventListener("change", drawCases);
+byId("refresh-cases").addEventListener("click", refreshCases);
+byId("cancel-job").addEventListener("click", async () => {
+  try {
+    await request("/api/trabajos/" + activeJob + "/cancelar",
+                  {method: "POST", headers: {"X-DermaDose": "1"}});
+  } catch (error) {
+    byId("job-status").textContent = error.message;
+  }
+});
+
 window.addEventListener("hashchange", () => {
   renderPage();
   byId("page-title").focus();
@@ -93,4 +198,6 @@ request("/api/estado").then(data => {
   folder = data.carpeta_casos;
   renderPage();
   if (!folder && !dialog.open) openFolder();
+  if (data.trabajos_activos.length && !activeJob && (!location.hash || location.hash === "#/casos"))
+    watchJob(data.trabajos_activos[0]);
 }).catch(error => { byId("status").textContent = error.message; });
