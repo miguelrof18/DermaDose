@@ -1,0 +1,148 @@
+from copy import deepcopy
+import json
+
+import pytest
+
+from test_servidor import app, request
+from dermadose.app.servicios import perfiles
+from dermadose.app.servicios.esquema_perfil import schema
+
+
+SOURCE = "distribuido/azurion_hemodinamica_1.json"
+
+
+def copy_profile(root, name="sala"):
+    identifier = perfiles.create(root, {"nombre": name, "desde": SOURCE})["id"]
+    return perfiles.read(root, identifier)
+
+
+def test_schema_and_distributed_read_only(tmp_path):
+    assert len(schema()["sections"]) == 7
+    assert len(schema()["sections"][4]["fields"]) >= 9
+    rows = perfiles.list_profiles(tmp_path)
+    assert all(row["ubicacion"] == "distribuido" for row in rows)
+    item = perfiles.read(tmp_path, SOURCE)
+    assert item["solo_lectura"]
+    assert not item["validacion"]["errores"]
+    for action in (lambda: perfiles.save(tmp_path, SOURCE, item["datos"], item["modificado"]),
+                   lambda: perfiles.trash(tmp_path, SOURCE, item["modificado"]),
+                   lambda: perfiles.rename(tmp_path, SOURCE, "otro", item["modificado"])):
+        with pytest.raises(PermissionError):
+            action()
+
+
+def test_no_change_is_byte_identical_and_notes_sources_survive(tmp_path):
+    item = copy_profile(tmp_path)
+    path = perfiles.path_for(tmp_path, item["id"])
+    before = path.read_bytes()
+    perfiles.save(tmp_path, item["id"], item["datos"], item["modificado"])
+    assert path.read_bytes() == before
+    assert not (tmp_path / "_perfiles" / "_historial").exists()
+    data = deepcopy(item["datos"])
+    data["device"]["name"] = "Nueva sala"
+    data["device"]["_ayuda"] = {"name": "Ayuda que no debe perderse"}
+    data["table"]["tabletop"]["_nota"] = "Nota del tablero"
+    saved = perfiles.save(tmp_path, item["id"], data, item["modificado"])
+    assert saved["datos"] == data
+    assert saved["datos"]["table"]["tabletop"]["thickness_mm"]["source"] == item["datos"]["table"]["tabletop"]["thickness_mm"]["source"]
+    assert list(json.loads(path.read_text(encoding="utf-8"))) == list(item["datos"])
+    assert path.read_bytes().endswith(b"\n") and not path.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert len(list((tmp_path / "_perfiles" / "_historial").glob("*.json"))) == 1
+    assert perfiles.path_for(tmp_path, SOURCE).read_bytes() == before
+
+
+def test_validation_never_characterizes_or_builds_tables(tmp_path, monkeypatch):
+    from dermadose.entrada import profile
+    from dermadose.haz import beam_characterization
+
+    item = perfiles.read(tmp_path, SOURCE)
+    data = deepcopy(item["datos"])
+    data["beam"].pop("fixed_filtration_mm_al")
+    def forbidden(*args, **kwargs):
+        pytest.fail("La validación no puede ejecutar SpekPy ni generar tablas")
+    monkeypatch.setattr(beam_characterization, "fitted_filtration", forbidden)
+    monkeypatch.setattr(profile, "_spectral_dataset", forbidden)
+    report = perfiles.validate(data, tmp_path)
+    assert not report["errores"]
+    assert any("provisional" in message for message in report["avisos"])
+    assert report["chr"]
+    assert "fixed_filtration_mm_al" not in data["beam"]
+
+
+def test_missing_density_maps_to_field_and_cannot_save(tmp_path):
+    item = copy_profile(tmp_path)
+    path = perfiles.path_for(tmp_path, item["id"])
+    before = path.read_bytes()
+    data = deepcopy(item["datos"])
+    del data["table"]["tabletop"]["density_g_cm3"]
+    report = perfiles.validate(data, path.parent)
+    assert report["errores"][0]["campo"] == "table.tabletop.density_g_cm3"
+    with pytest.raises(perfiles.ProfileInvalid):
+        perfiles.save(tmp_path, item["id"], data, item["modificado"])
+    assert path.read_bytes() == before
+
+
+def test_external_changes_before_and_during_validation_are_not_overwritten(tmp_path, monkeypatch):
+    item = copy_profile(tmp_path)
+    path = perfiles.path_for(tmp_path, item["id"])
+    external = path.read_bytes() + b"\n"
+    path.write_bytes(external)
+    with pytest.raises(perfiles.ProfileConflict):
+        perfiles.save(tmp_path, item["id"], item["datos"], item["modificado"])
+    item = perfiles.read(tmp_path, item["id"])
+    def validate_then_external(*args):
+        path.write_bytes(external + b"\n")
+        return {"errores": []}
+    monkeypatch.setattr(perfiles, "validate", validate_then_external)
+    with pytest.raises(perfiles.ProfileConflict):
+        perfiles.save(tmp_path, item["id"], item["datos"], item["modificado"])
+    assert path.read_bytes() == external + b"\n"
+
+
+def test_history_limit_rename_and_trash_preserve_files(tmp_path, monkeypatch):
+    item = copy_profile(tmp_path)
+    monkeypatch.setattr(perfiles, "validate", lambda *_: {"errores": [], "avisos": [], "supuestos": [], "chr": []})
+    for number in range(23):
+        item["datos"]["device"]["name"] = f"Sala {number}"
+        item = perfiles.save(tmp_path, item["id"], item["datos"], item["modificado"])
+    assert len(list((tmp_path / "_perfiles" / "_historial").glob("*.json"))) == 20
+    assert len(list((tmp_path / "_perfiles" / "_papelera").glob("*.json"))) == 3
+    renamed = perfiles.rename(tmp_path, item["id"], "Sala nueva", item["modificado"])
+    item = perfiles.read(tmp_path, renamed["id"])
+    content = perfiles.path_for(tmp_path, item["id"]).read_bytes()
+    perfiles.trash(tmp_path, item["id"], item["modificado"])
+    assert any(p.read_bytes() == content for p in (tmp_path / "_perfiles" / "_papelera").glob("*.json"))
+    assert not (tmp_path / "_perfiles" / "Sala nueva.json").exists()
+
+
+def test_import_extends_and_paths_are_rejected(tmp_path):
+    with pytest.raises(perfiles.ProfileInvalid):
+        perfiles.create(tmp_path, {"nombre": "heredado", "datos": {"extends": "otro.json"}})
+    assert not (tmp_path / "_perfiles" / "heredado.json").exists()
+    for identifier in ("biblioteca/../fuera.json", "biblioteca/..", "biblioteca/C:\\fuera.json", "externo/a.json"):
+        with pytest.raises(PermissionError):
+            perfiles.path_for(tmp_path, identifier)
+    with pytest.raises(ValueError):
+        perfiles.create(tmp_path, {"nombre": "../fuera", "datos": {}})
+
+
+def test_profile_api(app, tmp_path):
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    headers = {"Content-Type": "application/json", "X-DermaDose": "1"}
+    def send(method, route, data):
+        status, raw = request(app, method, route, json.dumps(data), headers)
+        return status, json.loads(raw)
+    assert request(app, "GET", "/perfiles.js")[0] == 200
+    assert len(json.loads(request(app, "GET", "/api/perfiles/esquema")[1])["sections"]) == 7
+    assert request(app, "POST", "/api/perfiles")[0] == 403
+    status, created = send("POST", "/api/perfiles", {"nombre": "sala", "desde": SOURCE})
+    assert status == 201
+    route = "/api/perfiles/biblioteca%2Fsala.json"
+    item = json.loads(request(app, "GET", route)[1])
+    assert send("PUT", route, {"datos": item["datos"], "modificado_al_abrir": "obsoleto"})[0] == 409
+    data = deepcopy(item["datos"])
+    data["table"]["tabletop"].pop("density_g_cm3")
+    status, rejected = send("PUT", route, {"datos": data, "modificado_al_abrir": item["modificado"]})
+    assert status == 422 and rejected["error"]["campo"] == "table.tabletop.density_g_cm3"
+    assert send("POST", "/api/perfiles/validar", {"id": created["id"], "datos": item["datos"]})[0] == 200
+    assert request(app, "GET", route + "/descargar")[0] == 200

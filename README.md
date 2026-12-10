@@ -20,6 +20,10 @@ La aplicación local se abre con `EJECUTAR_DERMADOSE.bat`. En Resultados se pued
 comparar casos, consultar la dosis acumulada y mover al paciente desde el visor
 integrado ([guía de la entrega 5](docs/aplicacion_entrega5.md)).
 
+En Perfiles se pueden consultar los equipos distribuidos y crear, duplicar, importar
+y editar perfiles propios con validación e historial
+([guía del editor de perfiles](docs/aplicacion_perfiles.md)).
+
 Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equipos/`](equipos/) (el de Hemodinámica 1 o la plantilla rellenada). Para utilizar la superficie del paciente, añade un STL y su JSON homónimo exportados por DermaDose Surface.
 
 ```powershell

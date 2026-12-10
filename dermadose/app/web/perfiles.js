@@ -1,0 +1,469 @@
+"use strict";
+
+let profileData = null, profileRecord = null, profileSchema = null, profileBaseline = "";
+let profileDirty = false, profileEpoch = 0, profileTimer, profileRoute = "", profileFolder = null;
+let profileValidation = null;
+let profileThicknessBackup;
+const profileErrors = new Map(), profileFields = new Map();
+const cloneProfile = value => structuredClone(value);
+const profileGet = (object, path) => path.split(".").reduce((value, key) => value?.[key], object);
+const profileValue = value => value && typeof value === "object" && "value" in value ? value.value : value;
+
+function profileSet(path, value, remove = false) {
+  const keys = path.split(".");
+  const key = keys.pop();
+  let object = profileData;
+  for (const part of keys) object = object[part] ??= {};
+  if (remove) delete object[key]; else object[key] = value;
+}
+
+function profileNumber(value) {
+  const text = String(value).trim().replace(",", ".");
+  const number = Number(text);
+  if (!text || !Number.isFinite(number)) throw new Error("Introduce un número, con coma o punto decimal.");
+  return number;
+}
+
+function profileChange() {
+  profileDirty = profileErrors.size > 0 || JSON.stringify(profileData) !== profileBaseline;
+  profileValidation = null;
+  byId("profile-save").disabled = true;
+  byId("profile-validation-state").textContent = "Pendiente de validar…";
+  clearTimeout(profileTimer);
+  const epoch = ++profileEpoch;
+  profileTimer = setTimeout(() => validateProfile(epoch), 400);
+}
+
+function profileEdit(path, read) {
+  try {
+    read();
+    profileErrors.delete(path);
+  } catch (error) { profileErrors.set(path, error.message); }
+  profileChange();
+}
+
+window.profileCanLeave = next => {
+  if (!profileDirty || next === profileRoute) return true;
+  if (!window.confirm("Hay cambios en el perfil sin guardar. ¿Quieres salir y descartarlos?")) return false;
+  profileDirty = false;
+  clearTimeout(profileTimer);
+  profileEpoch++;
+  return true;
+};
+window.addEventListener("beforeunload", event => {
+  if (profileDirty) { event.preventDefault(); event.returnValue = ""; }
+});
+
+function profileInput(parent, label, value, options = {}) {
+  const wrap = document.createElement("label");
+  wrap.textContent = label;
+  const input = document.createElement(options.choices ? "select" : options.multiline ? "textarea" : "input");
+  input.setAttribute("aria-label", label);
+  if (options.choices) for (const [key, title] of Object.entries(options.choices)) input.add(new Option(title, key));
+  else if (!options.multiline) input.type = options.checkbox ? "checkbox" : "text";
+  if (options.numeric) input.inputMode = "decimal";
+  if (options.checkbox) input.checked = Boolean(value);
+  else input.value = options.numeric && typeof value === "number" ? String(value).replace(".", ",") : value ?? "";
+  input.disabled = Boolean(profileRecord?.solo_lectura || options.readonly);
+  wrap.append(input); parent.append(wrap);
+  return input;
+}
+
+function profileGrid(parent, values, labels) {
+  const grid = document.createElement("div"); grid.className = "profile-grid";
+  parent.append(grid);
+  return labels.map((label, index) => profileInput(grid, label, values?.[index], {numeric: true}));
+}
+
+function profileRows(parent, initial, columns, changed) {
+  let rows = Array.isArray(initial) ? cloneProfile(initial) : [];
+  const host = document.createElement("div"); host.className = "results-scroll";
+  const add = button("Añadir fila"); add.disabled = profileRecord.solo_lectura;
+  parent.append(host, add);
+  const emit = () => changed(() => rows.map(row => ({...row, ...Object.fromEntries(
+    Object.keys(columns).map(key => [key, profileNumber(row[key])]))})));
+  function render() {
+    host.replaceChildren();
+    const table = document.createElement("table"), head = table.createTHead().insertRow();
+    for (const title of [...Object.values(columns), "Acción"]) {
+      const th = document.createElement("th"); th.scope = "col"; th.textContent = title; head.append(th);
+    }
+    const body = table.createTBody(), controls = [];
+    rows.forEach((row, index) => {
+      const tr = body.insertRow(), inputs = {};
+      for (const [key, title] of Object.entries(columns)) {
+        const input = profileInput(tr.insertCell(), title + ", fila " + (index + 1), row[key], {numeric: true});
+        inputs[key] = input;
+        input.oninput = () => flush();
+      }
+      controls.push(inputs);
+      const remove = button("Quitar fila " + (index + 1)); remove.disabled = profileRecord.solo_lectura;
+      remove.onclick = () => { rows.splice(index, 1); render(); emit(); };
+      tr.insertCell().append(remove);
+    });
+    function flush() {
+      // Conservar columnas ajenas al formulario y recoger también los borradores incompletos.
+      rows = controls.map((inputs, index) => ({...rows[index], ...Object.fromEntries(
+        Object.entries(inputs).map(([key, input]) => [key, input.value]))}));
+      emit();
+    }
+    add.onclick = () => { rows.push({}); render(); emit(); };
+    host.append(table);
+  }
+  render();
+}
+
+function renderProfileField(parent, descriptor) {
+  const {path, type, optional, source} = descriptor;
+  const row = document.createElement("div"); row.className = "profile-field";
+  row.id = "pf-" + path.replaceAll(".", "-");
+  const title = document.createElement("h4");
+  title.textContent = descriptor.label + (descriptor.unit ? " (" + descriptor.unit + ")" : "");
+  const error = document.createElement("p"); error.className = "profile-error"; error.setAttribute("role", "status");
+  row.append(title);
+  if (descriptor.help) {
+    const help = document.createElement("details"), label = document.createElement("summary"), text = document.createElement("p");
+    label.textContent = "Ayuda"; text.textContent = descriptor.help; help.append(label, text); row.append(help);
+  }
+  let original = profileGet(profileData, path), value = profileValue(original);
+  const controls = document.createElement("div"); controls.className = "profile-controls";
+  let omitted = value == null;
+  if (optional && !descriptor.readonly) {
+    const toggle = profileInput(row, type === "reference" ? "Referencia medida" : "No indicar", type === "reference" ? !omitted : omitted, {checkbox: true});
+    toggle.onchange = () => {
+      omitted = type === "reference" ? !toggle.checked : toggle.checked;
+      if (omitted) {
+        original = profileGet(profileData, path); value = profileValue(original);
+        profileSet(path, null, true); profileErrors.delete(path); profileChange();
+      }
+      else if (type === "reference") {
+        profileSet(path, {isocenter_on_table_mm: [0, 0, 0], readings_mm: [0, 0, 0], source: ""});
+        buildProfileForm(); profileChange(); return;
+      } else {
+        profileSet(path, original ?? "");
+        if (value == null) profileErrors.set(path, "Completa el valor del campo.");
+        else profileErrors.delete(path);
+        profileChange();
+      }
+      controls.hidden = omitted;
+    };
+  }
+  controls.hidden = optional && omitted;
+  row.append(controls, error); parent.append(row);
+  profileFields.set(path, {row, error});
+  let sourceInput;
+  function write(next) {
+    if (source) {
+      const current = profileGet(profileData, path);
+      const origin = sourceInput?.value.trim() || "";
+      const extra = current && typeof current === "object" && !Array.isArray(current) && "value" in current ? {...current} : {};
+      delete extra.value; delete extra.source;
+      next = origin || Object.keys(extra).length ? {...extra, value: next, ...(origin ? {source: origin} : {})} : next;
+    }
+    profileSet(path, next);
+  }
+  let readValue;
+  if (type === "matrix") {
+    const table = document.createElement("table"); table.className = "profile-matrix";
+    const head = table.createTHead().insertRow();
+    for (const label of ["Eje del tablero", ...descriptor.labels]) { const th = document.createElement("th"); th.textContent = label; head.append(th); }
+    const body = table.createTBody();
+    const inputs = ["x", "y", "z"].map((axis, i) => {
+      const tr = body.insertRow(); tr.insertCell().textContent = axis;
+      return descriptor.labels.map((label, j) => profileInput(tr.insertCell(), axis + ", " + label, value?.[i]?.[j], {numeric: true}));
+    });
+    controls.append(table);
+    readValue = () => inputs.map(list => list.map(input => profileNumber(input.value)));
+    inputs.flat().forEach(input => { input.oninput = () => profileEdit(path, () => write(readValue())); });
+  } else if (type === "vector") {
+    const inputs = profileGrid(controls, value, descriptor.labels.map(text => text + " (mm)"));
+    readValue = () => inputs.map(input => profileNumber(input.value));
+    inputs.forEach(input => { input.oninput = () => profileEdit(path, () => write(readValue())); });
+  } else if (type === "angles") {
+    const a = profileInput(controls, "Ángulo primario positivo", value?.[0], {choices: {"1": "Oblicua anterior izquierda", "-1": "Oblicua anterior derecha"}});
+    const b = profileInput(controls, "Ángulo secundario positivo", value?.[1], {choices: {"1": "Craneal", "-1": "Caudal"}});
+    a.onchange = b.onchange = () => profileEdit(path, () => write([Number(a.value), Number(b.value)]));
+  } else if (type === "reference") {
+    const a = profileGrid(controls, profileValue(value?.isocenter_on_table_mm), ["Isocentro x (mm)", "Isocentro y (mm)", "Isocentro z (mm)"]);
+    const b = profileGrid(controls, profileValue(value?.readings_mm), ["Lectura longitudinal (mm)", "Lectura lateral (mm)", "Altura (mm)"]);
+    const origin = profileInput(controls, "Origen de la referencia medida", value?.source);
+    const flush = () => profileEdit(path, () => {
+      const next = {...(profileGet(profileData, path) || {}), isocenter_on_table_mm: a.map(i => profileNumber(i.value)),
+        readings_mm: b.map(i => profileNumber(i.value))};
+      if (origin.value.trim()) next.source = origin.value.trim(); else delete next.source;
+      write(next);
+    });
+    [...a, ...b, origin].forEach(input => { input.oninput = flush; });
+  } else if (type === "rows") {
+    profileRows(controls, value, descriptor.columns, read => profileEdit(path, () => {
+      write(read().sort((a, b) => a.cu_mm - b.cu_mm || a.kvp - b.kvp));
+    }));
+  } else if (type === "calibration") {
+    const mode = profileInput(controls, "Tipo de calibración", Array.isArray(value) ? "table" : "single",
+      {choices: {single: "Un valor", table: "Por tensión"}});
+    const inner = document.createElement("div"); controls.append(inner);
+    function renderCalibration(current) {
+      inner.replaceChildren();
+      if (mode.value === "table") profileRows(inner, current, descriptor.columns,
+        read => profileEdit(path, () => write(read().sort((a, b) => a.kvp - b.kvp))));
+      else {
+        const input = profileInput(inner, descriptor.label, current, {numeric: true});
+        readValue = () => profileNumber(input.value);
+        input.oninput = () => profileEdit(path, () => write(readValue()));
+      }
+    }
+    renderCalibration(value);
+    mode.onchange = () => {
+      const next = mode.value === "table" ? [{kvp: "", cf: 1}, {kvp: "", cf: 1}] : 1;
+      write(next); renderCalibration(next); profileChange();
+    };
+  } else if (type === "kernel") {
+    const kernel = typeof value === "object" && value ? value : {};
+    const enabled = profileInput(controls, "Activado", typeof value === "boolean" ? value : kernel.enabled, {checkbox: true});
+    const details = document.createElement("details"), summary = document.createElement("summary");
+    summary.textContent = "Opciones del núcleo"; details.append(summary); controls.append(details);
+    const shape = profileInput(details, "Forma", kernel.shape || "exponential_over_r", {choices: {exponential_over_r: "Exponencial dividido por la distancia"}});
+    const inputs = {};
+    for (const [key, label] of [["margin_mm", "Margen (mm)"], ["grid_mm", "Paso de rejilla (mm)"], ["length_cm", "Longitud del núcleo (cm)"]]) {
+      const input = profileInput(details, label, kernel[key] ?? (key === "margin_mm" ? 100 : ""), {numeric: true});
+      const auto = key !== "margin_mm" ? profileInput(details, "Automático: " + label, kernel[key] == null, {checkbox: true}) : null;
+      inputs[key] = {input, auto};
+    }
+    const flush = () => profileEdit(path, () => write({...kernel, enabled: enabled.checked, shape: shape.value,
+      ...Object.fromEntries(Object.entries(inputs).map(([key, {input, auto}]) => [key, auto?.checked ? null : profileNumber(input.value)]))}));
+    enabled.onchange = () => {
+      if (typeof value === "boolean") profileEdit(path, () => write(enabled.checked)); else flush();
+    };
+    shape.onchange = flush;
+    for (const {input, auto} of Object.values(inputs)) {
+      input.oninput = flush;
+      if (auto) auto.onchange = flush;
+    }
+  } else {
+    const input = profileInput(controls, descriptor.label + (descriptor.unit ? " (" + descriptor.unit + ")" : ""), value,
+      {numeric: type === "number", choices: descriptor.choices, readonly: descriptor.readonly});
+    readValue = () => type === "number" ? profileNumber(input.value) : input.value;
+    const flush = () => profileEdit(path, () => write(readValue()));
+    if (type === "select") input.onchange = flush; else input.oninput = flush;
+  }
+  if (source) {
+    sourceInput = profileInput(controls, "Origen: " + descriptor.label, original?.source || "");
+    sourceInput.oninput = () => {
+      if (profileErrors.has(path)) { write(profileValue(profileGet(profileData, path))); profileChange(); }
+      else profileEdit(path, () => write(profileValue(profileGet(profileData, path))));
+    };
+    const note = document.createElement("small"); note.textContent = "Si no indicas el origen, se considera supuesto."; controls.append(note);
+  }
+}
+
+function buildProfileForm() {
+  const form = byId("profile-form"), index = byId("profile-index");
+  form.replaceChildren(); index.replaceChildren(); profileFields.clear();
+  form.onsubmit = event => event.preventDefault();
+  for (const section of profileSchema.sections) {
+    const block = document.createElement("details"); block.open = true; block.id = "profile-block-" + section.key;
+    const title = document.createElement("summary"); title.textContent = section.label; block.append(title);
+    const link = document.createElement("button"); link.type = "button"; link.textContent = section.label;
+    link.dataset.section = section.key;
+    link.onclick = () => { block.open = true; block.scrollIntoView({block: "start"}); };
+    index.append(link); form.append(block);
+    if (section.key === "table") {
+      const measured = profileValue(profileGet(profileData, "table.transmission.t0")) != null &&
+        profileValue(profileGet(profileData, "table.tabletop.thickness_mm")) == null;
+      const toggle = profileInput(block, "Usar transmisión medida (T₀), que ya incluye la colchoneta", measured, {checkbox: true});
+      toggle.onchange = () => {
+        if (profileErrors.size) {
+          toggle.checked = !toggle.checked;
+          byId("profile-message").textContent = "Completa los campos pendientes antes de cambiar el modo de transmisión.";
+          return;
+        }
+        if (toggle.checked) {
+          profileThicknessBackup = cloneProfile(profileGet(profileData, "table.tabletop.thickness_mm"));
+          profileSet("table.tabletop.thickness_mm", null, true);
+          if (profileGet(profileData, "table.transmission.t0") == null) profileSet("table.transmission.t0", "");
+        } else {
+          profileSet("table.transmission.t0", null, true);
+          if (profileThicknessBackup != null) profileSet("table.tabletop.thickness_mm", profileThicknessBackup);
+        }
+        buildProfileForm(); profileChange();
+      };
+    }
+    for (const descriptor of section.fields) renderProfileField(block, descriptor);
+    const notes = Object.entries(profileData[section.key] || {}).filter(([key]) => key.startsWith("_") && key !== "_ayuda");
+    if (!notes.length) notes.push(["_nota", ""]);
+    notes.forEach(([key, value], n) => {
+      const input = profileInput(block, notes.length > 1 ? "Nota " + (n + 1) : "Nota", typeof value === "string" ? value : JSON.stringify(value, null, 2), {multiline: true});
+      input.oninput = () => profileEdit(section.key + "." + key, () => profileSet(section.key + "." + key,
+        typeof value === "string" ? input.value : JSON.parse(input.value)));
+    });
+  }
+}
+
+function showProfileValidation(report) {
+  profileValidation = report;
+  const container = byId("profile-validation"); container.replaceChildren();
+  for (const {row, error} of profileFields.values()) { row.classList.remove("invalid", "assumed"); error.textContent = ""; }
+  const errors = [...report.errores, ...[...profileErrors].map(([campo, mensaje]) => ({campo, mensaje}))];
+  const errorBlocks = new Set(), assumedBlocks = new Set();
+  for (const entry of errors) {
+    const field = profileFields.get(entry.campo);
+    if (field) { field.error.textContent = entry.mensaje; field.row.classList.add("invalid"); errorBlocks.add(entry.campo.split(".")[0]); }
+    const p = document.createElement("p"); p.className = "profile-error"; p.textContent = entry.mensaje; container.append(p);
+  }
+  if ("extends" in profileData && !profileRecord.solo_lectura) {
+    const remove = button("Quitar herencia extends");
+    remove.onclick = () => { delete profileData.extends; profileChange(); };
+    container.append(remove);
+  }
+  for (const assumed of report.supuestos) {
+    const path = assumed.split(" ")[0];
+    const field = profileFields.get(path);
+    if (field) { field.row.classList.add("assumed"); assumedBlocks.add(path.split(".")[0]); }
+  }
+  const details = document.createElement("details"), heading = document.createElement("summary");
+  heading.textContent = `${report.avisos.length} avisos y ${report.supuestos.length} datos supuestos`;
+  details.append(heading);
+  for (const message of report.avisos) { const p = document.createElement("p"); p.textContent = message; details.append(p); }
+  for (const path of report.supuestos) {
+    const item = button("Supuesto: " + (profileSchema.sections.flatMap(s => s.fields).find(f => f.path === path)?.label || path));
+    item.onclick = () => profileFields.get(path.split(" ")[0])?.row.scrollIntoView({block: "center"}); details.append(item);
+  }
+  container.append(details);
+  if (report.chr.length) {
+    const table = document.createElement("table"), header = table.createTHead().insertRow();
+    for (const title of ["Tensión (kV)", "Cu (mm)", "CHR medida (mm Al)", "CHR del modelo (mm Al)", "Diferencia (%)"]) { const th = document.createElement("th"); th.textContent = title; header.append(th); }
+    const body = table.createTBody();
+    for (const row of report.chr) {
+      const tr = body.insertRow();
+      for (const value of [row.kvp, row.cu_mm, row.measured_mm_al, row.model_mm_al, row.relative_difference == null ? null : 100 * row.relative_difference]) tr.insertCell().textContent = valueText(value);
+      if (Math.abs(row.relative_difference) > .05) {
+        tr.classList.add("profile-error");
+        tr.lastElementChild.append(" · Revisar (>5 %)");
+      }
+    }
+    container.append(table);
+  }
+  for (const item of byId("profile-index").children) {
+    const key = item.dataset.section;
+    const section = profileSchema.sections.find(s => s.key === key);
+    item.textContent = section.label + (errorBlocks.has(key) ? " · Errores" : assumedBlocks.has(key) ? " · Supuestos" : "");
+  }
+  byId("profile-save").disabled = profileRecord.solo_lectura || errors.length > 0;
+  byId("profile-validation-state").textContent = errors.length ? `${errors.length} errores: revisa los campos indicados.` : "Perfil válido para guardar.";
+}
+
+async function validateProfile(epoch = ++profileEpoch) {
+  if (!profileData || !profileRecord) return;
+  if (profileErrors.size) { showProfileValidation({errores: [], avisos: [], supuestos: [], chr: []}); return; }
+  byId("profile-validation-state").textContent = "Validando…";
+  try {
+    const report = await jsonRequest("/api/perfiles/validar", "POST", {id: profileRecord.id, datos: profileData});
+    if (epoch === profileEpoch) showProfileValidation(report);
+  } catch (error) {
+    if (epoch !== profileEpoch) return;
+    byId("profile-validation-state").textContent = error.message;
+    if (error.status === 409) profileTimer = setTimeout(() => validateProfile(epoch), 400);
+  }
+}
+
+async function profileCreateDialog(from = "distribuido/plantilla_equipo.json", importing = false) {
+  const body = modal(importing ? "Importar perfil" : "Crear perfil en la biblioteca");
+  const form = document.createElement("form"); body.append(form);
+  const name = profileInput(form, "Nombre del archivo", ""); name.required = true;
+  let file, removeInheritance;
+  if (importing) {
+    file = profileInput(form, "Perfil JSON", ""); file.type = "file"; file.accept = ".json,application/json"; file.required = true;
+    removeInheritance = profileInput(form, "Quitar la herencia extends del archivo importado", false, {checkbox: true});
+  }
+  const submit = button(importing ? "Importar" : "Crear", "submit"); form.append(submit);
+  form.onsubmit = action(submit, async () => {
+    const payload = {nombre: name.value};
+    if (importing) {
+      if (file.files[0].size > 1024 * 1024) throw new Error("El perfil supera 1 MiB.");
+      try { payload.datos = JSON.parse((await file.files[0].text()).replace(/^\uFEFF/, "")); }
+      catch { throw new Error("El archivo no contiene un JSON válido."); }
+      if (removeInheritance.checked) delete payload.datos.extends;
+    } else payload.desde = from;
+    const created = await jsonRequest("/api/perfiles", "POST", payload);
+    byId("case-dialog").close(); location.hash = "#/perfiles/" + encodeURIComponent(created.id);
+  });
+}
+
+async function loadProfilePage(force = false) {
+  if (!folder || !location.hash.startsWith("#/perfiles")) return;
+  if (!force && profileRoute === location.hash && profileFolder === folder) return;
+  profileRoute = location.hash; profileFolder = folder;
+  clearTimeout(profileTimer); const epoch = ++profileEpoch;
+  byId("profile-message").textContent = "Cargando perfiles…";
+  const encoded = location.hash.slice("#/perfiles".length).replace(/^\//, "");
+  byId("profiles-list").hidden = Boolean(encoded); byId("profile-editor").hidden = !encoded;
+  try {
+    if (!encoded) {
+      profileRecord = profileData = null; profileDirty = false;
+      const rows = await request("/api/perfiles");
+      if (epoch !== profileEpoch) return;
+      const host = byId("profile-rows"); host.replaceChildren();
+      for (const row of rows) {
+        const tr = host.insertRow();
+        for (const value of [row.nombre + " (" + row.archivo + ")", row.fabricante + " " + row.modelo,
+          row.ubicacion === "distribuido" ? "Distribuido" : "Biblioteca", row.modificado ? new Date(row.modificado).toLocaleString("es-ES") : "—", row.estado, row.supuestos ?? "—"]) tr.insertCell().textContent = value;
+        const actions = tr.insertCell();
+        const open = button(row.ubicacion === "distribuido" ? "Consultar" : "Editar");
+        open.onclick = () => { location.hash = "#/perfiles/" + encodeURIComponent(row.id); };
+        const duplicate = button("Duplicar"); duplicate.onclick = () => profileCreateDialog(row.id);
+        const download = document.createElement("a"); download.textContent = "Descargar"; download.href = "/api/perfiles/" + encodeURIComponent(row.id) + "/descargar";
+        actions.append(open, duplicate, download);
+        if (row.ubicacion === "biblioteca") {
+          const rename = button("Renombrar"); rename.onclick = async () => {
+            const record = await request("/api/perfiles/" + encodeURIComponent(row.id));
+            const body = modal("Renombrar archivo del perfil"), input = profileInput(body, "Nombre del archivo", row.archivo);
+            const save = button("Renombrar"); body.append(save);
+            save.onclick = action(save, async () => { await jsonRequest("/api/perfiles/" + encodeURIComponent(row.id) + "/renombrar", "POST", {nombre: input.value, modificado_al_abrir: record.modificado}); byId("case-dialog").close(); await loadProfilePage(true); });
+          };
+          const remove = button("Mover a la papelera"); remove.onclick = async () => {
+            if (!window.confirm("¿Mover este perfil a la papelera de la biblioteca?")) return;
+            try {
+              const record = await request("/api/perfiles/" + encodeURIComponent(row.id));
+              await jsonRequest("/api/perfiles/" + encodeURIComponent(row.id), "DELETE", {modificado_al_abrir: record.modificado}); await loadProfilePage(true);
+            } catch (error) { byId("profile-message").textContent = error.message; }
+          };
+          actions.append(rename, remove);
+        }
+      }
+    } else {
+      const [record, schema] = await Promise.all([request("/api/perfiles/" + encoded), profileSchema || request("/api/perfiles/esquema")]);
+      if (epoch !== profileEpoch) return;
+      profileRecord = record; profileSchema = schema; profileData = cloneProfile(record.datos);
+      profileBaseline = JSON.stringify(profileData); profileDirty = false; profileErrors.clear();
+      profileThicknessBackup = undefined;
+      byId("profile-title").textContent = profileData.device?.name || record.id;
+      byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Duplica el perfil desde la lista para editarlo en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
+      byId("profile-download").href = "/api/perfiles/" + encoded + "/descargar";
+      buildProfileForm(); showProfileValidation(record.validacion);
+    }
+    byId("profile-message").textContent = "";
+  } catch (error) { if (epoch === profileEpoch) byId("profile-message").textContent = error.message; }
+}
+
+byId("profile-new").onclick = () => profileCreateDialog();
+byId("profile-import").onclick = () => profileCreateDialog(null, true);
+byId("profile-refresh").onclick = () => loadProfilePage(true);
+byId("profile-back").onclick = () => { location.hash = "#/perfiles"; };
+byId("profile-reload").onclick = () => { if (window.profileCanLeave("recargar")) loadProfilePage(true); };
+byId("profile-save").onclick = async () => {
+  clearTimeout(profileTimer); const epoch = ++profileEpoch;
+  byId("profile-save").disabled = true;
+  try {
+    const record = await jsonRequest("/api/perfiles/" + encodeURIComponent(profileRecord.id), "PUT",
+      {datos: profileData, modificado_al_abrir: profileRecord.modificado});
+    if (epoch !== profileEpoch) return;
+    profileRecord = record; profileBaseline = JSON.stringify(profileData); profileDirty = false;
+    showProfileValidation(record.validacion); byId("profile-validation-state").textContent = "Perfil guardado.";
+  } catch (error) {
+    if (epoch !== profileEpoch) return;
+    byId("profile-message").textContent = error.message;
+    if (error.data?.validacion) showProfileValidation(error.data.validacion);
+  }
+};
+window.addEventListener("dermadose:perfiles", () => loadProfilePage());
+loadProfilePage();
