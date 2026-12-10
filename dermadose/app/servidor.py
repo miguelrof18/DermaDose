@@ -5,6 +5,8 @@ from importlib.resources import files
 from importlib.util import find_spec
 import json
 import logging
+import os
+import socket
 import sqlite3
 from threading import Lock
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -22,6 +24,13 @@ LOG = logging.getLogger(__name__)
 
 
 class AppServer(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
     def __init__(self, port=8765, preferences=None, folder=None, parallel=None):
         self.jobs = Jobs()
         self.sessions = Sessions()

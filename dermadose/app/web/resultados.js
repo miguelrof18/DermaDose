@@ -337,14 +337,9 @@ async function loadResults() {
     query.delete("pagina");
     byId("results-export").href = "/api/resultados.csv?" + query;
     localChart(byId("results-months"), data.meses, "Mes");
-    byId("results-procedures").textContent = "Preparando tabla…";
-    const procedures = await loadProcedureSummary(data, query, version);
-    if (version !== requestVersion) return;
-    procedureTable(procedures);
   } catch (error) {
     if (version === requestVersion) {
       byId("results-message").textContent = error.message;
-      byId("results-procedures").textContent = "No se pudo cargar la tabla. Vuelve a aplicar los filtros para intentarlo de nuevo.";
     }
   }
 }
@@ -501,38 +496,6 @@ async function openResult(id) {
           };
           container.append(generate);
         }
-      },
-      Vistas() {
-        for (const image of result.ficheros.filter(name => name.endsWith(".png"))) {
-          resultLink(container, image.replaceAll("_", " ").replace(".png", ""), filesRoot + "/figuras/" + image);
-        }
-        if (!container.childElementCount) container.textContent = "Este cálculo no incluye figuras.";
-      },
-      async Eventos(current) {
-        const events = await request(api + "/eventos");
-        if (!current()) return;
-        const table = document.createElement("table");
-        container.append(table);
-        resultTable(table, events, ["n", "tipo", "kvp", "cu_mm", "angulo_primario",
-          "angulo_secundario", "ka_r_gy", "dosis_max_gy", "dosis_en_psd_gy"]);
-      },
-      async Histograma(current) {
-        const rows = await request(api + "/hda");
-        if (!current()) return;
-        const table = document.createElement("table");
-        container.append(table);
-        resultTable(table, rows, ["umbral_gy", "area_cm2"]);
-      },
-      Incertidumbre() {
-        const metrics = document.createElement("dl");
-        metrics.className = "result-metrics";
-        resultMetrics(metrics, ["psd_u_pct", "psd_ic95_inf_gy", "psd_ic95_sup_gy"]
-          .map(key => [resultLabels[key], result.caso[key]]));
-        container.append(metrics);
-      },
-      Auditoría() {
-        for (const name of result.auditoria) resultLink(container, name, api + "/auditoria/" + encodeURIComponent(name));
-        if (!result.auditoria.length) container.textContent = "Sin ficheros de auditoría.";
       }
     };
     if (result.procedimientos_paciente > 1) {
@@ -634,3 +597,5 @@ byId("results-rebuild").onclick = async () => {
 window.addEventListener("dermadose:resultados", loadResults);
 byId("results-compare").onclick = compareResults;
 byId("result-dialog").addEventListener("close", () => { detailVersion++; });
+// La respuesta de /api/estado puede llegar antes de registrar este módulo.
+loadResults();

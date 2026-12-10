@@ -56,6 +56,11 @@ def test_refuses_external_host_and_unmarked_mutations(app):
     assert request(app, "GET", "/api/sistema/carpetas?ruta=../")[0] == 400
 
 
+def test_second_server_cannot_share_the_same_port(app):
+    with pytest.raises(OSError):
+        AppServer(app.server_port, app.preferences)
+
+
 def test_browse_protected_entry_does_not_hide_siblings(tmp_path, monkeypatch):
     from os import scandir
     from dermadose.app import config_app

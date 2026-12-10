@@ -42,12 +42,16 @@ def test_compare_accumulate_and_move_patient(app, tmp_path):
             page.on("request", lambda req: external.append(req.url) if req.url.startswith("http") and
                     not req.url.startswith(f"http://127.0.0.1:{app.server_port}/") else None)
             page.goto(f"http://127.0.0.1:{app.server_port}/#/resultados")
+            pw.expect(page.locator("#results-procedures")).to_have_count(0)
+            pw.expect(page.get_by_role("heading", name="Dosis por tipo de procedimiento", exact=True)).to_have_count(0)
             page.get_by_role("checkbox", name="Comparar caso a", exact=True).check()
             page.get_by_role("checkbox", name="Comparar caso b", exact=True).check()
             page.get_by_role("button", name="Comparar (2/4)", exact=True).click()
             pw.expect(page.locator("#result-content")).to_contain_text("100 %")
             page.locator("#result-dialog").get_by_role("button", name="Cerrar", exact=True).click()
             page.locator("#results-table").get_by_role("button", name="a", exact=True).click()
+            for name in ("Vistas", "Eventos", "Histograma", "Incertidumbre", "Auditoría"):
+                pw.expect(page.locator("#result-tabs").get_by_role("button", name=name, exact=True)).to_have_count(0)
             page.get_by_role("button", name="Dosis acumulada", exact=True).click()
             page.get_by_role("button", name="Calcular dosis acumulada", exact=True).click()
             pw.expect(page.locator("#result-content")).to_contain_text("PSD acumulada (Gy)", timeout=15000)
