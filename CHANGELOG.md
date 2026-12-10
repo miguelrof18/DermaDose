@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- Aplicación, entrega 5: visor de fase 1 incrustado con recálculo de posiciones por la cola de trabajos, informes de posición y comparación respecto al original, sin alterar los resultados originales ni registrar variantes en la base.
+- Resultados: comparación de dos a cuatro casos, dosis acumulada por clave seudónima con ventana de días, distinción de superficies sumables y cota superior, y publicación de resultados auxiliares solo al completar el trabajo.
+
 - Perfil: la mesa se ordena en tres bloques: `table.tabletop` {`thickness_mm`, `density_g_cm3`}, `table.mattress` {`thickness_mm`, `density_g_cm3`, `material`} y `table.transmission` (solo el `model`, y `t0`, `kvp`, `cu_mm` si se mide). Un perfil con el formato anterior da un error que explica el nuevo. Resultados idénticos.
 - `table.transmission.density_g_cm3`: la densidad de la fibra de carbono del tablero se escribe en el perfil (antes fija en 1,78 g/cm³; obligatoria con el modelo `chr`).
 - `table.mattress_mm` es un único valor, el espesor de la colchoneta sin carga. El espesor bajo el paciente ya no se escribe: el programa lo calcula al colocar al paciente (60 % del libre).

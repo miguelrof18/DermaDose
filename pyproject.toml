@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.24,<3", "scipy>=1.10,<2", "pydicom>=3,<4", "matplotlib
 [project.optional-dependencies]
 test = ["pytest>=7", "spekpy==2.5.4"]
 spectral = ["spekpy==2.5.4"]
+interfaz = ["playwright>=1.40"]
 
 [project.scripts]
 dermadose = "dermadose.cli:main"
@@ -27,3 +28,4 @@ dermadose = ["data/*.json", "data/*.stl", "data/*.txt", "data/visor_3d_template.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["interfaz: recorridos de interfaz con Playwright (requiere Chromium instalado)"]

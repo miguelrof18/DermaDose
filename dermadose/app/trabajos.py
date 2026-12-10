@@ -9,7 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
-from threading import RLock, Thread
+from threading import RLock, Thread, Event
 from uuid import uuid4
 
 ACTIVE = {"en_cola", "ejecutando"}
@@ -37,6 +37,8 @@ class Job:
     error: str | None = None
     cancelled: bool = False
     process: subprocess.Popen | None = None
+    destination: Path | None = None
+    done: Event = field(default_factory=Event)
 
     @property
     def directory(self):
@@ -89,12 +91,13 @@ class Jobs:
         self.parallel = 1
         self.closed = False
 
-    def add(self, folder, parallel, *, kind="calcular", options=()):
+    def add(self, folder, parallel, *, kind="calcular", options=(), destination=None):
         with self.lock:
             if self.closed or any(j.estado in ACTIVE and (j.folder == folder or
                     j.tipo == "reconstruir_base" or kind == "reconstruir_base") for j in self.history.values()):
                 raise JobConflict("Ya hay un cálculo activo para este caso o la cola está cerrada.")
             job = Job(folder, kind, tuple(options))
+            job.destination = Path(destination) if destination is not None else None
             self.history[job.id] = job
             self.pending.append(job)
             self.parallel = parallel
@@ -118,9 +121,15 @@ class Jobs:
                 raise PermissionError("La carpeta de trabajos debe estar dentro de la carpeta de casos.")
             job.directory.mkdir(parents=True, exist_ok=True)
             stage.mkdir()
-            if job.tipo == "informe":
-                args = [sys.executable, "-u", "-m", "dermadose.informe", str(job.folder / "resultados"),
+            if job.tipo in {"informe", "informe_posicion"}:
+                source = job.destination if job.tipo == "informe_posicion" else job.folder / "resultados"
+                checked_destination(job.folder, source)
+                args = [sys.executable, "-u", "-m", "dermadose.informe", str(source),
                         "--salida", str(stage / "informe_dosimetrico.pdf")]
+            elif job.tipo == "acumulado":
+                args = [sys.executable, "-u", "-m", "dermadose.acumulado", "--base",
+                        str(job.folder.parent / "dermadose.sqlite"), "--caso", job.folder.name,
+                        "--salida", str(stage / "acumulado"), *job.options]
             elif job.tipo == "reconstruir_base":
                 args = [sys.executable, "-u", "-m", "dermadose.app.servicios.reconstruir",
                         str(job.folder), str(stage / "dermadose.sqlite")]
@@ -158,11 +167,26 @@ class Jobs:
                 job.fase = "Guardando resultados"
                 if job.tipo == "calcular":
                     self.publish_results(job.folder, stage)
-                elif job.tipo == "informe":
-                    target = job.folder / "resultados" / "informe_dosimetrico.pdf"
-                    if target.parent.resolve() != target.parent:
-                        raise PermissionError("La carpeta de resultados debe pertenecer al caso.")
+                elif job.tipo in {"informe", "informe_posicion"}:
+                    source = job.destination if job.tipo == "informe_posicion" else job.folder / "resultados"
+                    target = checked_destination(job.folder, source / "informe_dosimetrico.pdf")
                     (stage / target.name).replace(target)
+                elif job.tipo == "recalcular_posicion":
+                    target = checked_destination(job.folder, job.destination)
+                    if target.exists():
+                        raise JobConflict("La posición ya existe; no se sustituirá.")
+                    (stage / "resultados").rename(target)
+                elif job.tipo == "acumulado":
+                    target = checked_destination(job.folder, job.folder / "resultados" / "acumulado")
+                    backup = stage / "anterior"
+                    if target.exists():
+                        target.rename(backup)
+                    try:
+                        (stage / "acumulado").rename(target)
+                    except Exception:
+                        if backup.exists():
+                            backup.rename(target)
+                        raise
                 elif job.tipo == "reconstruir_base":
                     from .servicios.resultados import database_path
                     (stage / "dermadose.sqlite").replace(database_path(job.folder))
@@ -180,6 +204,7 @@ class Jobs:
                     job.estado = "cancelado"
                 job.fin = now()
                 job.fase = {"terminado": "Terminado", "cancelado": "Cancelado", "error": "Error"}[job.estado]
+                job.done.set()
                 self.running.pop(job.id)
                 finished = [key for key, item in self.history.items() if item.estado not in ACTIVE]
                 for key in finished[:-50]:
@@ -198,6 +223,12 @@ class Jobs:
     def get(self, job_id):
         with self.lock:
             return self._get(job_id).snapshot()
+
+    def wait(self, job_id):
+        with self.lock:
+            job = self._get(job_id)
+        job.done.wait()
+        return job.snapshot()
 
     def log(self, job_id, start):
         with self.lock:
@@ -221,6 +252,7 @@ class Jobs:
             if job.estado == "en_cola":
                 self.pending.remove(job)
                 job.estado, job.fin, job.fase = "cancelado", now(), "Cancelado"
+                job.done.set()
             elif job.process is not None and job.process.poll() is None:
                 if os.name == "nt":
                     subprocess.run(["taskkill", "/T", "/F", "/PID", str(job.process.pid)], capture_output=True,
@@ -242,3 +274,12 @@ class Jobs:
             threads = list(self.running.values())
         for thread in threads:
             thread.join()
+
+
+def checked_destination(folder, path):
+    """Todo resultado auxiliar debe quedar en resultados del caso, sin enlaces."""
+    root = Path(folder).resolve() / "resultados"
+    path = Path(path)
+    if path.resolve() != path or not path.is_relative_to(root) or root.resolve() != root:
+        raise PermissionError("El resultado debe pertenecer al caso.")
+    return path

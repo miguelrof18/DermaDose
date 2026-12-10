@@ -292,5 +292,112 @@ def detail(root, case_id):
             continue
         available.append(name)
     return {"caso": dict(row), "ficheros": available,
+            "procedimientos_paciente": related_count(root, case_id), "posiciones": positions(root, case_id),
             "auditoria": sorted(name for name in AUDITS if ruta_auditoria(folder, name).is_file()),
             "resumen": {key: summary[key] for key in ("status", "limitation", "warnings", "quantity") if key in summary}}
+
+
+COMPARISON_FIELDS = ("psd_gy", "psd_1cm2_gy", "ka_r_gy", "pka_gy_cm2", "escopia_min", "area_3gy_cm2")
+
+
+def compare_cases(root, ids):
+    if (not isinstance(ids, list) or not 2 <= len(ids) <= 4 or
+            any(not isinstance(case, str) for case in ids) or len(set(ids)) != len(ids)):
+        raise ValueError("Seleccione entre dos y cuatro casos distintos.")
+    for case in ids:
+        resolve_case(root, case)
+    with connection(root) as con:
+        if con is None:
+            raise FileNotFoundError("Todavía no hay resultados calculados.")
+        rows = []
+        for case in ids:
+            row = con.execute(f"SELECT caso_id, procedimiento, fecha_procedimiento, superficie, "
+                              f"{', '.join(COMPARISON_FIELDS)} FROM casos WHERE caso_id = ?", (case,)).fetchone()
+            if row is None:
+                raise FileNotFoundError("Uno de los casos no consta en la base de resultados.")
+            rows.append(dict(row))
+    for row in rows:
+        row["diferencia_pct"] = {key: 100 * (row[key] - rows[0][key]) / rows[0][key]
+                                 if isinstance(row[key], (int, float)) and math.isfinite(row[key]) and
+                                 isinstance(rows[0][key], (int, float)) and math.isfinite(rows[0][key]) and rows[0][key] != 0
+                                 else None for key in COMPARISON_FIELDS}
+    return {"referencia": ids[0], "casos": rows}
+
+
+def related_count(root, case_id):
+    with connection(root) as con:
+        if con is None:
+            return 0
+        row = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
+        if row is None or not row[0]:
+            return 0
+        return con.execute("SELECT COUNT(*) FROM casos WHERE paciente_clave = ?", (row[0],)).fetchone()[0]
+
+
+def accumulation_options(root, case_id, data):
+    if not isinstance(data, dict) or set(data) - {"dias"}:
+        raise ValueError("Solo se admite el número de días de la ventana.")
+    days = data.get("dias")
+    if days is not None and (type(days) is not int or not 1 <= days <= 36500):
+        raise ValueError("La ventana debe ser un número entero entre 1 y 36.500 días.")
+    resolve_case(root, case_id)
+    with connection(root) as con:
+        if con is None:
+            raise FileNotFoundError("No hay una base de resultados.")
+        row = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
+        if row is None or not row[0]:
+            raise ValueError("El caso no tiene una clave de paciente para agrupar procedimientos.")
+        cases = con.execute("SELECT caso_id, carpeta FROM casos WHERE paciente_clave = ?", (row[0],)).fetchall()
+    # La orden existente lee las rutas de la base: comprobarlas antes de ejecutarla.
+    for case in cases:
+        folder = resolve_case(root, case["caso_id"])
+        if not case["carpeta"] or Path(case["carpeta"]) != folder:
+            raise PermissionError("Los procedimientos del acumulado deben pertenecer a la carpeta de casos.")
+        result = results_folder(root, case["caso_id"])
+        contained_file(result, result / "mapa_dosis.npz")
+    return ["--dias", str(days)] if days is not None else []
+
+
+def accumulation_file(root, case_id, name):
+    if name not in {"acumulado.json", "mapa_acumulado.png"}:
+        raise FileNotFoundError("Fichero del acumulado no disponible.")
+    folder = results_folder(root, case_id)
+    return contained_file(folder, folder / "acumulado" / name)
+
+
+def accumulation(root, case_id):
+    import json
+    result = json.loads(accumulation_file(root, case_id, "acumulado.json").read_text(encoding="utf-8"))
+    result.pop("paciente_clave", None)
+    result.pop("carpeta", None)
+    try:
+        accumulation_file(root, case_id, "mapa_acumulado.png")
+        result["hay_mapa"] = True
+    except FileNotFoundError:
+        result["hay_mapa"] = False
+    return result
+
+
+def positions(root, case_id):
+    import json
+    folder = results_folder(root, case_id)
+    history = folder / "posiciones" / "historial.json"
+    if not history.exists() and not history.is_symlink():
+        return []
+    rows = json.loads(contained_file(folder, history).read_text(encoding="utf-8"))
+    result = []
+    for row in rows:
+        number = row.get("number")
+        if type(number) is not int or number < 0:
+            raise ValueError("El historial de posiciones no es válido.")
+        directory = Path(row["directory"])
+        if (number == 0 and directory != folder or number > 0 and not directory.is_relative_to(folder / "posiciones")
+                or directory.resolve() != directory):
+            raise PermissionError("El historial contiene una posición ajena al caso.")
+        if directory.is_dir():
+            result.append({key: row.get(key) for key in ("number", "label", "offset", "psd_mgy", "seconds")})
+    original = next((row["psd_mgy"] for row in result if row["number"] == 0), None)
+    for row in result:
+        row["diferencia_pct"] = (100 * (row["psd_mgy"] - original) / original
+                                  if original and row["psd_mgy"] is not None else None)
+    return result
