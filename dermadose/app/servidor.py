@@ -5,16 +5,18 @@ from importlib.resources import files
 from importlib.util import find_spec
 import json
 import logging
+import sqlite3
 from threading import Lock
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from dermadose import __version__
 from .config_app import Preferences, browse
-from .servicios import casos
+from .servicios import casos, resultados
 from .trabajos import ACTIVE, JobConflict, Jobs
 
 ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
-          "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript")}
+          "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript"),
+          "/resultados.js": ("resultados.js", "text/javascript")}
 LOG = logging.getLogger(__name__)
 
 
@@ -50,13 +52,20 @@ class Handler(BaseHTTPRequestHandler):
         if code != "-" and int(code) >= 400:
             LOG.warning("HTTP %s %s", code, self.command)
 
-    def send_payload(self, data, mime, status=200):
+    def send_payload(self, data, mime, status=200, *, attachment=None, viewer=False):
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+        if viewer:
+            policy = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+                      "style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; "
+                      "frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", policy)
+        if attachment:
+            self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
         self.end_headers()
         self.wfile.write(data)
 
@@ -108,6 +117,46 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "PUT" and url.path == "/api/preferencias":
                 return self.send_json(self.server.save_preferences(self.read_json()))
             segments = url.path.strip("/").split("/")
+            if self.command == "GET" and url.path == "/plotly.min.js":
+                library = files("plotly").joinpath("package_data", "plotly.min.js")
+                return self.send_payload(library.read_bytes(), "text/javascript")
+            if segments[:2] == ["api", "resultados"] or url.path == "/api/resultados.csv" or segments[0] == "caso":
+                preferences = self.server.effective_preferences()
+                root = preferences["carpeta_casos"]
+                if root is None:
+                    raise ValueError("Seleccione primero una carpeta de casos.")
+                query = {key: values[0] for key, values in parse_qs(url.query).items()}
+                if self.command == "GET":
+                    if url.path == "/api/resultados":
+                        return self.send_json(resultados.list_results(root, query))
+                    if url.path == "/api/resultados.csv":
+                        table = query.pop("tabla", "casos")
+                        payload = resultados.export_csv(root, query, table)
+                        return self.send_payload(payload, "text/csv", attachment=f"dermadose_{table}.csv")
+                    if segments[0] == "caso" and len(segments) in (3, 4):
+                        name = segments[-1]
+                        if (len(segments) == 3 and name in {"informe.pdf", "visor"} or
+                                len(segments) == 4 and segments[2] == "figuras" and name.endswith(".png")):
+                            path, mime = resultados.artifact(root, unquote(segments[1]), name)
+                            return self.send_payload(path.read_bytes(), mime, viewer=name == "visor")
+                    if segments[:2] == ["api", "resultados"] and len(segments) >= 3:
+                        case_id = unquote(segments[2])
+                        if len(segments) == 3:
+                            return self.send_json(resultados.detail(root, case_id))
+                        if len(segments) == 4 and segments[3] in {"hda", "eventos"}:
+                            return self.send_json(resultados.result_rows(root, case_id, segments[3]))
+                        if len(segments) == 5 and segments[3] == "auditoria":
+                            return self.send_json(resultados.audit(root, case_id, unquote(segments[4])))
+                if self.command == "POST" and len(segments) == 4 and segments[:2] == ["api", "resultados"] and segments[3] == "informe":
+                    folder = resultados.results_folder(root, unquote(segments[2])).parent
+                    job = self.server.jobs.add(folder, preferences["paralelo"], kind="informe")
+                    return self.send_json({"trabajo": job}, 202)
+            if self.command == "POST" and url.path == "/api/base/reconstruir":
+                preferences = self.server.effective_preferences()
+                if not preferences["carpeta_casos"]:
+                    raise ValueError("Seleccione primero una carpeta de casos.")
+                root = resultados.database_path(preferences["carpeta_casos"]).parent
+                return self.send_json({"trabajo": self.server.jobs.add(root, preferences["paralelo"], kind="reconstruir_base")}, 202)
             if segments[:2] == ["api", "casos"]:
                 preferences = self.server.effective_preferences()
                 root = preferences["carpeta_casos"]
@@ -182,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             self.error(403, "sin_acceso", str(exc))
         except (ValueError, RuntimeError, TypeError) as exc:
             self.error(400, "entrada_invalida", str(exc))
-        except OSError:
+        except (OSError, sqlite3.Error):
             LOG.exception("Error del sistema al atender la petición")
             self.error(500, "error_del_sistema", "No se pudo completar la operación en disco.")
 

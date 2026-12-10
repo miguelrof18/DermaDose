@@ -40,7 +40,8 @@ class Job:
 
     @property
     def directory(self):
-        return self.folder.parent / "_dermadose_app" / "trabajos"
+        root = self.folder if self.tipo == "reconstruir_base" else self.folder.parent
+        return root / "_dermadose_app" / "trabajos"
 
     def snapshot(self):
         return {key: getattr(self, key) for key in ("id", "estado", "inicio", "fin", "fase", "codigo_salida", "error")} | {
@@ -90,7 +91,8 @@ class Jobs:
 
     def add(self, folder, parallel, *, kind="calcular", options=()):
         with self.lock:
-            if self.closed or any(j.folder == folder and j.estado in ACTIVE for j in self.history.values()):
+            if self.closed or any(j.estado in ACTIVE and (j.folder == folder or
+                    j.tipo == "reconstruir_base" or kind == "reconstruir_base") for j in self.history.values()):
                 raise JobConflict("Ya hay un cálculo activo para este caso o la cola está cerrada.")
             job = Job(folder, kind, tuple(options))
             self.history[job.id] = job
@@ -116,10 +118,17 @@ class Jobs:
                 raise PermissionError("La carpeta de trabajos debe estar dentro de la carpeta de casos.")
             job.directory.mkdir(parents=True, exist_ok=True)
             stage.mkdir()
-            args = self.build_command(job.folder, stage / "resultados")
-            args.extend(job.options)
-            if job.tipo == "comprobar":
-                args.append("--prepare-only")
+            if job.tipo == "informe":
+                args = [sys.executable, "-u", "-m", "dermadose.informe", str(job.folder / "resultados"),
+                        "--salida", str(stage / "informe_dosimetrico.pdf")]
+            elif job.tipo == "reconstruir_base":
+                args = [sys.executable, "-u", "-m", "dermadose.app.servicios.reconstruir",
+                        str(job.folder), str(stage / "dermadose.sqlite")]
+            else:
+                args = self.build_command(job.folder, stage / "resultados")
+                args.extend(job.options)
+                if job.tipo == "comprobar":
+                    args.append("--prepare-only")
             with (job.directory / (job.id + ".log")).open("x", encoding="utf-8", buffering=1) as log:
                 log.write("Orden: " + subprocess.list2cmdline(args) + "\nDirectorio: " + str(job.folder) + "\n")
                 with self.lock:
@@ -149,6 +158,14 @@ class Jobs:
                 job.fase = "Guardando resultados"
                 if job.tipo == "calcular":
                     self.publish_results(job.folder, stage)
+                elif job.tipo == "informe":
+                    target = job.folder / "resultados" / "informe_dosimetrico.pdf"
+                    if target.parent.resolve() != target.parent:
+                        raise PermissionError("La carpeta de resultados debe pertenecer al caso.")
+                    (stage / target.name).replace(target)
+                elif job.tipo == "reconstruir_base":
+                    from .servicios.resultados import database_path
+                    (stage / "dermadose.sqlite").replace(database_path(job.folder))
                 job.estado = "terminado"
         except Exception as exc:
             with self.lock:

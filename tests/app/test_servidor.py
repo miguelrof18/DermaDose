@@ -206,3 +206,52 @@ def test_table_fields_come_from_case_profile_and_update_engine_inputs(tmp_path):
     internal = to_internal(casos.read_object(profile), folder)
     assert internal["table_attenuation"]["mattress"]["density_g_cm3"] == .06
     assert original.read_bytes() == before
+
+
+def test_results_filters_csv_and_case_files(app, tmp_path):
+    from contextlib import closing
+
+    from dermadose.salida.base_datos import _conectar
+
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    assert json.loads(request(app, "GET", "/api/resultados")[1])["hay_base"] is False
+    result = tmp_path / "caso A" / "resultados"
+    result.mkdir(parents=True)
+    (result / "resultados.json").write_text('{"status":"investigacion"}')
+    (result / "informe_dosimetrico.pdf").write_bytes(b"%PDF-1.7")
+    (result / "configuracion_efectiva.json").write_text('{"modelo":"ensayo"}')
+    with closing(_conectar(tmp_path / "dermadose.sqlite")) as db, db:
+        db.executemany("INSERT INTO casos(caso_id,fecha_procedimiento,procedimiento,psd_gy,seguimiento,paciente_clave)"
+                       " VALUES(?,?,?,?,?,?)", [
+                           ("caso A", "20261210", "ICP", 3.25, 1, "privada"),
+                           ("caso B", "2026-11-20", "=ICP", 1.75, 0, "privada"),
+                           ("caso C", "20261210", "TEER", .75, 0, "otra"),
+                       ])
+        db.execute("INSERT INTO eventos(caso_id,n,kvp) VALUES('caso A',1,80)")
+    _, payload = request(app, "GET", "/api/resultados?procedimiento=icp&varios=1&orden=psd_gy&dir=asc")
+    rows = json.loads(payload)
+    assert rows["total"] == 2 and rows["resumen"]["mediana_psd"] == 2.5
+    assert rows["histograma"] == [[1.5, 1], [3.0, 1]]
+    assert rows["filas"][0]["caso_id"] == "caso B" and "paciente_clave" not in rows["filas"][0]
+    assert json.loads(request(app, "GET", "/api/resultados?desde=2026-12-01&seguimiento=1")[1])["total"] == 1
+    assert request(app, "GET", "/api/resultados?orden=DROP")[0] == 400
+    assert request(app, "GET", "/api/resultados?psd_min=nan")[0] == 400
+    status, payload = request(app, "GET", "/api/resultados.csv?procedimiento=icp")
+    text = payload.decode("utf-8-sig")
+    assert status == 200 and payload.startswith(b"\xef\xbb\xbf") and "'=ICP" in text
+    assert "3,25" in text and "privada" not in text and "TEER" not in text
+    status, payload = request(app, "GET", "/api/resultados/caso%20A")
+    assert status == 200 and json.loads(payload)["ficheros"] == ["informe.pdf"]
+    assert request(app, "GET", "/caso/caso%20A/informe.pdf") == (200, b"%PDF-1.7")
+    assert json.loads(request(app, "GET", "/api/resultados/caso%20A/eventos")[1])[0]["kvp"] == 80
+    assert json.loads(request(app, "GET", "/api/resultados/caso%20A/auditoria/configuracion_efectiva.json")[1])["modelo"] == "ensayo"
+    assert request(app, "GET", "/api/resultados/caso%20A/auditoria/..%2Finforme_dosimetrico.pdf")[0] == 404
+    assert request(app, "GET", "/caso/%2e%2e/informe.pdf")[0] == 403
+    external = tmp_path / "fuera.png"
+    external.write_bytes(b"contenido externo")
+    try:
+        (result / "mapa_3d.png").symlink_to(external)
+    except OSError:
+        pytest.skip("Este sistema no permite crear enlaces simbólicos.")
+    assert request(app, "GET", "/caso/caso%20A/figuras/mapa_3d.png")[0] == 403
+    assert request(app, "POST", "/api/base/reconstruir")[0] == 403
