@@ -13,13 +13,23 @@ const resultLabels = {
   dosis_max_gy: "Dosis máxima (Gy)", dosis_en_psd_gy: "Dosis en el punto de PSD (Gy)",
   umbral_gy: "Umbral (Gy)", area_cm2: "Área (cm²)", n: "Evento", kvp: "Tensión (kVp)",
   cu_mm: "Cu (mm)", angulo_primario: "Ángulo primario (°)", angulo_secundario: "Ángulo secundario (°)",
-  tipo: "Tipo", n_eventos: "Eventos"
+  tipo: "Tipo", n_eventos: "Eventos", superficie: "Superficie",
+  psd_acumulada_gy: "PSD acumulada (Gy)", area_2gy_cm2: "Área ≥ 2 Gy (cm²)", area_5gy_cm2: "Área ≥ 5 Gy (cm²)",
+  posicion: "Posición", lateral_mm: "Lateral (mm)", longitudinal_mm: "Longitudinal (mm)",
+  giro_deg: "Giro (°)", diferencia_pct: "Diferencia de PSD (%)"
 };
 let resultColumns = null;
 let resultQuery = {pagina: 1, orden: "fecha_procedimiento", dir: "desc"};
 let requestVersion = 0;
 let detailVersion = 0;
 let resultFolder;
+const selectedResults = new Set();
+
+function comparisonSelection() {
+  const control = byId("results-compare");
+  control.textContent = `Comparar (${selectedResults.size}/4)`;
+  control.disabled = selectedResults.size < 2;
+}
 
 function valueText(value) {
   return value == null || value === "" ? "—" : typeof value === "number"
@@ -146,6 +156,7 @@ function procedureTable(rows) {
       row.media_sobre_nrd_pct, row.ka_r_mediana_gy, row.mediana_sobre_nrd_pct];
     values.forEach((value, index) => {
       const cell = tr.insertCell();
+      if (typeof value === "number") cell.classList.add("result-numeric");
       cell.textContent = valueText(value);
       if ([6, 8].includes(index) && typeof value === "number") {
         cell.textContent += value > 100 ? " · Por encima" : value < 100 ? " · Por debajo" : " · Igual";
@@ -161,6 +172,12 @@ function resultTable(table, rows, columns, sortable = false) {
   head.replaceChildren();
   content.replaceChildren();
   const headers = head.insertRow();
+  if (sortable) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = "Comparar";
+    headers.append(th);
+  }
   for (const column of columns) {
     const th = document.createElement("th");
     th.scope = "col";
@@ -179,8 +196,26 @@ function resultTable(table, rows, columns, sortable = false) {
   }
   for (const row of rows) {
     const tr = content.insertRow();
+    if (sortable) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = selectedResults.has(row.caso_id);
+      checkbox.setAttribute("aria-label", "Comparar caso " + row.caso_id);
+      checkbox.onchange = () => {
+        if (checkbox.checked && selectedResults.size >= 4) {
+          checkbox.checked = false;
+          byId("results-message").textContent = "Puede comparar entre dos y cuatro casos.";
+          return;
+        }
+        if (checkbox.checked) selectedResults.add(row.caso_id);
+        else selectedResults.delete(row.caso_id);
+        comparisonSelection();
+      };
+      tr.insertCell().append(checkbox);
+    }
     for (const key of columns) {
       const cell = tr.insertCell();
+      if (typeof row[key] === "number") cell.classList.add("result-numeric");
       if (key === "caso_id" && sortable) {
         const open = button(row.caso_id);
         open.onclick = () => openResult(row.caso_id);
@@ -199,7 +234,7 @@ function resultTable(table, rows, columns, sortable = false) {
       const cell = tr.insertCell();
       if (row.tiene_informe) cell.append(reportLink(row.caso_id));
       else cell.textContent = "Sin informe";
-      tr.addEventListener("click", event => { if (!event.target.closest("button, a")) openResult(row.caso_id); });
+      tr.addEventListener("click", event => { if (!event.target.closest("button, a, input, label")) openResult(row.caso_id); });
     }
   }
   if (sortable && !columns.includes("caso_id")) {
@@ -266,6 +301,8 @@ async function loadResults() {
   if (resultFolder !== folder) {
     resultFolder = folder;
     resultQuery.pagina = 1;
+    selectedResults.clear();
+    comparisonSelection();
   }
   byId("results-message").textContent = "Cargando resultados…";
   const query = new URLSearchParams(resultQuery);
@@ -321,6 +358,86 @@ function resultLink(parent, title, url) {
   parent.append(anchor);
 }
 
+function resultFrame(container, url, title) {
+  const frame = document.createElement("iframe");
+  frame.className = "result-viewer";
+  frame.title = title;
+  frame.src = url;
+  container.append(frame);
+}
+
+async function showInteractive(container, id, number = 0, current = () => true) {
+  const data = await request("/api/resultados/" + encodeURIComponent(id) + "/interactivo",
+    {method: "POST", headers: {"X-DermaDose": "1"}});
+  if (!current()) return;
+  container.replaceChildren();
+  resultFrame(container, data.url.replace(/\/visor\/0$/, "/visor/" + number), "Mover paciente · " + id);
+}
+
+async function compareResults() {
+  const requestId = ++detailVersion;
+  const dialog = byId("result-dialog");
+  const container = byId("result-content");
+  byId("result-title").textContent = "Comparación de casos";
+  byId("result-tabs").replaceChildren();
+  container.textContent = "Cargando comparación…";
+  if (!dialog.open) dialog.showModal();
+  try {
+    const result = await jsonRequest("/api/resultados/comparar", "POST", {ids: [...selectedResults]});
+    if (requestId !== detailVersion) return;
+    container.replaceChildren();
+    const table = document.createElement("table");
+    const header = table.createTHead().insertRow();
+    for (const title of ["Magnitud", ...result.casos.map(row => row.caso_id)]) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = title;
+      header.append(th);
+    }
+    const body = table.createTBody();
+    for (const key of ["procedimiento", "superficie", "psd_gy", "psd_1cm2_gy", "ka_r_gy", "pka_gy_cm2", "escopia_min", "area_3gy_cm2"]) {
+      const row = body.insertRow();
+      row.insertCell().textContent = resultLabels[key] || key;
+      result.casos.forEach((item, index) => {
+        const cell = row.insertCell();
+        if (typeof item[key] === "number") cell.classList.add("result-numeric");
+        cell.textContent = valueText(item[key]);
+        const difference = item.diferencia_pct[key];
+        if (index && difference != null) cell.append(" (" + (difference > 0 ? "+" : "") + valueText(difference) + " %)");
+      });
+    }
+    const note = document.createElement("p");
+    note.textContent = "Diferencia respecto al primer caso seleccionado. Si el valor de referencia es cero o falta, no se calcula un porcentaje.";
+    container.append(table, note);
+  } catch (error) { if (requestId === detailVersion) container.textContent = error.message; }
+}
+
+async function renderAccumulation(container, api, current) {
+  const result = await request(api + "/acumulado");
+  if (!current()) return;
+  container.replaceChildren();
+  const note = document.createElement("p");
+  note.textContent = result.nota;
+  const metrics = document.createElement("dl");
+  metrics.className = "result-metrics";
+  const values = [["Procedimientos", result.n_procedimientos], ["Desde", result.desde], ["Hasta", result.hasta]];
+  if (result.mapas_sumados_cara_a_cara) values.push(["PSD acumulada (Gy)", result.psd_acumulada_gy]);
+  else values.push(["Suma de PSD, cota superior (Gy)", result.suma_psd_gy]);
+  resultMetrics(metrics, values);
+  const table = document.createElement("table");
+  resultTable(table, result.procedimientos, ["caso_id", "fecha_procedimiento", "procedimiento", "superficie", "psd_gy"]);
+  const groups = document.createElement("table");
+  resultTable(groups, result.grupos_por_superficie, ["superficie", "psd_acumulada_gy", "area_2gy_cm2", "area_3gy_cm2", "area_5gy_cm2"]);
+  container.append(note, metrics, table, groups);
+  if (result.hay_mapa) {
+    const img = document.createElement("img");
+    img.src = api.replace("/api/resultados/", "/caso/") + "/acumulado.png?" + Date.now();
+    img.alt = "Mapa de dosis acumulada";
+    img.className = "result-image";
+    container.append(img);
+  }
+}
+
 async function openResult(id) {
   const dialog = byId("result-dialog");
   const container = byId("result-content");
@@ -346,7 +463,10 @@ async function openResult(id) {
         container.append(metrics);
       },
       Informe() {
-        if (result.ficheros.includes("informe.pdf")) resultLink(container, "Abrir informe PDF", filesRoot + "/informe.pdf");
+        if (result.ficheros.includes("informe.pdf")) {
+          resultLink(container, "Abrir informe PDF", filesRoot + "/informe.pdf");
+          resultFrame(container, filesRoot + "/informe.pdf", "Informe dosimétrico · " + id);
+        }
         else container.append("No hay un informe PDF generado. ");
         const generate = button("Regenerar informe");
         generate.onclick = async () => {
@@ -358,9 +478,29 @@ async function openResult(id) {
         };
         container.append(generate);
       },
-      "Mapa 3D"() {
-        if (result.ficheros.includes("visor")) resultLink(container, "Abrir visor 3D", filesRoot + "/visor");
-        else container.textContent = "Este cálculo no incluye un visor 3D.";
+      "Mapa 3D"(current) {
+        if (result.ficheros.includes("visor")) {
+          const move = button("Mover paciente");
+          move.onclick = async () => {
+            move.disabled = true;
+            try { await showInteractive(container, id, 0, current); }
+            catch (error) { container.append(error.message); move.disabled = false; }
+          };
+          container.append(move);
+          resultLink(container, "Abrir visor 3D", filesRoot + "/visor");
+          resultFrame(container, filesRoot + "/visor", "Mapa 3D · " + id);
+        } else {
+          container.textContent = "Este cálculo no incluye un visor 3D. ";
+          const generate = button("Generar visor");
+          generate.onclick = async () => {
+            generate.disabled = true;
+            try {
+              const {trabajo} = await request(api + "/visor", {method: "POST", headers: {"X-DermaDose": "1"}});
+              dialog.close(); watchJob(trabajo);
+            } catch (error) { if (current()) container.append(error.message); generate.disabled = false; }
+          };
+          container.append(generate);
+        }
       },
       Vistas() {
         for (const image of result.ficheros.filter(name => name.endsWith(".png"))) {
@@ -395,6 +535,62 @@ async function openResult(id) {
         if (!result.auditoria.length) container.textContent = "Sin ficheros de auditoría.";
       }
     };
+    if (result.procedimientos_paciente > 1) {
+      const warning = document.createElement("p");
+      warning.textContent = `Este paciente tiene ${result.procedimientos_paciente} procedimientos registrados.`;
+      tabs.append(warning);
+      sections["Dosis acumulada"] = async current => {
+        const form = document.createElement("form");
+        form.className = "toolbar";
+        const label = document.createElement("label");
+        label.textContent = "Últimos días (vacío: todo el histórico) ";
+        const days = document.createElement("input");
+        days.type = "number"; days.min = "1"; days.max = "36500"; days.step = "1";
+        label.append(days);
+        const calculate = button("Calcular dosis acumulada", "submit");
+        form.append(label, calculate);
+        const content = document.createElement("div");
+        container.append(form, content);
+        try { await renderAccumulation(content, api, current); }
+        catch (error) { if (current()) content.textContent = "Pulsa «Calcular dosis acumulada» para generar el resumen."; }
+        form.onsubmit = async event => {
+          event.preventDefault(); calculate.disabled = true;
+          try {
+            const {trabajo} = await jsonRequest(api + "/acumulado", "POST", days.value ? {dias: Number(days.value)} : {});
+            watchJob(trabajo);
+            while (current()) {
+              const state = await request("/api/trabajos/" + trabajo.id);
+              if (!current()) return;
+              content.textContent = state.error || state.fase;
+              if (state.fin) {
+                if (state.estado === "terminado") await renderAccumulation(content, api, current);
+                break;
+              }
+              await new Promise(resolve => setTimeout(resolve, 750));
+            }
+          } catch (error) { if (current()) content.textContent = error.message; }
+          finally { calculate.disabled = false; }
+        };
+      };
+    }
+    if (result.posiciones?.length) sections.Posiciones = current => {
+      const table = document.createElement("table");
+      const rows = result.posiciones.map(row => ({posicion: row.label, lateral_mm: row.offset?.lateral_mm,
+        longitudinal_mm: row.offset?.longitudinal_mm, giro_deg: row.offset?.rotation_deg,
+        psd_gy: row.psd_mgy == null ? null : row.psd_mgy / 1000, diferencia_pct: row.diferencia_pct}));
+      resultTable(table, rows, ["posicion", "lateral_mm", "longitudinal_mm", "giro_deg", "psd_gy", "diferencia_pct"]);
+      result.posiciones.forEach((row, index) => {
+        const open = button("Ver posición");
+        open.onclick = () => showInteractive(container, id, row.number, current).catch(error => { if (current()) container.append(error.message); });
+        table.tBodies[0].rows[index].insertCell().append(open);
+      });
+      const th = document.createElement("th");
+      th.scope = "col"; th.textContent = "Visor";
+      table.tHead.rows[0].append(th);
+      const note = document.createElement("p");
+      note.textContent = "Variantes de prueba, sin registrar en la base. Diferencia de PSD respecto a la posición original.";
+      container.append(note, table);
+    };
     let sectionVersion = 0;
     for (const [name, render] of Object.entries(sections)) {
       const tab = button(name);
@@ -408,7 +604,7 @@ async function openResult(id) {
       };
       tabs.append(tab);
     }
-    tabs.firstElementChild.click();
+    tabs.querySelector("button").click();
   } catch (error) {
     if (requestId === detailVersion) container.textContent = error.message;
   }
@@ -417,10 +613,12 @@ async function openResult(id) {
 byId("results-filters").addEventListener("submit", event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.currentTarget));
+  selectedResults.clear(); comparisonSelection();
   resultQuery = {...data, orden: resultQuery.orden, dir: resultQuery.dir, pagina: 1};
   loadResults();
 });
 byId("results-filters").addEventListener("reset", () => {
+  selectedResults.clear(); comparisonSelection();
   resultQuery = {orden: resultQuery.orden, dir: resultQuery.dir, pagina: 1};
   loadResults();
 });
@@ -434,3 +632,5 @@ byId("results-rebuild").onclick = async () => {
   } catch (error) { byId("results-message").textContent = error.message; }
 };
 window.addEventListener("dermadose:resultados", loadResults);
+byId("results-compare").onclick = compareResults;
+byId("result-dialog").addEventListener("close", () => { detailVersion++; });

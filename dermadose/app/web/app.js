@@ -183,7 +183,9 @@ function relevantJobLine(line) {
 function watchJob(job) {
   activeJob = job.id;
   byId("job-panel").hidden = false;
-  byId("jobTitle").textContent = ({comprobar: "Comprobación", informe: "Informe", reconstruir_base: "Reconstrucción de la base"}[job.tipo] || "Cálculo") + " · " + job.caso;
+  byId("jobTitle").textContent = ({comprobar: "Comprobación", informe: "Informe", informe_posicion: "Informe de posición",
+    acumulado: "Dosis acumulada", recalcular_posicion: "Recálculo de posición",
+    reconstruir_base: "Reconstrucción de la base"}[job.tipo] || "Cálculo") + " · " + job.caso;
   byId("job-log").textContent = "";
   byId("job-status").textContent = labels[job.estado];
   byId("cancel-job").hidden = false;

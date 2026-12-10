@@ -16,6 +16,10 @@ Abre `resultados/demo/mapa_3d_interactivo.html` en el navegador; la PSD y la tra
 
 ## Ejecutar un caso
 
+La aplicación local se abre con `EJECUTAR_DERMADOSE.bat`. En Resultados se pueden
+comparar casos, consultar la dosis acumulada y mover al paciente desde el visor
+integrado ([guía de la entrega 5](docs/aplicacion_entrega5.md)).
+
 Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equipos/`](equipos/) (el de Hemodinámica 1 o la plantilla rellenada). Para utilizar la superficie del paciente, añade un STL y su JSON homónimo exportados por DermaDose Surface.
 
 ```powershell

@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from dermadose import __version__
 from .config_app import Preferences, browse
 from .servicios import casos, resultados
+from .servicios.interactivo import Sessions
 from .trabajos import ACTIVE, JobConflict, Jobs
 
 ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
@@ -23,6 +24,7 @@ LOG = logging.getLogger(__name__)
 class AppServer(ThreadingHTTPServer):
     def __init__(self, port=8765, preferences=None, folder=None, parallel=None):
         self.jobs = Jobs()
+        self.sessions = Sessions()
         self.preferences = preferences or Preferences()
         self.overrides = {}
         self.lock = Lock()
@@ -52,9 +54,9 @@ class Handler(BaseHTTPRequestHandler):
         if code != "-" and int(code) >= 400:
             LOG.warning("HTTP %s %s", code, self.command)
 
-    def send_payload(self, data, mime, status=200, *, attachment=None, viewer=False):
+    def send_payload(self, data, mime, status=200, *, attachment=None, viewer=False, embedded=False, interactive=False):
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime + ("; charset=utf-8" if mime.startswith("text/") or mime == "application/json" else ""))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -63,6 +65,11 @@ class Handler(BaseHTTPRequestHandler):
             policy = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
                       "style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; "
                       "frame-ancestors 'none'; base-uri 'none'")
+        if embedded:
+            policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+        if interactive:
+            policy = policy.replace("sandbox allow-scripts;", "sandbox allow-scripts allow-same-origin;")
+            policy += "; connect-src 'self'"
         self.send_header("Content-Security-Policy", policy)
         if attachment:
             self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
@@ -138,15 +145,54 @@ class Handler(BaseHTTPRequestHandler):
                         if (len(segments) == 3 and name in {"informe.pdf", "visor"} or
                                 len(segments) == 4 and segments[2] == "figuras" and name.endswith(".png")):
                             path, mime = resultados.artifact(root, unquote(segments[1]), name)
-                            return self.send_payload(path.read_bytes(), mime, viewer=name == "visor")
+                            return self.send_payload(path.read_bytes(), mime, viewer=name == "visor", embedded=True)
+                        if len(segments) == 3 and name == "acumulado.png":
+                            path = resultados.accumulation_file(root, unquote(segments[1]), "mapa_acumulado.png")
+                            return self.send_payload(path.read_bytes(), "image/png")
                     if segments[:2] == ["api", "resultados"] and len(segments) >= 3:
                         case_id = unquote(segments[2])
                         if len(segments) == 3:
                             return self.send_json(resultados.detail(root, case_id))
                         if len(segments) == 4 and segments[3] in {"hda", "eventos"}:
                             return self.send_json(resultados.result_rows(root, case_id, segments[3]))
+                        if len(segments) == 4 and segments[3] == "acumulado":
+                            return self.send_json(resultados.accumulation(root, case_id))
                         if len(segments) == 5 and segments[3] == "auditoria":
                             return self.send_json(resultados.audit(root, case_id, unquote(segments[4])))
+                if self.command == "POST" and segments == ["api", "resultados", "comparar"]:
+                    return self.send_json(resultados.compare_cases(root, self.read_json().get("ids")))
+                if self.command == "POST" and len(segments) == 4 and segments[:2] == ["api", "resultados"]:
+                    case_id = unquote(segments[2])
+                    if segments[3] == "acumulado":
+                        options = resultados.accumulation_options(root, case_id, self.read_json())
+                        folder = casos.resolve_case(root, case_id)
+                        job = self.server.jobs.add(folder, preferences["paralelo"], kind="acumulado", options=options)
+                        return self.send_json({"trabajo": job}, 202)
+                    if segments[3] == "interactivo":
+                        session = self.server.sessions.get(root, case_id, self.server.jobs, preferences["paralelo"])
+                        return self.send_json({"url": session.prefix + "/visor/0"})
+                    if segments[3] == "visor":
+                        folder = casos.resolve_case(root, case_id)
+                        saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
+                        options = casos.option_args({**saved, "visor": True})
+                        job = self.server.jobs.add(folder, preferences["paralelo"], options=options)
+                        return self.send_json({"trabajo": job}, 202)
+                if segments[0] == "caso" and len(segments) >= 4 and segments[2] == "interactivo":
+                    session = self.server.sessions.get(root, unquote(segments[1]), self.server.jobs, preferences["paralelo"])
+                    route = segments[3:]
+                    if self.command == "GET":
+                        if len(route) == 2 and route[0] in {"visor", "informe"}:
+                            number = int(route[1])
+                            if route[0] == "visor":
+                                return self.send_payload(session.page(number), "text/html", viewer=True,
+                                                         embedded=True, interactive=True)
+                            return self.send_payload(session.report(number).read_bytes(), "application/pdf", embedded=True)
+                        if len(route) == 3 and route[:2] == ["api", "datos"]:
+                            return self.send_json(session.data(int(route[2])))
+                        if route == ["api", "historial"]:
+                            return self.send_json(resultados.positions(root, unquote(segments[1])))
+                    if self.command == "POST" and route == ["api", "recalcular"]:
+                        return self.send_json(session.recalculate(self.read_json()))
                 if self.command == "POST" and len(segments) == 4 and segments[:2] == ["api", "resultados"] and segments[3] == "informe":
                     folder = resultados.results_folder(root, unquote(segments[2])).parent
                     job = self.server.jobs.add(folder, preferences["paralelo"], kind="informe")
