@@ -25,12 +25,12 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 |---|---|---|---|
 | `device` | `name`, `manufacturer`, `model`, `notes` | Identificación; el cálculo no depende de la marca. | Equipo genérico |
 | | `institution` | Centro y servicio; primera línea de la cabecera del informe PDF. | «Servicio de Radiofísica Hospitalaria y Protección Radiológica» |
-| `geometry` | `source_to_isocenter_mm` | Distancia foco–isocentro (respaldo de DCM 113748). | 750 |
+| `geometry` | `source_to_isocenter_mm` | Opcional. Las distancias foco–isocentro, foco–detector y foco–punto de referencia se leen de cada evento del RDSR (DCM 113748, 113750 y 113737); solo se ponen aquí si los RDSR del equipo no las traen. | Del RDSR |
 | | `reference_point_from_isocenter_mm` | Punto de referencia de Ka,r medido desde el isocentro hacia el foco. | 150 (IEC 60601-2-43) |
 | | `field_size_at` | `detector` o `isocenter`: dónde da el RDSR el tamaño del campo. | `detector` |
 | | `collimation` | `rectangular` o `circular`. | `rectangular` |
 | | `angle_signs` | `[±1, ±1]`: signo de los ángulos primario y secundario frente al convenio DICOM (+1: detector a la izquierda del paciente y hacia la cabecera). | `[1, 1]` |
-| | `source_to_detector_mm` | Respaldo si el RDSR no da DCM 113750. | 1200 |
+| | `source_to_detector_mm` | Opcional, como la anterior (DCM 113750). | Del RDSR |
 | `beam` | `anode_angle_deg` | Ángulo del ánodo, de la placa del tubo o del manual de servicio. No se ajusta. | 12 |
 | | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae (con SpekPy y el ángulo, o con las CHR de la tabla 3 de Benmakhlouf); si no, 2,5 |
 | | `al_with_cu_filter_mm` | Al que el equipo añade con cada filtro de Cu. | 0 |

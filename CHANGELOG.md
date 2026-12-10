@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Perfiles: se quitan `source_to_isocenter_mm` y `source_to_detector_mm`. Las distancias se leen de cada evento del RDSR; en el perfil quedan como opcionales para equipos cuyos RDSR no las traigan. Si un evento no la trae y el perfil tampoco, el cálculo se detiene y dice qué falta. Resultados idénticos (PSD del ejemplo 0,453 Gy).
+
 ## 1.3.0 · diciembre de 2026
 
 - Dosis acumulada de un paciente en todos sus procedimientos (`python -m dermadose.acumulado`): reúne con la base SQLite todo el histórico del paciente (con `--dias`, solo una ventana) y suma los mapas cara a cara si comparten superficie; si no, da la suma de las PSD como cota superior.

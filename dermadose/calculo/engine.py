@@ -132,6 +132,9 @@ def normalize(ev: IrradiationEvent, equipment: Equipment) -> IrradiationEvent:
     for field, cfg in (("sid_mm", "source_to_detector_mm"), ("sod_mm", "source_to_isocenter_mm"),
                        ("srp_mm", "source_to_irp_mm")):
         if getattr(ev, field) is None:
+            if g.get(cfg) is None:
+                raise InputError(f"El evento {ev.uid} del RDSR no trae la distancia {field[:-3].upper()} "
+                                 f"y el perfil no la da: añade geometry.{cfg.replace('irp', 'isocenter')} al perfil del equipo.")
             updates[field] = float(g[cfg])
             q[field] = "defaulted_from_equipment_configuration"
     if ev.field_shape is None:

@@ -13,8 +13,8 @@ AZURION = ROOT/"equipos"/"azurion_hemodinamica_1.json"
 
 def test_empty_profile_is_the_generic_one():
     internal = to_internal({"extends": "generico"})
-    assert internal["geometry"]["source_to_isocenter_mm"] == 750
-    assert internal["geometry"]["source_to_irp_mm"] == 600
+    assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
+    assert internal["geometry"]["source_to_irp_mm"] is None
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
     assert internal["factors"]["cf"]["value"] == 1.0
     assert "calibration.cf" in internal["_profile"]["assumed_fields"]
@@ -26,7 +26,7 @@ def test_azurion_profile_matches_internal_profile():
     assert is_simple_profile(data)
     new = to_internal(data, AZURION.parent)
     old = json.loads((ROOT/"tests"/"data"/"equipos_internos"/"azurion_benmakhlouf_spekpy.json").read_text(encoding="utf8"))
-    for key in ("source_to_isocenter_mm", "source_to_irp_mm", "field_reference", "collimation_shape"):
+    for key in ("field_reference", "collimation_shape"):
         assert new["geometry"][key] == old["geometry"][key]
     tc = new["geometry"]["table_calibration"]
     old_tc = json.loads((ROOT/"tests"/"data"/"mesa_formato_antiguo.json").read_text(encoding="utf8"))
@@ -98,7 +98,7 @@ def test_template_documents_every_field():
 def test_null_fields_and_notes_inside_blocks_are_ignored():
     with_notes = to_internal({"geometry": {"_ayuda": {"x": "nota"}, "source_to_isocenter_mm": None,
                                            "collimation": "circular"}})
-    assert with_notes["geometry"]["source_to_isocenter_mm"] == 750
+    assert with_notes["geometry"]["source_to_isocenter_mm"] is None
     assert with_notes["geometry"]["collimation_shape"] == "circular"
     with pytest.raises(InputError, match="campos desconocidos"):
         to_internal({"geometry": {"collimaton": "circular"}})
@@ -124,7 +124,7 @@ def test_radimetrics_emulation_profile():
     readings = table["radimetrics"]["other_readings_mm"]
     assert readings["shoulder_to_head"] == 400 and readings["colchoneta_bajo_carga"] == 0
     assert internal["factors"]["cf"]["value"] == 1.0
-    assert internal["geometry"]["source_to_isocenter_mm"] == 810       # heredado de la sala
+    assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
 
 def test_phantom_anchor_is_checked():

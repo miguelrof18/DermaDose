@@ -307,12 +307,14 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     if "reference" not in profile["table"]:
         assumed.append("table.reference (ausente: se estima)")
 
-    sod = _positive(geo["source_to_isocenter_mm"], "geometry.source_to_isocenter_mm")
+    # Las distancias se leen de cada evento del RDSR (DCM 113748, 113750, 113737). En el perfil son opcionales:
+    # solo hacen falta si los RDSR del equipo no las traen.
+    sod = _positive(geo["source_to_isocenter_mm"], "geometry.source_to_isocenter_mm") if "source_to_isocenter_mm" in geo else None
     ref = float(_value(geo["reference_point_from_isocenter_mm"]))
-    if not 0 <= ref < sod:
+    if ref < 0 or (sod is not None and ref >= sod):
         raise InputError("Perfil: reference_point_from_isocenter_mm debe estar entre 0 y la distancia foco–isocentro.")
-    sid = _positive(geo.get("source_to_detector_mm", 1200.), "geometry.source_to_detector_mm")
-    if sid <= sod:
+    sid = _positive(geo["source_to_detector_mm"], "geometry.source_to_detector_mm") if "source_to_detector_mm" in geo else None
+    if sid is not None and sod is not None and sid <= sod:
         raise InputError("Perfil: la distancia foco–detector debe superar la foco–isocentro.")
     if geo["field_size_at"] not in ("detector", "isocenter"):
         raise InputError("Perfil: geometry.field_size_at debe ser 'detector' o 'isocenter'.")
@@ -437,7 +439,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
         "validation_status": "research_profile_" + ("characterized" if len(characterized) == 3 else "partially_assumed"),
         "dose_medium": "water",
         "geometry": {"table_calibration": table, "source_to_isocenter_mm": sod, "source_to_detector_mm": sid,
-                     "source_to_irp_mm": sod - ref, "field_reference": geo["field_size_at"],
+                     "source_to_irp_mm": sod - ref if sod is not None else None, "field_reference": geo["field_size_at"],
                      "collimation_shape": geo["collimation"], "rotation_order": "primary_then_secondary",
                      "isocenter_mm": [0, 0, 0], "table_coordinates": "legacy"},
         "factors": {"cf": _cf_factor(cal["cf"])},

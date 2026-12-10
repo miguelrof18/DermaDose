@@ -13,12 +13,10 @@
     "notes": "Perfil para comparar DermaDose con el módulo de dosis máxima en piel de Radimetrics (Bayer). Reproduce el modelo del documento técnico G.COM.RI.11.2016.0815 (Bayer, 2016) con la configuración de Radimetrics de esta sala (Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics). Copia completa del perfil de la sala (azurion_hemodinamica_1.json) en el haz (las CHR medidas son las mismas que la tabla HVL Measurements de Radimetrics, filas 23-42) y la geometría de la mesa (calibración con regla de Radimetrics); es independiente de él: un cambio en uno no pasa al otro. Cambia lo que Radimetrics modela de otra manera: mesa de 5 mm de carbono sin colchoneta, maniquí apoyado en el tablero con los hombros a 400 mm de la cabecera y sin factor de calibración. No es el perfil de referencia de DermaDose."
   },
   "geometry": {
-    "source_to_isocenter_mm": {"value": 810, "source": "Philips, datos del producto; coincide con DCM 113748 de los RDSR"},
     "reference_point_from_isocenter_mm": {"value": 150, "source": "IEC 60601-2-43; foco–IRP 660 mm en los RDSR (DCM 113737)"},
     "field_size_at": "detector",
     "collimation": "rectangular",
-    "angle_signs": [1, 1],
-    "source_to_detector_mm": {"value": 1044.3, "source": "respaldo; cada evento usa DCM 113750"}
+    "angle_signs": [1, 1]
   },
   "beam": {
     "anode_angle_deg": {"value": 11, "source": "MRC 200 0407, documentación de servicio"},
