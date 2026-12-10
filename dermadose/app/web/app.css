@@ -20,7 +20,9 @@ header button { margin-left: auto; }
 main { max-width: 76rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 4rem); }
 h1, h2 { font-size: 19px; }
 p { color: #a9b9cd; }
-.location, #error { overflow-wrap: anywhere; }
+.location, #directories li button:hover:not(:disabled) { background: #334966; }
+#parent { min-width: 2.5rem; font-size: 16px; }
+#error { overflow-wrap: anywhere; }
 button, input { font: inherit; font-size: 13px; padding: .58rem .8rem; }
 button { color: #f2f6fb; background: #243249; border: 1px solid #6f8db3; border-radius: 7px; cursor: pointer; }
 button:hover:not(:disabled) { background: #334966; }
@@ -35,5 +37,5 @@ h2 { margin-top: 0; }
 .path-row input { flex: 1; }
 .actions { justify-content: flex-end; }
 #directories { padding: .3rem; max-height: 36vh; overflow-y: auto; background: #192435; border: 1px solid #2b384b; border-radius: 6px; list-style: none; }
-#directories li button { width: 100%; text-align: left; border: 0; background: transparent; overflow-wrap: anywhere; }
+#directories li button { display: block; width: 100%; text-align: left; border: 0; background: transparent; overflow-wrap: anywhere; }
 #error { color: #ffaaaa; }

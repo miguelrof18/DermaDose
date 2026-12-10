@@ -34,8 +34,8 @@ async function browse(path) {
     if (id !== sequence) return;
     pathInput.value = data.ruta || "";
     byId("directories").replaceChildren();
-    byId("parent").disabled = !data.padre;
-    byId("parent").onclick = () => browse(data.padre);
+    byId("parent").disabled = data.ruta === null;
+    byId("parent").onclick = () => browse(data.padre || "");
     for (const directory of data.carpetas) {
       const row = document.createElement("li");
       const button = document.createElement("button");
@@ -61,7 +61,6 @@ function openFolder() {
   browse(pathInput.value);
 }
 byId("open-folder").addEventListener("click", openFolder);
-byId("roots").addEventListener("click", () => browse(""));
 byId("browse-form").addEventListener("submit", event => {
   event.preventDefault();
   browse(pathInput.value.trim().replace(/^"|"$/g, ""));

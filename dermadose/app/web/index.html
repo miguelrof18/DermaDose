@@ -26,9 +26,8 @@
     <p>Selecciona la carpeta que contiene todos los casos.</p>
     <form id="browse-form">
       <label for="path">Ruta de la carpeta</label>
-      <div class="path-row"><input id="path" type="text" spellcheck="false"><button>Explorar</button></div>
+      <div class="path-row"><button id="parent" type="button" aria-label="Volver a la carpeta superior" title="Volver a la carpeta superior" disabled>←</button><input id="path" type="text" spellcheck="false"><button>Explorar</button></div>
     </form>
-    <div class="toolbar"><button id="roots">Unidades</button><button id="parent">Subir un nivel</button></div>
     <ul id="directories" aria-label="Subcarpetas"></ul>
     <p id="error" role="alert"></p>
     <div class="actions">
