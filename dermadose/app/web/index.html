@@ -6,6 +6,7 @@
   <title>DermaDose</title>
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
+  <script src="/casos.js" defer></script>
 </head>
 <body>
   <header>
@@ -24,6 +25,7 @@
       <div class="toolbar">
         <label>Buscar <input id="case-search" type="search"></label>
         <label>Estado <select id="case-status"><option value="">Todos</option><option value="listo">Listo</option><option value="calculado">Calculado</option><option value="incompleto">Incompleto</option></select></label>
+        <button id="new-case" type="button" class="primary">Nuevo caso</button>
         <button id="refresh-cases" type="button">Actualizar</button>
       </div>
       <table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table>
@@ -49,6 +51,12 @@
       <form method="dialog"><button>Cancelar</button></form>
       <button type="button" class="primary" id="select-folder">Usar esta carpeta</button>
     </div>
+  </dialog>
+  <dialog id="case-dialog" aria-labelledby="case-dialog-title">
+    <h2 id="case-dialog-title">Caso</h2>
+    <div id="case-dialog-body"></div>
+    <p id="case-dialog-error" role="alert"></p>
+    <form method="dialog"><button>Cerrar</button></form>
   </dialog>
 </body>
 </html>
