@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
   <script src="/casos.js" defer></script>
+  <script src="/resultados.js" defer></script>
 </head>
 <body>
   <header>
@@ -31,6 +32,42 @@
       <table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table>
       <p id="case-empty"></p>
     </section>
+    <section id="results-panel" hidden aria-label="Resultados">
+      <p id="results-message" role="status"></p>
+      <a id="results-goto-cases" href="#/casos" hidden>Ir a Casos</a>
+      <form id="results-filters" class="results-filters">
+        <label>Desde <input name="desde" type="date"></label>
+        <label>Hasta <input name="hasta" type="date"></label>
+        <label>Procedimiento <input name="procedimiento" type="search"></label>
+        <label>Sala <select name="sala"><option value="">Todas</option></select></label>
+        <label>Superficie <select name="superficie"><option value="">Todas</option></select></label>
+        <label>PSD mínima (Gy) <input name="psd_min" type="number" min="0" step="any"></label>
+        <label><input name="seguimiento" type="checkbox" value="1"> Solo seguimiento</label>
+        <label><input name="varios" type="checkbox" value="1"> Pacientes con varios procedimientos</label>
+        <button>Aplicar filtros</button><button type="reset">Limpiar</button>
+      </form>
+      <dl id="results-summary" class="result-metrics"></dl>
+      <div class="toolbar results-toolbar">
+        <a id="results-export" href="/api/resultados.csv">Exportar resultados filtrados</a>
+        <details><summary>Exportar tablas completas</summary>
+          <a href="/api/resultados.csv?tabla=casos">Casos</a>
+          <a href="/api/resultados.csv?tabla=eventos">Eventos</a>
+          <a href="/api/resultados.csv?tabla=hda">Histograma dosis-área</a>
+        </details>
+        <details><summary>Columnas</summary><div id="results-columns"></div></details>
+        <button id="results-rebuild" type="button">Reconstruir la base</button>
+      </div>
+      <div class="results-scroll"><table id="results-table"><thead></thead><tbody></tbody></table></div>
+      <div class="toolbar">
+        <button id="results-prev" type="button">Anterior</button><span id="results-page"></span>
+        <button id="results-next" type="button">Siguiente</button>
+      </div>
+      <div class="results-charts">
+        <section><h2>Distribución de PSD</h2><div id="results-histogram"></div></section>
+        <section><h2>Casos por mes</h2><div id="results-months"></div></section>
+      </div>
+      <p class="research-note">Programa de investigación sin validación clínica.</p>
+    </section>
     <section id="job-panel" hidden aria-labelledby="jobTitle">
       <h2 id="jobTitle">Cálculo</h2>
       <p id="job-status" role="status"></p>
@@ -51,6 +88,13 @@
       <form method="dialog"><button>Cancelar</button></form>
       <button type="button" class="primary" id="select-folder">Usar esta carpeta</button>
     </div>
+  </dialog>
+  <dialog id="result-dialog" aria-labelledby="result-title">
+    <h2 id="result-title">Resultados del caso</h2>
+    <div id="result-tabs" class="case-tabs"></div>
+    <div id="result-content" role="tabpanel"></div>
+    <p class="research-note">Programa de investigación sin validación clínica.</p>
+    <form method="dialog"><button>Cerrar</button></form>
   </dialog>
   <dialog id="case-dialog" aria-labelledby="case-dialog-title">
     <h2 id="case-dialog-title">Caso</h2>

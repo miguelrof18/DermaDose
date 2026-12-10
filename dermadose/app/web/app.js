@@ -21,10 +21,13 @@ function renderPage() {
   byId("page-title").textContent = link.textContent;
   byId("folder").textContent = folder || "Carpeta de casos sin seleccionar";
   const showCases = Boolean(folder) && link.hash === "#/casos";
+  const showResults = Boolean(folder) && link.hash === "#/resultados";
   byId("case-panel").hidden = !showCases;
-  byId("job-panel").hidden = !showCases || !activeJob;
+  byId("results-panel").hidden = !showResults;
+  if (showResults) window.dispatchEvent(new Event("dermadose:resultados"));
+  byId("job-panel").hidden = !(showCases || showResults) || !activeJob;
   if (showCases) refreshCases();
-  byId("page-message").textContent = showCases ? "" : folder
+  byId("page-message").textContent = showCases || showResults ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
     : "Selecciona una carpeta para empezar.";
 }
@@ -165,7 +168,7 @@ function relevantJobLine(line) {
 function watchJob(job) {
   activeJob = job.id;
   byId("job-panel").hidden = false;
-  byId("jobTitle").textContent = (job.tipo === "comprobar" ? "Comprobación · " : "Cálculo · ") + job.caso;
+  byId("jobTitle").textContent = ({comprobar: "Comprobación", informe: "Informe", reconstruir_base: "Reconstrucción de la base"}[job.tipo] || "Cálculo") + " · " + job.caso;
   byId("job-log").textContent = "";
   byId("job-status").textContent = labels[job.estado];
   byId("cancel-job").hidden = false;
@@ -182,7 +185,10 @@ function watchJob(job) {
       const active = ["en_cola", "ejecutando"].includes(state.estado);
       byId("cancel-job").hidden = !active;
       if (active || !log.terminado) setTimeout(poll, 750);
-      else refreshCases();
+      else {
+        refreshCases();
+        if (location.hash === "#/resultados") window.dispatchEvent(new Event("dermadose:resultados"));
+      }
     } catch (error) {
       if (activeJob === job.id) byId("job-status").textContent = error.message;
     }
