@@ -91,6 +91,17 @@ def load_profile(data: dict) -> dict:
     return _without_blanks({k: v for k, v in data.items() if not str(k).startswith("_")})
 
 
+def _mattress_free(table: dict):
+    """table.mattress_mm: espesor de la colchoneta sin carga (mm). El espesor bajo el paciente no se
+    escribe: lo calcula el programa al colocar al paciente (caso.MATTRESS_LOADED_FRACTION)."""
+    value = table.get("mattress_mm")
+    if isinstance(value, dict) and "value" not in value:
+        raise InputError("Perfil: table.mattress_mm es ahora un único valor, el espesor de la colchoneta sin carga "
+                         "(mm), p. ej. {\"value\": 65, \"source\": \"medido\"}. El espesor bajo el paciente lo calcula "
+                         "el programa: quite \"free\" y \"loaded\".")
+    return value
+
+
 def _phantom_anchor(patient: dict) -> str:
     """Qué parte del maniquí se alinea con el borde de cabecera del tablero.
 
@@ -324,7 +335,7 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     size = [_positive(v, "table.size_mm") for v in _value(tab["size_mm"])]
     if len(size) != 3:
         raise InputError("Perfil: table.size_mm debe ser [largo, ancho, espesor].")
-    mattress = tab.get("mattress_mm", {})
+    mattress_free = _mattress_free(tab)
     table = {
         "id": f"{dev.get('name', 'equipo')}-mesa", "name": f"Mesa de {dev.get('name', 'equipo')}",
         "source": "perfil de equipo (formato simplificado)",
@@ -335,8 +346,7 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         "motion_matrix_i_per_mm": _value(tab["readings_to_motion"]),
         "motion_note": _source(tab["readings_to_motion"]) or "Supuesta: no se ha comprobado con desplazamientos conocidos.",
         "radimetrics": {"other_readings_mm": {
-            k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress.get("free")),
-                                             ("colchoneta_bajo_carga", mattress.get("loaded")),
+            k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress_free),
                                              ("shoulder_to_head", pat.get("shoulders_from_head_edge_mm")),
                                              ("head_to_edge", pat.get("head_from_head_edge_mm")))
             if v is not None}},
@@ -387,7 +397,12 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018"}
     if model not in models:
         raise InputError(f"Perfil: table.transmission.model debe ser uno de {list(models)}.")
-    attenuation = {"model": models[model], "al_with_cu_mm": with_cu, "density_g_cm3": 1.78}
+    attenuation = {"model": models[model], "al_with_cu_mm": with_cu}
+    if model == "chr":
+        if "density_g_cm3" not in tr:
+            raise InputError("Perfil: falta table.transmission.density_g_cm3, la densidad de la fibra de carbono del "
+                             "tablero (g/cm3; 1,78 es la que da Bayer para Radimetrics).")
+        attenuation["density_g_cm3"] = _positive(tr["density_g_cm3"], "table.transmission.density_g_cm3")
     if model == "delorenzo":
         attenuation.update(identifier="DELORENZO-2018",
                            provenance=(_source(tr) or "Ajuste genérico de DeLorenzo et al. (2018), no medido en esta mesa"))
@@ -411,7 +426,7 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                            provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
                            + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
         # La colchoneta se añade aquí, no con t0 (que ya la incluye si se midió sobre ella).
-        free = mattress.get("free")
+        free = mattress_free
         if free is not None and float(_value(free)) > 0:
             density = tr.get("mattress_density_g_cm3")
             attenuation["mattress"] = {

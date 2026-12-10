@@ -76,7 +76,14 @@ def test_errors_are_explicit():
 def test_mattress_and_generic_file():
     internal = to_internal(json.loads(AZURION.read_text(encoding="utf8")), AZURION.parent)
     readings = internal["geometry"]["table_calibration"]["radimetrics"]["other_readings_mm"]
-    assert readings["colchoneta_bajo_carga"] == 39 and readings["anchura_del_colchon"] == 65
+    assert readings["anchura_del_colchon"] == 65 and "colchoneta_bajo_carga" not in readings   # bajo carga: lo calcula el programa
+    from dermadose.caso import MATTRESS_LOADED_FRACTION
+    assert MATTRESS_LOADED_FRACTION*65 == pytest.approx(39)
+    with pytest.raises(InputError, match="único valor"):
+        to_internal(completo({"table": {"mattress_mm": {"free": 65, "loaded": 39}}}))
+    sin_densidad = completo({}); del sin_densidad["table"]["transmission"]["density_g_cm3"]
+    with pytest.raises(InputError, match="density_g_cm3"):
+        to_internal(sin_densidad)
     assert is_simple_profile(json.loads(GENERIC.read_text(encoding="utf8")))
 
 
@@ -133,7 +140,7 @@ def test_radimetrics_emulation_profile():
     assert table["phantom_anchor"] == "shoulders"
     assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
-    assert readings["shoulder_to_head"] == 400 and readings["colchoneta_bajo_carga"] == 0
+    assert readings["shoulder_to_head"] == 400 and readings["anchura_del_colchon"] == 0
     assert internal["factors"]["cf"]["value"] == 1.0
     assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
