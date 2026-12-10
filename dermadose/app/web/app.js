@@ -150,6 +150,12 @@ async function refreshCases() {
   }
 }
 
+function relevantJobLine(line) {
+  const message = line.trim();
+  return /^(?:aviso|advertencia|error(?: controlado)?|warning):/iu.test(message) ||
+    /^(?:maniquí elegido:|postura RDSR:|TC → tablero:|generando\s|guardando\s)/iu.test(message);
+}
+
 function watchJob(job) {
   activeJob = job.id;
   byId("job-panel").hidden = false;
@@ -165,7 +171,7 @@ function watchJob(job) {
       const log = await request("/api/trabajos/" + job.id + "/log?desde=" + start);
       if (activeJob !== job.id) return;
       byId("job-status").textContent = state.error || state.fase;
-      byId("job-log").textContent += log.lineas.map(line => line + "\n").join("");
+      byId("job-log").textContent += log.lineas.filter(relevantJobLine).map(line => line + "\n").join("");
       start = log.siguiente;
       const active = ["en_cola", "ejecutando"].includes(state.estado);
       byId("cancel-job").hidden = !active;
