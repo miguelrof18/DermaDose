@@ -43,11 +43,12 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `tabletop` | Tablero: `thickness_mm`, espesor equivalente de carbono macizo (mm; 3 a 6 en tableros comerciales, no el grosor físico del sándwich), que es también el espesor de la mesa en la geometría; `density_g_cm3`, densidad de ese carbono (1,78 g/cm³, valor de Bayer). | 1,78 g/cm³ |
 | | `mattress` | Colchoneta: `thickness_mm`, espesor sin carga (mm; 0 si no hay; el espesor bajo el paciente lo calcula el programa como el 60 %); `density_g_cm3`, densidad de la espuma sin comprimir (0,05 si falta); `material` (`polyurethane`). | 50 mm |
 | | `transmission` | `model`: `chr` (atenuación exponencial según la CHR de cada evento y el camino 1/cos θ, con el tablero y la colchoneta anteriores) o `delorenzo` (ajuste genérico de DeLorenzo et al., 2018, sin datos de la sala). Si se mide la transmisión con haz perpendicular, `t0` a `kvp` y `cu_mm`: sustituye a `tabletop.thickness_mm` y ya incluye la colchoneta. Solo una `t0` medida, con su origen, cuenta como transmisión caracterizada. | `chr` |
-| `patient` | `posture` | `supine_head_first`, `supine_feet_first`, `prone_head_first`, `prone_feet_first`; solo si el RDSR no la da. | `supine_head_first` |
-| | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
+| `patient` | `shoulders_from_head_edge_mm` | Borde de cabecera a hombros, sin registro de la TC. | 400 |
 | | `phantom_anchor` | Parte del maniquí ICRP que se alinea con el borde de cabecera: `head` (vértice de la cabeza, a `head_from_head_edge_mm`) o `shoulders` (parte superior de los hombros, a `shoulders_from_head_edge_mm`, como Radimetrics). Con los pies primero, siempre los pies. | `head` |
 | `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
 | | `scatter_kernel` | `false`, `true` o `{enabled, shape, margin_mm, grid_mm, length_cm}` (el objeto con `"enabled": false` deja el núcleo apagado y sus opciones a la vista; `--dispersion-fuera-campo` lo enciende en un cálculo y conserva esas opciones): reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
+
+La colocación automática usa la postura codificada en el RDSR. Si falta, supone decúbito supino con cabeza primero (HFS) y registra la suposición. En perfiles antiguos que indiquen `patient.posture`, ese valor se usa cuando falta la postura del RDSR.
 
 Comprobar un perfil y ver la configuración interna que genera:
 

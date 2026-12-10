@@ -55,7 +55,6 @@
     }
   },
   "patient": {
-    "posture": "supine_head_first",
     "phantom_anchor": "head",
     "head_from_head_edge_mm": {"value": 0, "source": "Maniquí ICRP: cabeza tocando el borde de cabecera"},
     "shoulders_from_head_edge_mm": 400,

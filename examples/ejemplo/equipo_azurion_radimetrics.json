@@ -58,7 +58,6 @@
     }
   },
   "patient": {
-    "posture": "supine_head_first",
     "phantom_anchor": "shoulders",
     "head_from_head_edge_mm": {"value": 0, "source": "No se usa con phantom_anchor \"shoulders\""},
     "shoulders_from_head_edge_mm": {

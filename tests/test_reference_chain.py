@@ -97,6 +97,24 @@ def test_estimated_registration_rests_the_back_on_the_mattress():
     np.testing.assert_allclose(transform[:3, :3] @ target + transform[:3, 3], [0, -159, -580])
 
 
+def test_profile_posture_is_optional_and_rdsr_takes_precedence():
+    from dermadose.entrada.profile import GENERIC, to_internal
+
+    profile = json.loads(GENERIC.read_text(encoding="utf8"))
+    internal = to_internal(profile)
+    assert "default_posture" not in internal["_profile"]
+    _, assumed = pose_rotation([event(M0, pose=None)])
+    assert assumed["position"] == "HFS"
+    assert assumed["rotation_source"] == "assumed_head_first_supine_rdsr_pose_missing"
+    profile["patient"]["posture"] = "supine_feet_first"
+    default = to_internal(profile)["_profile"]["default_posture"]
+    _, fallback = pose_rotation([event(M0, pose=None)], default)
+    assert fallback["position"] == "FFS"
+    rotation, coded = pose_rotation([event(M0, pose="HFP")], default)
+    assert coded["rotation_source"] == "rdsr_coded_pose"
+    np.testing.assert_allclose(rotation, np.diag([-1, -1, 1]))
+
+
 def test_prone_pose_rests_the_anterior_surface():
     vertices = cylinder()
     rotation, pose = pose_rotation([event(M0, pose="HFP")])

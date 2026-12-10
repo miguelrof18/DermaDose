@@ -30,7 +30,6 @@
     }
   },
   "patient": {
-    "posture": "supine_head_first",
     "shoulders_from_head_edge_mm": 400,
     "head_from_head_edge_mm": 0,
     "phantom_anchor": "head"

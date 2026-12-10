@@ -39,7 +39,7 @@ FIELDS = {
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "tabletop", "mattress", "transmission"},
-    "patient": {"posture", "shoulders_from_head_edge_mm", "head_from_head_edge_mm", "phantom_anchor"},
+    "patient": {"shoulders_from_head_edge_mm", "head_from_head_edge_mm", "phantom_anchor"},
     "dosimetry": {"surface_factors", "scatter_kernel"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
@@ -190,6 +190,9 @@ def _check_fields(profile: dict) -> None:
         if block == "table":
             _old_table_format(profile.get("table", {}))
         extra = set(profile.get(block, {})) - FIELDS[block]
+        if block == "patient":
+            # Older profiles may explicitly specify the fallback for an RDSR without posture.
+            extra.discard("posture")
         if extra:
             raise InputError(f"Perfil: campos desconocidos en {block}: {sorted(extra)}.")
 
@@ -503,8 +506,8 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                 "density_source": (_source(density) if density is not None else None)
                 or f"supuesta: espuma de poliuretano de {MATTRESS_DENSITY} g/cm3 sin comprimir"}
 
-    posture = pat.get("posture", "supine_head_first")
-    if posture not in POSTURES:
+    posture = pat.get("posture")
+    if "posture" in pat and posture not in POSTURES:
         raise InputError(f"Perfil: patient.posture debe ser uno de {list(POSTURES)}.")
     characterized = [k for k in ("calibration.cf", "table.transmission", "table.reference")
                      if not any(a == k or a.startswith(k + ".") or (k == "table.transmission" and
@@ -527,7 +530,8 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         "research_policy": {"allow_research_assumptions": True,
                             "notes": "Comportamiento genérico de investigación: recupera distancias de eventos vecinos."},
         "_profile": {"format": "dermadose-profile-1", "device": dev, "assumed_fields": assumed,
-                     "default_posture": POSTURES[posture], "hvl_check": hvl_rows,
+                     **({"default_posture": POSTURES[posture]} if posture is not None else {}),
+                     "hvl_check": hvl_rows,
                      "beam_characterization": characterization,
                      "warnings": hvl_warnings + ([f"Datos supuestos (sin 'source'): {', '.join(assumed)}."]
                                                  if assumed else [])},
