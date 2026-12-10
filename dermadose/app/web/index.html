@@ -8,6 +8,7 @@
   <script src="/app.js" defer></script>
   <script src="/casos.js" defer></script>
   <script src="/resultados.js" defer></script>
+  <script src="/perfiles.js" defer></script>
 </head>
 <body>
   <header>
@@ -67,6 +68,26 @@
         <section class="monthly-summary"><h2>Casos por mes</h2><div id="results-months"></div></section>
       </div>
       <p class="research-note">Programa de investigación sin validación clínica.</p>
+    </section>
+    <section id="profiles-panel" hidden aria-label="Perfiles de equipo">
+      <div id="profiles-list">
+        <p>Los perfiles distribuidos son de solo lectura. Duplica uno en la biblioteca para editarlo.</p>
+        <div class="toolbar"><button id="profile-new" type="button">Nuevo desde la plantilla</button>
+          <button id="profile-import" type="button">Importar JSON</button><button id="profile-refresh" type="button">Actualizar</button></div>
+        <div class="results-scroll"><table><thead><tr><th>Sala y archivo</th><th>Fabricante y modelo</th><th>Ubicación</th><th>Modificado</th><th>Estado</th><th>Datos supuestos</th><th>Acciones</th></tr></thead><tbody id="profile-rows"></tbody></table></div>
+      </div>
+      <div id="profile-editor" hidden>
+        <div class="toolbar"><button id="profile-back" type="button">Volver a perfiles</button>
+          <button id="profile-save" type="button" class="primary" disabled>Guardar perfil</button>
+          <button id="profile-reload" type="button">Recargar del disco</button>
+          <a id="profile-download">Descargar JSON</a></div>
+        <h2 id="profile-title"></h2><p id="profile-mode"></p>
+        <p id="profile-validation-state" role="status"></p>
+        <div id="profile-validation" aria-live="polite"></div>
+        <div class="profile-layout"><nav id="profile-index" aria-label="Bloques del perfil"></nav>
+          <form id="profile-form" novalidate></form></div>
+      </div>
+      <p id="profile-message" role="status"></p>
     </section>
     <section id="job-panel" hidden aria-labelledby="jobTitle">
       <h2 id="jobTitle">Cálculo</h2>

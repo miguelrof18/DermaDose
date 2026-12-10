@@ -96,4 +96,32 @@ td:last-child button + button { margin-left: .35rem; }
 .result-viewer { display: block; width: 100%; height: 65vh; min-height: 420px; border: 1px solid #2b384b; margin-top: .75rem; background: #101722; }
 .result-image { display: block; max-width: 100%; height: auto; margin: 1rem auto; }
 .result-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.profile-layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+#profile-index { display: grid; gap: .4rem; position: sticky; top: 1rem; }
+#profile-index button { text-align: left; }
+#profile-form > details { border: 1px solid #2b384b; border-radius: 7px; padding: 1rem; margin-bottom: 1rem; background: #172232; scroll-margin-top: 1rem; }
+#profile-form > details > summary { cursor: pointer; font-size: 17px; font-weight: 600; }
+.profile-field { border-bottom: 1px solid #2b384b; padding: .8rem 0; scroll-margin-top: 1rem; }
+.profile-field h4 { margin: .25rem 0 .6rem; font-size: 14px; }
+.profile-field details { color: #a9b9cd; margin-bottom: .6rem; font-size: 12px; }
+.profile-controls { display: grid; gap: .5rem; }
+.profile-controls[hidden] { display: none; }
+.profile-field label, #profile-form > details > label { display: grid; gap: .3rem; margin: .3rem 0; }
+.profile-field label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .5rem; }
+#profile-form > details > label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .5rem; }
+.profile-field input[type=text], #profile-form textarea { width: 100%; }
+#profile-form textarea { min-height: 5rem; color: inherit; background: #111d2e; border: 1px solid #53657b; border-radius: 6px; padding: .6rem; font: inherit; }
+.profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.profile-error { color: #ffaaaa; }
+.profile-error:empty { display: none; }
+.profile-field.invalid { border-left: 3px solid #ffaaaa; padding-left: .6rem; }
+.profile-field.assumed h4::after { content: " · Supuesto"; color: #f3d894; font-size: 12px; }
+.profile-controls small { color: #f3d894; }
+.profile-matrix input { max-width: 7rem; }
+#profile-validation { margin: .8rem 0; }
+#profile-validation > details { margin-bottom: .8rem; color: #a9b9cd; }
+#profile-validation button { margin: .3rem; }
+#profile-rows button, #profile-rows a { display: inline-block; margin: .2rem; }
+#profiles-panel .toolbar { flex-wrap: wrap; margin-bottom: .8rem; }
+@media (max-width: 800px) { .profile-layout { grid-template-columns: minmax(0,1fr); } #profile-index { position: static; grid-template-columns: repeat(2,minmax(0,1fr)); } }
 #result-tabs p { flex-basis: 100%; margin: 0 0 .4rem; color: #f3d894; }

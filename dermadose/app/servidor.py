@@ -13,13 +13,13 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from dermadose import __version__
 from .config_app import Preferences, browse
-from .servicios import casos, resultados
+from .servicios import casos, resultados, perfiles, esquema_perfil
 from .servicios.interactivo import Sessions
 from .trabajos import ACTIVE, JobConflict, Jobs
 
 ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript"),
-          "/resultados.js": ("resultados.js", "text/javascript")}
+          "/resultados.js": ("resultados.js", "text/javascript"), "/perfiles.js": ("perfiles.js", "text/javascript")}
 LOG = logging.getLogger(__name__)
 
 
@@ -133,6 +133,39 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "PUT" and url.path == "/api/preferencias":
                 return self.send_json(self.server.save_preferences(self.read_json()))
             segments = url.path.strip("/").split("/")
+            if segments[:2] == ["api", "perfiles"]:
+                root = self.server.effective_preferences()["carpeta_casos"]
+                if root is None:
+                    raise ValueError("Seleccione primero una carpeta de casos para su biblioteca de perfiles.")
+                if self.command == "GET" and segments[2:] == ["esquema"]:
+                    return self.send_json(esquema_perfil.schema())
+                if self.command == "POST" and segments[2:] == ["validar"]:
+                    data = self.read_json(1048576)
+                    base = perfiles.path_for(root, data["id"]).parent if data.get("id") else perfiles.library(root)
+                    return self.send_json(perfiles.validate(data.get("datos"), base))
+                if len(segments) == 2:
+                    if self.command == "GET":
+                        return self.send_json(perfiles.list_profiles(root))
+                    if self.command == "POST":
+                        return self.send_json(perfiles.create(root, self.read_json(1048576)), 201)
+                if len(segments) >= 3:
+                    identifier = unquote(segments[2])
+                    if len(segments) == 3:
+                        if self.command == "GET":
+                            return self.send_json(perfiles.read(root, identifier))
+                        if self.command == "PUT":
+                            data = self.read_json(1048576)
+                            return self.send_json(perfiles.save(root, identifier, data.get("datos"), data.get("modificado_al_abrir")))
+                        if self.command == "DELETE":
+                            data = self.read_json()
+                            perfiles.trash(root, identifier, data.get("modificado_al_abrir"))
+                            return self.send_json({})
+                    if len(segments) == 4 and segments[3] == "renombrar" and self.command == "POST":
+                        data = self.read_json()
+                        return self.send_json(perfiles.rename(root, identifier, data.get("nombre"), data.get("modificado_al_abrir")))
+                    if len(segments) == 4 and segments[3] == "descargar" and self.command == "GET":
+                        path = perfiles.path_for(root, identifier)
+                        return self.send_payload(path.read_bytes(), "application/json", attachment="perfil_equipo.json")
             if self.command == "GET" and url.path == "/plotly.min.js":
                 library = files("plotly").joinpath("package_data", "plotly.min.js")
                 return self.send_payload(library.read_bytes(), "text/javascript")
@@ -278,7 +311,11 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "POST" and len(segments) == 4 and segments[3] == "cancelar":
                     return self.send_json(jobs.cancel(segments[2]))
             self.error(404, "ruta_desconocida", "Ruta no disponible.")
-        except JobConflict as exc:
+        except perfiles.ProfileInvalid as exc:
+            first = exc.report["errores"][0]
+            return self.send_json({"error": {"codigo": "perfil_invalido", "mensaje": first["mensaje"], "campo": first.get("campo")},
+                                   "validacion": exc.report}, 422)
+        except (JobConflict, perfiles.ProfileConflict) as exc:
             self.error(409, "trabajo_activo", str(exc))
         except FileNotFoundError as exc:
             self.error(404, "ruta_inexistente", f"No se encuentra la ruta solicitada. {exc.filename or str(exc)}")

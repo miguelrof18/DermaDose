@@ -9,25 +9,33 @@ let sequence = 0;
 async function request(url, options) {
   const response = await fetch(url, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error.mensaje);
+  if (!response.ok) {
+    const error = new Error(data.error.mensaje);
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
   return data;
 }
 
 function renderPage() {
-  const links = Array.from(document.querySelectorAll("nav a"));
-  const link = links.find(item => item.hash === location.hash) || links[0];
+  const links = Array.from(document.querySelectorAll("header nav a"));
+  const link = links.find(item => item.hash === location.hash || location.hash.startsWith(item.hash + "/")) || links[0];
   for (const item of links) item.removeAttribute("aria-current");
   link.setAttribute("aria-current", "page");
   byId("page-title").textContent = link.textContent;
   byId("folder").textContent = folder || "Carpeta de casos sin seleccionar";
   const showCases = Boolean(folder) && link.hash === "#/casos";
   const showResults = Boolean(folder) && link.hash === "#/resultados";
+  const showProfiles = Boolean(folder) && link.hash === "#/perfiles";
+  byId("profiles-panel").hidden = !showProfiles;
+  if (showProfiles) window.dispatchEvent(new Event("dermadose:perfiles"));
   byId("case-panel").hidden = !showCases;
   byId("results-panel").hidden = !showResults;
   if (showResults) window.dispatchEvent(new Event("dermadose:resultados"));
   byId("job-panel").hidden = !(showCases || showResults) || !activeJob;
   if (showCases) refreshCases();
-  byId("page-message").textContent = showCases || showResults ? "" : folder
+  byId("page-message").textContent = showCases || showResults || showProfiles ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
     : "Selecciona una carpeta para empezar.";
 }
@@ -73,6 +81,7 @@ byId("browse-form").addEventListener("submit", event => {
   browse(pathInput.value.trim().replace(/^"|"$/g, ""));
 });
 byId("select-folder").addEventListener("click", async event => {
+  if (window.profileCanLeave && !window.profileCanLeave("cambiar-carpeta")) return;
   const button = event.currentTarget;
   button.disabled = true;
   byId("error").textContent = "";
@@ -228,7 +237,10 @@ byId("cancel-job").addEventListener("click", async () => {
   }
 });
 
+let previousHash = location.hash;
 window.addEventListener("hashchange", () => {
+  if (window.profileCanLeave && !window.profileCanLeave(location.hash)) { location.hash = previousHash; return; }
+  previousHash = location.hash;
   renderPage();
   byId("page-title").focus();
 });
