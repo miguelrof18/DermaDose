@@ -54,3 +54,22 @@ def test_refuses_external_host_and_unmarked_mutations(app):
         "X-DermaDose": "1", "Origin": "http://externo.invalid"})[0] == 403
     assert request(app, "GET", "/../config_app.py")[0] == 404
     assert request(app, "GET", "/api/sistema/carpetas?ruta=../")[0] == 400
+
+
+def test_browse_protected_entry_does_not_hide_siblings(tmp_path, monkeypatch):
+    from os import scandir
+    from dermadose.app import config_app
+
+    visible = tmp_path / "Casos"
+    visible.mkdir()
+    with scandir(tmp_path) as directory:
+        visible_entry = next(directory)
+
+    class ProtectedEntry:
+        def is_dir(self):
+            raise PermissionError("Acceso denegado")
+
+    from contextlib import nullcontext
+    monkeypatch.setattr(config_app.os, "scandir", lambda _: nullcontext([ProtectedEntry(), visible_entry]))
+    assert config_app.browse(str(tmp_path))["carpetas"] == [{"nombre": "Casos", "ruta": str(visible)}]
+    assert config_app.browse("")["carpetas"][0]["nombre"] == "Carpeta personal"

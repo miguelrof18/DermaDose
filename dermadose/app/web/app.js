@@ -28,12 +28,12 @@ function renderPage() {
 async function browse(path) {
   const id = ++sequence;
   byId("error").textContent = "";
-  byId("directories").replaceChildren();
-  byId("parent").disabled = true;
+
   try {
     const data = await request("/api/sistema/carpetas?" + new URLSearchParams({ruta: path}));
     if (id !== sequence) return;
     pathInput.value = data.ruta || "";
+    byId("directories").replaceChildren();
     byId("parent").disabled = !data.padre;
     byId("parent").onclick = () => browse(data.padre);
     for (const directory of data.carpetas) {
@@ -64,7 +64,7 @@ byId("open-folder").addEventListener("click", openFolder);
 byId("roots").addEventListener("click", () => browse(""));
 byId("browse-form").addEventListener("submit", event => {
   event.preventDefault();
-  browse(pathInput.value.trim());
+  browse(pathInput.value.trim().replace(/^"|"$/g, ""));
 });
 byId("select-folder").addEventListener("click", async event => {
   const button = event.currentTarget;
@@ -73,7 +73,7 @@ byId("select-folder").addEventListener("click", async event => {
   try {
     const data = await request("/api/preferencias", {
       method: "PUT", headers: {"Content-Type": "application/json", "X-DermaDose": "1"},
-      body: JSON.stringify({carpeta_casos: pathInput.value.trim()})
+      body: JSON.stringify({carpeta_casos: pathInput.value.trim().replace(/^"|"$/g, "")})
     });
     folder = data.carpeta_casos;
     dialog.close();

@@ -76,12 +76,31 @@ def select_folder(value):
     return path
 
 
+def _directory_entries(path):
+    children = []
+    with os.scandir(path) as entries:
+        for entry in entries:
+            try:
+                if entry.is_dir():
+                    children.append({"nombre": entry.name, "ruta": entry.path})
+            except OSError:
+                # A protected folder or unavailable junction must not hide its siblings.
+                continue
+    return sorted(children, key=lambda child: child["nombre"].casefold())
+
+
 def browse(value):
     if not value:
-        roots = [Path(f"{letter}:\\") for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"] if os.name == "nt" else [Path("/")]
-        return {"ruta": None, "padre": None,
-                "carpetas": [{"nombre": str(path), "ruta": str(path)} for path in roots if path.is_dir()]}
+        if os.name == "nt":
+            from ctypes import windll
+
+            mask = windll.kernel32.GetLogicalDrives()
+            roots = [f"{letter}:\\" for index, letter in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ") if mask & (1 << index)]
+        else:
+            roots = ["/"]
+        shortcuts = [{"nombre": "Carpeta personal", "ruta": str(Path.home())}]
+        shortcuts.extend({"nombre": root, "ruta": root} for root in roots)
+        return {"ruta": None, "padre": None, "carpetas": shortcuts}
     path = absolute_folder(value)
-    children = sorted((p for p in path.iterdir() if p.is_dir()), key=lambda p: p.name.casefold())
     return {"ruta": str(path), "padre": str(path.parent) if path.parent != path else None,
-            "carpetas": [{"nombre": p.name, "ruta": str(p)} for p in children]}
+            "carpetas": _directory_entries(path)}
