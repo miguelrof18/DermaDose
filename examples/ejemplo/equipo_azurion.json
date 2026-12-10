@@ -42,7 +42,7 @@
       "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
     },
     "transmission": {
-      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ), \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala) o \"chr_campo\" (chr × factor de área de DeLorenzo normalizado a field_area_cm2). Anclaje del modelo chr: thickness_mm (espesor de carbono, con la colchoneta de mattress_mm.free a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
+      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala). Anclaje del modelo chr: thickness_mm (espesor de carbono, con la colchoneta de mattress_mm.free a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
       "model": "chr",
       "thickness_mm": {
         "value": 4,
@@ -52,8 +52,7 @@
         "value": 0.05,
         "source": "Supuesta, no medida: espuma de poliuretano sin comprimir (0,03 a 0,10 g/cm3 en estos productos)"
       },
-      "mattress_material": "polyurethane",
-      "field_area_cm2": {"value": 300, "source": "Área de referencia del factor de campo; solo se usa con model \"chr_campo\""}
+      "mattress_material": "polyurethane"
     },
     "mattress_mm": {
       "free": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón"},

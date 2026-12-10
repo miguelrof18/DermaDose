@@ -268,22 +268,6 @@ def delorenzo_factor(hvl: HVLTable, fixed_al_mm: float, al_with_cu_mm: float = 0
             "relative_standard_uncertainty": 0.10}
 
 
-def with_field_size(factor: dict, reference_area_cm2: float) -> dict:
-    """Multiplica un ``table_total`` por el factor de área de DeLorenzo normalizado a ``reference_area_cm2``."""
-    if not 0 < reference_area_cm2:
-        raise InputError("El área de referencia del campo debe ser positiva.")
-    area = np.asarray(AREA_AXIS_CM2)
-    ratio = delorenzo_area(area)/float(delorenzo_area(reference_area_cm2))
-    grid = np.asarray(factor["grid"])[..., None]*ratio
-    out = dict(factor)
-    out["axes"] = {**factor["axes"], "field_area_cm2": area.tolist()}
-    out["grid"] = np.round(grid, 6).tolist()
-    out["identifier"] = factor["identifier"] + "+AREA"
-    out["provenance"] = (f"{factor['provenance']} × f_area(A)/f_area({reference_area_cm2:g} cm²) de "
-                         f"{DELORENZO_SOURCE}: efecto del tamaño de campo (dispersión en la mesa).")
-    return out
-
-
 PACKAGE_DATA = DATA_DIR
 
 
@@ -302,8 +286,8 @@ def hvl_dataset_directory(surface_factors: dict, base_directory: Path) -> Path:
 
 
 TABLE_ATTENUATION_KEYS = {"model", "t0_reference", "kvp_ref", "cu_ref", "thickness_mm", "al_with_cu_mm",
-                          "density_g_cm3", "provenance", "identifier", "mattress", "field_area_ref_cm2"}
-TABLE_MODELS = ("hvl_carbon_fibre", "delorenzo_2018", "hvl_carbon_fibre_field_size")
+                          "density_g_cm3", "provenance", "identifier", "mattress"}
+TABLE_MODELS = ("hvl_carbon_fibre", "delorenzo_2018")
 
 
 def expand_table_attenuation(data: dict, base_directory: Path) -> None:
@@ -342,8 +326,6 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
                                  density_g_cm3=float(spec.get("density_g_cm3", CARBON_FIBRE_DENSITY_G_CM3)),
                                  mattress=spec.get("mattress"))
     factor = out["factors"]["table_total"]
-    if spec["model"] == "hvl_carbon_fibre_field_size":
-        factor = with_field_size(factor, float(spec.get("field_area_ref_cm2", 300.)))
     factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
     if spec.get("identifier"):
         factor["identifier"] = str(spec["identifier"])

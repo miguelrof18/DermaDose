@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Se elimina el modelo de transmisión de mesa `chr_campo` y el campo `table.transmission.field_area_cm2`. Quedan `chr` y `delorenzo`.
 - Perfiles: se elimina la herencia (`extends`). Cada perfil es completo e independiente y nunca toma datos de otro perfil ni del genérico; si falta un campo necesario, el programa se detiene y dice cuál. Un perfil con `extends` da un error que explica cómo quitarlo. Se quitan también las notas `_instrucciones` de los perfiles (la guía sigue en `plantilla_equipo.json` y `docs/perfil_equipo.md`).
 - Perfiles: se quitan `source_to_isocenter_mm` y `source_to_detector_mm`. Las distancias se leen de cada evento del RDSR; en el perfil quedan como opcionales para equipos cuyos RDSR no las traigan. Si un evento no la trae y el perfil tampoco, el cálculo se detiene y dice qué falta. Resultados idénticos (PSD del ejemplo 0,453 Gy).
 

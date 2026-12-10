@@ -16,7 +16,7 @@
   "table": {
     "size_mm": [2500, 500, 30],
     "readings_to_motion": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    "transmission": {"model": "chr", "t0": 0.8, "kvp": 70, "cu_mm": 0.4, "field_area_cm2": 300},
+    "transmission": {"model": "chr", "t0": 0.8, "kvp": 70, "cu_mm": 0.4},
     "mattress_mm": {"free": 50, "loaded": 30}
   },
   "patient": {

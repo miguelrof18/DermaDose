@@ -45,15 +45,14 @@
       "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
     },
     "transmission": {
-      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ), \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala) o \"chr_campo\" (chr × factor de área de DeLorenzo normalizado a field_area_cm2). Anclaje del modelo chr: thickness_mm (espesor de carbono, con la colchoneta de mattress_mm.free a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
+      "_opciones": "model: \"chr\" (atenuación según la CHR y 1/cos θ) o \"delorenzo\" (ajuste genérico de haz ancho, sin datos de la sala). Anclaje del modelo chr: thickness_mm (espesor de carbono, con la colchoneta de mattress_mm.free a mattress_density_g_cm3) o, si se mide, t0 a kvp y cu_mm (ya incluye la colchoneta).",
       "model": "chr",
       "thickness_mm": {
         "value": 5,
         "source": "Espesor equivalente de carbono macizo del tablero que se configurará también en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente). Sustituye los 30 mm de la hoja Calibración Radimetrics (D6), que son el grosor físico del tablero en sándwich: con el modelo de Radimetrics, exp(-mu(CHR)·rho·d) con carbono de 1,78 g/cm3, 30 mm darían T = 0,31-0,39, frente a 0,82-0,85 con 5 mm (≈1 mm Al a 100 kVp, CHR 3,6 mm Al)"
       },
       "mattress_density_g_cm3": {"value": 0.05, "source": "Sin efecto: la colchoneta vale 0 mm (Radimetrics no la modela)"},
-      "mattress_material": "polyurethane",
-      "field_area_cm2": {"value": 300, "source": "Área de referencia del factor de campo; solo se usa con model \"chr_campo\""}
+      "mattress_material": "polyurethane"
     },
     "mattress_mm": {
       "free": {"value": 0, "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"},

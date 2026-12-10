@@ -384,12 +384,10 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
 
     tr = tab["transmission"]
     model = str(_value(tr.get("model", "chr"))).lower()
-    models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018", "chr_campo": "hvl_carbon_fibre_field_size"}
+    models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018"}
     if model not in models:
         raise InputError(f"Perfil: table.transmission.model debe ser uno de {list(models)}.")
     attenuation = {"model": models[model], "al_with_cu_mm": with_cu, "density_g_cm3": 1.78}
-    if model == "chr_campo":
-        attenuation["field_area_ref_cm2"] = float(_value(tr.get("field_area_cm2", 300.)))
     if model == "delorenzo":
         attenuation.update(identifier="DELORENZO-2018",
                            provenance=(_source(tr) or "Ajuste genérico de DeLorenzo et al. (2018), no medido en esta mesa"))
@@ -423,8 +421,6 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                 "density_source": (_source(density) if density is not None else None)
                 or f"supuesta: espuma de poliuretano de {MATTRESS_DENSITY} g/cm3 sin comprimir"}
 
-    if model == "chr_campo":
-        attenuation["identifier"] += f"+AREA{attenuation['field_area_ref_cm2']:g}"
     posture = pat.get("posture", "supine_head_first")
     if posture not in POSTURES:
         raise InputError(f"Perfil: patient.posture debe ser uno de {list(POSTURES)}.")

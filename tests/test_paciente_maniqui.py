@@ -54,15 +54,16 @@ def test_colchoneta_conserva_masa_por_area():
     assert 0.80 < float(transmission(6.32, 6.)) < 0.83
 
 
-def test_tres_modelos_de_mesa():
+def test_modelos_de_mesa():
     import copy, json
     from pathlib import Path
     from dermadose.entrada.profile import to_internal
+    from dermadose.domain import InputError
     from dermadose.entrada.config import Factor
     from dermadose.haz.table_attenuation import expand_table_attenuation, delorenzo_angle
     base = json.load(open("equipos/azurion_hemodinamica_1.json"))
     t = {}
-    for m in ("chr", "delorenzo", "chr_campo"):
+    for m in ("chr", "delorenzo"):
         d = copy.deepcopy(base); d["table"]["transmission"]["model"] = m
         i = to_internal(d, Path("equipos")); expand_table_attenuation(i, Path("equipos"))
         f = Factor.from_dict("table_total", i["factors"]["table_total"])
@@ -71,7 +72,8 @@ def test_tres_modelos_de_mesa():
         t[m] = (t[m](), t[m](field_area_cm2=100.), t[m](field_area_cm2=5e4))
     # 4 mm de carbono + 65 mm de colchoneta (0,05 g/cm3) a 70 kV y 0,4 mm Cu: T0 ≈ 0,816
     assert abs(t["chr"][0] - .816) < 2e-3 and t["chr"][0] == t["chr"][1]
-    assert abs(t["chr_campo"][0] - .816) < 2e-3 and t["chr_campo"][1] < t["chr_campo"][0] < t["chr_campo"][2]
+    with pytest.raises(InputError, match="transmission.model"):     # chr_campo ya no existe
+        d = copy.deepcopy(base); d["table"]["transmission"]["model"] = "chr_campo"; to_internal(d, Path("equipos"))
     assert abs(t["delorenzo"][0] - .848) < 2e-3
     assert abs(float(delorenzo_angle(85.)) - float(delorenzo_angle(80.))) < 1e-12   # sin salto a 1
 
