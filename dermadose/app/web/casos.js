@@ -9,7 +9,6 @@ const calculationFields = {
   rapido: "Cálculo rápido sin informe ni figuras", visor: "Generar visor 3D"
 };
 const tableFields = {
-  ancho_tablero_mm: "Ancho lateral del tablero (mm)",
   espesor_carbono_mm: "Espesor equivalente de carbono (mm)",
   densidad_tablero_g_cm3: "Densidad del tablero (g/cm³)",
   espesor_colchoneta_mm: "Espesor de la colchoneta sin carga (mm)",
@@ -49,20 +48,12 @@ const procedures = [
   "Coronariografía diagnóstica",
   "Intervención coronaria percutánea (ICP)",
   "Coronariografía e intervención coronaria percutánea (ICP)",
-  "Intervención coronaria percutánea primaria (ICP primaria)",
-  "Intervención coronaria percutánea de oclusión crónica total (ICP de OCT)",
-  "Cateterismo cardíaco derecho",
-  "Cateterismo cardíaco izquierdo",
-  "Cateterismo cardíaco derecho e izquierdo",
+  "Cateterismo cardíaco",
   "Implante valvular aórtico transcatéter (TAVI)",
-  "Reparación mitral transcatéter borde a borde (TEER mitral)",
-  "Reparación tricuspídea transcatéter borde a borde (TEER tricuspídea)",
-  "Valvuloplastia aórtica con balón",
-  "Valvuloplastia mitral con balón",
+  "Reparación valvular transcatéter borde a borde (TEER)",
+  "Valvuloplastia con balón",
   "Cierre percutáneo de la orejuela izquierda",
-  "Cierre percutáneo de foramen oval permeable (FOP)",
-  "Cierre percutáneo de comunicación interauricular (CIA)",
-  "Cierre percutáneo de comunicación interventricular (CIV)",
+  "Cierre percutáneo de comunicación intracardíaca (FOP, CIA o CIV)",
   "Cierre percutáneo de fuga paravalvular"
 ];
 
