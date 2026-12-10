@@ -46,7 +46,7 @@ class Job:
 
 
 def command(folder, output):
-    return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--salida", str(output), "--sin-base", "--visor"]
+    return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--mesh", "auto", "--salida", str(output), "--sin-base", "--visor"]
 
 
 def publish(folder, staging):
