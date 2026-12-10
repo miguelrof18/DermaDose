@@ -7,6 +7,10 @@ filtrados, independientemente de la página visible.
 La gráfica mensual se dibuja como SVG local, sin cargar Plotly, y permite
 desplazamiento horizontal si hay muchos meses. La tabla también permite
 desplazamiento horizontal en pantallas estrechas.
+Las dos tarjetas ocupan el ancho completo. La metodología está plegada bajo la
+tabla. Si el servidor todavía no envía `procedimientos`, la interfaz calcula el
+resumen a partir de todas las páginas filtradas, sin limitarlo a la página visible.
+Las peticiones obsoletas se descartan al cambiar los filtros.
 
 Por procedimiento se muestran casos, recuentos con PSD y Ka,r válidos, medias en Gy,
 mediana de Ka,r, NRD y cocientes media/NRD y mediana/NRD en porcentaje.

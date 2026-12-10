@@ -78,14 +78,18 @@ td:last-child button + button { margin-left: .35rem; }
 #results-table th[aria-sort=ascending] button::after { content: " ↑"; }
 #results-table th[aria-sort=descending] button::after { content: " ↓"; }
 .follow-up { color: #ffaaaa; font-weight: 700; }
-.results-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; margin-top: 1rem; }
+.results-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
 #result-dialog { width: min(94vw, 76rem); }
 #result-tabs { flex-wrap: wrap; }
 .research-note { font-size: 12px; }
 .procedure-summary { grid-column: 1 / -1; min-width: 0; }
 .results-charts > section { min-width: 0; }
 #results-months { overflow-x: auto; }
-#results-months svg { display: block; width: 100%; height: auto; }
+#results-months svg { display: block; max-width: none; height: 275px; }
 #results-procedures table { min-width: 900px; }
 #results-procedures caption { text-align: left; color: #a9b9cd; padding-bottom: .75rem; }
 #results-procedures th { vertical-align: bottom; }
+.dose-legend { font-size: 12px; line-height: 1.6; margin-bottom: .6rem; }
+.dose-methodology { border-top: 1px solid #2b384b; padding-top: .75rem; color: #a9b9cd; }
+.dose-methodology summary { cursor: pointer; color: #9dc8f9; }
+.dose-methodology p { max-width: 85ch; font-size: 12px; line-height: 1.6; }

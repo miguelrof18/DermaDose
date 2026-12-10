@@ -32,7 +32,7 @@ function localChart(target, pairs, title) {
     target.textContent = "Sin datos.";
     return;
   }
-  const width = Math.max(640, pairs.length * 52 + 70);
+  const width = Math.max(320, target.clientWidth || 640, pairs.length * 52 + 70);
   const left = 55, top = 25, height = 190, plotWidth = width - left - 15;
   const maximum = Math.max(1, ...pairs.map(([, count]) => count));
   const step = Math.max(1, Math.ceil(maximum / 5));
@@ -41,7 +41,7 @@ function localChart(target, pairs, title) {
   svg.setAttribute("viewBox", `0 0 ${width} 275`);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Casos por mes: " + pairs.map(([month, n]) => `${month}: ${n}`).join(", "));
-  svg.style.minWidth = width + "px";
+  svg.style.width = width + "px";
   function node(tag, attrs, text) {
     const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
@@ -54,26 +54,75 @@ function localChart(target, pairs, title) {
     node("line", {x1: left, x2: width - 15, y1: y, y2: y, stroke: "#334966"});
     node("text", {x: left - 8, y: y + 4, "text-anchor": "end", fill: "#a9b9cd", "font-size": 12}, value);
   }
-  const barWidth = plotWidth / pairs.length;
+  const slotWidth = plotWidth / pairs.length;
+  const barWidth = Math.min(90, slotWidth);
   pairs.forEach(([month, count], index) => {
-    const x = left + index * barWidth;
+    const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
     const bar = node("rect", {x, y: top + height * (1 - count / ceiling),
       width: barWidth, height: height * count / ceiling, fill: "#7eb7fa", stroke: "#172232"});
     const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
     tooltip.textContent = `${month}: ${count} casos`;
     bar.append(tooltip);
     node("text", {x: x + barWidth / 2, y: 235, "text-anchor": "middle", fill: "#a9b9cd", "font-size": 11}, month);
+    if (count > 0) node("text", {x: x + barWidth / 2, y: Math.max(16, top + height * (1 - count / ceiling) - 6),
+      "text-anchor": "middle", fill: "#e7edf7", "font-size": 12}, count);
   });
   node("text", {x: left, y: 15, fill: "#e7edf7", "font-size": 12}, "Casos");
   node("text", {x: width / 2, y: 265, "text-anchor": "middle", fill: "#e7edf7", "font-size": 12}, title);
   target.append(svg);
 }
 
+function summarizeProcedureRows(rows) {
+  const aliases = new Map([
+    ...["coronariografia", "coronariografia diagnostica", "angiografia coronaria", "coronary angiography", "ca", "cag"]
+      .map(value => [value, "Coronariografía"]),
+    ...["icp", "pci", "ptca", "actp", "angioplastia coronaria", "intervencion coronaria percutanea",
+      "intervencion coronaria percutanea (icp)", "percutaneous coronary intervention"]
+      .map(value => [value, "Intervención coronaria percutánea"])
+  ]);
+  const groups = new Map();
+  for (const row of rows) {
+    const name = String(row.procedimiento || "").trim().replace(/\s+/g, " ") || "Sin especificar";
+    const normalized = name.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const label = aliases.get(normalized) || name;
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(row);
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b, "es")).map(([procedimiento, cases]) => {
+    const valid = key => cases.map(row => row[key]).filter(value => typeof value === "number" && Number.isFinite(value) && value >= 0);
+    const average = values => values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : null;
+    const psd = valid("psd_gy"), kar = valid("ka_r_gy").sort((a, b) => a - b);
+    const typical = kar.length ? (kar[Math.floor((kar.length - 1) / 2)] + kar[Math.floor(kar.length / 2)]) / 2 : null;
+    const reference = ({"Coronariografía": .530, "Intervención coronaria percutánea": 1.300})[procedimiento] ?? null;
+    const mean = average(kar);
+    return {procedimiento, n: cases.length, n_psd: psd.length, n_ka_r: kar.length,
+      psd_media_gy: average(psd), ka_r_media_gy: mean, ka_r_mediana_gy: typical, nrd_ka_r_gy: reference,
+      media_sobre_nrd_pct: reference && mean != null ? 100 * mean / reference : null,
+      mediana_sobre_nrd_pct: reference && typical != null ? 100 * typical / reference : null};
+  });
+}
+
+async function loadProcedureSummary(data, query, version) {
+  if (Array.isArray(data.procedimientos)) return data.procedimientos;
+  // Servidores anteriores no incluyen el resumen: reunir todas las páginas filtradas.
+  const rows = [...data.filas];
+  const pages = Math.ceil(data.total / data.por_pagina);
+  for (let page = 1; page <= pages; page++) {
+    if (page === data.pagina) continue;
+    if (version !== requestVersion) return null;
+    const next = new URLSearchParams(query);
+    next.set("pagina", page);
+    const result = await request("/api/resultados?" + next);
+    rows.push(...result.filas);
+  }
+  return summarizeProcedureRows(rows);
+}
+
 function procedureTable(rows) {
   const target = byId("results-procedures");
   target.replaceChildren();
   if (!Array.isArray(rows)) {
-    target.textContent = "Actualiza DermaDose y reinicia la aplicación para cargar el resumen por procedimiento.";
+    target.textContent = "No se pudo obtener el resumen por procedimiento.";
     return;
   }
   if (!rows.length) { target.textContent = "Sin datos para los filtros seleccionados."; return; }
@@ -250,10 +299,16 @@ async function loadResults() {
     byId("results-next").disabled = data.pagina >= lastPage;
     query.delete("pagina");
     byId("results-export").href = "/api/resultados.csv?" + query;
-    procedureTable(data.procedimientos);
     localChart(byId("results-months"), data.meses, "Mes");
+    byId("results-procedures").textContent = "Preparando tabla…";
+    const procedures = await loadProcedureSummary(data, query, version);
+    if (version !== requestVersion) return;
+    procedureTable(procedures);
   } catch (error) {
-    if (version === requestVersion) byId("results-message").textContent = error.message;
+    if (version === requestVersion) {
+      byId("results-message").textContent = error.message;
+      byId("results-procedures").textContent = "No se pudo cargar la tabla. Vuelve a aplicar los filtros para intentarlo de nuevo.";
+    }
   }
 }
 
