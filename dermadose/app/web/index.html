@@ -63,8 +63,17 @@
         <button id="results-next" type="button">Siguiente</button>
       </div>
       <div class="results-charts">
-        <section><h2>Distribución de PSD</h2><div id="results-histogram"></div></section>
         <section><h2>Casos por mes</h2><div id="results-months"></div></section>
+        <section class="procedure-summary"><h2>Dosis por tipo de procedimiento</h2>
+          <div id="results-procedures" class="results-scroll"></div>
+          <p>PSD: Peak Skin Dose (dosis máxima en piel). Ka,r: kerma en aire en el punto de referencia intervencionista.</p>
+          <p>NRD españoles propuestos por DOCCACI (2020): Ka,r de 0,530 Gy para coronariografía y 1,300 Gy para intervención coronaria percutánea.
+            <a href="https://pubmed.ncbi.nlm.nih.gov/32032801/" target="_blank" rel="noopener">Fuente y metodología</a>.</p>
+          <p>La media se compara de forma descriptiva; la mediana es el valor típico para la comparación con el NRD.
+            El 100 % equivale al NRD. Son referencias para grupos de pacientes adultos, no límites individuales.
+            La comparación requiere una población y complejidad equivalentes. Los recuentos indican cuántos casos tienen cada magnitud;
+            los datos ausentes no se consideran cero. No se aplica el NRD de Ka,r a la PSD ni se asignan referencias a procedimientos sin equivalencia documentada.</p>
+        </section>
       </div>
       <p class="research-note">Programa de investigación sin validación clínica.</p>
     </section>

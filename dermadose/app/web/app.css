@@ -78,3 +78,6 @@ td:last-child button + button { margin-left: .35rem; }
 #result-dialog { width: min(94vw, 76rem); }
 #result-tabs { flex-wrap: wrap; }
 .research-note { font-size: 12px; }
+.procedure-summary { grid-column: 1 / -1; min-width: 0; }
+#results-procedures caption { text-align: left; color: #a9b9cd; padding-bottom: .75rem; }
+#results-procedures th { vertical-align: bottom; }

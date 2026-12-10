@@ -27,7 +27,7 @@ function valueText(value) {
     ? value.toLocaleString("es", {maximumFractionDigits: 4}) : String(value);
 }
 
-function localChart(target, pairs, title, monthly = false) {
+function localChart(target, pairs, title) {
   target.replaceChildren();
   if (!pairs.length) {
     target.textContent = "Sin datos.";
@@ -47,14 +47,50 @@ function localChart(target, pairs, title, monthly = false) {
   plotLibrary.then(() => {
     if (!graph.isConnected) return;
     Plotly.newPlot(graph, [{
-      type: monthly ? "scatter" : "bar", mode: monthly ? "lines+markers" : undefined,
+      type: "bar",
       x: pairs.map(([key]) => key), y: pairs.map(([, count]) => count),
-      marker: {color: "#7eb7fa"}, width: monthly ? undefined : .45
+      marker: {color: "#7eb7fa", line: {color: "#172232", width: 1}}, width: 1,
+      hovertemplate: "%{x}<br>%{y} casos<extra></extra>"
     }], {
       height: 245, margin: {t: 10, r: 12, b: 45, l: 42}, paper_bgcolor: "#172232", plot_bgcolor: "#172232",
-      font: {color: "#e7edf7"}, xaxis: {title}, yaxis: {title: "Casos", rangemode: "tozero", dtick: 1}
+      bargap: 0, font: {color: "#e7edf7"},
+      xaxis: {title, type: "category", categoryorder: "array", categoryarray: pairs.map(([key]) => key)},
+      yaxis: {title: "Casos", rangemode: "tozero", dtick: 1}
     }, {responsive: true, displayModeBar: false});
   }).catch(() => { if (graph.isConnected) graph.textContent = "No se pudo cargar el gráfico."; });
+}
+
+function procedureTable(rows) {
+  const target = byId("results-procedures");
+  target.replaceChildren();
+  if (!rows.length) { target.textContent = "Sin datos."; return; }
+  const table = document.createElement("table");
+  const caption = table.createCaption();
+  caption.textContent = "Dosis por procedimiento · todos los casos que coinciden con los filtros";
+  const header = table.createTHead().insertRow();
+  for (const label of ["Procedimiento", "Casos", "Casos con PSD / Ka,r", "PSD media (Gy)",
+    "Ka,r medio (Gy)", "NRD español Ka,r (Gy)", "Media / NRD (%)", "Ka,r mediano (Gy)",
+    "Mediana / NRD (%)"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    header.append(th);
+  }
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    const values = [row.procedimiento, row.n, `${row.n_psd} / ${row.n_ka_r}`,
+      row.psd_media_gy, row.ka_r_media_gy, row.nrd_ka_r_gy ?? "No disponible",
+      row.media_sobre_nrd_pct, row.ka_r_mediana_gy, row.mediana_sobre_nrd_pct];
+    values.forEach((value, index) => {
+      const cell = tr.insertCell();
+      cell.textContent = valueText(value);
+      if ([6, 8].includes(index) && typeof value === "number") {
+        cell.textContent += value > 100 ? " · Por encima" : value < 100 ? " · Por debajo" : " · Igual";
+      }
+    });
+  }
+  target.append(table);
 }
 
 function resultTable(table, rows, columns, sortable = false) {
@@ -192,8 +228,8 @@ async function loadResults() {
     byId("results-next").disabled = data.pagina >= lastPage;
     query.delete("pagina");
     byId("results-export").href = "/api/resultados.csv?" + query;
-    localChart(byId("results-histogram"), data.histograma, "PSD (Gy) · intervalos de 0,5 Gy");
-    localChart(byId("results-months"), data.meses, "Mes", true);
+    procedureTable(data.procedimientos);
+    localChart(byId("results-months"), data.meses, "Mes");
   } catch (error) {
     if (version === requestVersion) byId("results-message").textContent = error.message;
   }
