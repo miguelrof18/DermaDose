@@ -10,11 +10,11 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from dermadose import __version__
 from .config_app import Preferences, browse
-from .servicios.casos import inspect_case, list_cases, resolve_case
+from .servicios import casos
 from .trabajos import ACTIVE, JobConflict, Jobs
 
 ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
-          "/app.js": ("app.js", "text/javascript")}
+          "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript")}
 LOG = logging.getLogger(__name__)
 
 
@@ -66,13 +66,16 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, status, code, message):
         self.send_json({"error": {"codigo": code, "mensaje": message}}, status)
 
-    def read_json(self):
+    def read_json(self, limit=65536):
         if self.headers.get_content_type() != "application/json":
             raise ValueError("Envíe las preferencias en JSON.")
         length = int(self.headers.get("Content-Length", 0))
-        if not 0 < length <= 65536:
+        if not 0 < length <= limit:
             raise ValueError("El tamaño de la petición de preferencias es inválido.")
-        return json.loads(self.rfile.read(length))
+        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict):
+            raise ValueError("Envíe un objeto JSON.")
+        return data
 
     def dispatch(self):
         port = self.server.server_port
@@ -96,6 +99,8 @@ class Handler(BaseHTTPRequestHandler):
                         "spekpy": find_spec("spekpy") is not None,
                         "trabajos_activos": [j for j in self.server.jobs.list() if j["estado"] in ACTIVE],
                     })
+                if url.path == "/api/casos/perfiles":
+                    return self.send_json(list(casos.offered_profiles()))
                 if url.path == "/api/preferencias":
                     return self.send_json(self.server.effective_preferences())
                 if url.path == "/api/sistema/carpetas":
@@ -108,15 +113,48 @@ class Handler(BaseHTTPRequestHandler):
                 root = preferences["carpeta_casos"]
                 if root is None:
                     raise ValueError("Seleccione primero una carpeta de casos.")
-                if self.command == "GET" and len(segments) == 2:
-                    return self.send_json(list_cases(root))
-                if self.command == "POST" and len(segments) == 4 and segments[3] == "calcular":
-                    folder = resolve_case(root, unquote(segments[2]))
-                    row = inspect_case(folder)
-                    if row["estado"] == "incompleto":
-                        return self.error(422, "caso_incompleto", row["motivo"])
-                    job = self.server.jobs.add(folder, preferences["paralelo"])
-                    return self.send_json({"trabajo": job}, 202)
+                if len(segments) == 2:
+                    if self.command == "GET":
+                        return self.send_json(casos.list_cases(root))
+                    if self.command == "POST":
+                        data = self.read_json(32 * 1024 * 1024)
+                        with self.server.lock:
+                            return self.send_json(casos.create_case(root, data), 201)
+                if self.command == "POST" and segments[2:] == ["resumir-rdsr"]:
+                    return self.send_json(casos.rdsr_summary(casos.decode_report(
+                        self.read_json(32 * 1024 * 1024).get("rdsr"))))
+                if len(segments) >= 3:
+                    folder = casos.resolve_case(root, unquote(segments[2]))
+                    if self.command == "GET" and len(segments) == 3:
+                        return self.send_json(casos.detail(folder))
+                    if len(segments) == 4:
+                        action = segments[3]
+                        if self.command == "POST" and action in {"calcular", "comprobar"}:
+                            with self.server.lock:
+                                row = casos.inspect_case(folder)
+                                if row["estado"] == "incompleto":
+                                    return self.error(422, "caso_incompleto", row["motivo"])
+                                options = casos.option_args(casos.read_object(casos.case_file(folder, "_dermadose_app.json")))
+                                job = self.server.jobs.add(folder, preferences["paralelo"], kind=action, options=options)
+                            return self.send_json({"trabajo": job}, 202)
+                        if (self.command, action) in {("PUT", "datos"), ("PUT", "opciones"), ("POST", "ficheros")}:
+                            data = self.read_json(32 * 1024 * 1024 if action == "ficheros" else 65536)
+                            with self.server.lock:
+                                if any(job["caso"] == folder.name and job["estado"] in ACTIVE for job in self.server.jobs.list()):
+                                    raise JobConflict("Espere a que termine el cálculo para editar el caso.")
+                                if action == "ficheros":
+                                    result = casos.replace_input(folder, data)
+                                elif action == "datos":
+                                    path = casos.case_file(folder, "datos_informe.json")
+                                    previous = casos.read_object(path)
+                                    casos.write_object(path, {**{k: v for k, v in previous.items() if k not in casos.REPORT_FIELDS},
+                                                              **casos.report_values(data)})
+                                    result = casos.detail(folder)
+                                else:
+                                    casos.option_args(data)
+                                    casos.write_object(casos.case_file(folder, "_dermadose_app.json"), data)
+                                    result = data
+                            return self.send_json(result)
             if segments[:2] == ["api", "trabajos"]:
                 jobs = self.server.jobs
                 if self.command == "GET" and len(segments) == 2:
@@ -137,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
             self.error(404, "ruta_inexistente", f"No se encuentra la ruta solicitada. {exc.filename or str(exc)}")
         except PermissionError as exc:
             self.error(403, "sin_acceso", str(exc))
-        except (ValueError, RuntimeError) as exc:
+        except (ValueError, RuntimeError, TypeError) as exc:
             self.error(400, "entrada_invalida", str(exc))
         except OSError:
             LOG.exception("Error del sistema al atender la petición")

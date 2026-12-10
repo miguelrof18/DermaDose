@@ -7,7 +7,7 @@ from pathlib import Path
 from pydicom import dcmread
 from pydicom.uid import XRayRadiationDoseSRStorage
 
-from dermadose.entrada.profile import is_simple_profile, to_internal
+from dermadose.entrada.profile import GENERIC, is_simple_profile, to_internal
 from dermadose.salida.archivos import AUDITORIA
 
 
@@ -81,3 +81,241 @@ def list_cases(root):
         if path.is_dir() and not path.is_symlink() and path.resolve().parent == root:
             rows.append(inspect_case(path))
     return sorted(rows, key=lambda row: (row["fecha"], row["id"].casefold()), reverse=True)
+
+
+REPORT_FIELDS = ("paciente", "sexo", "edad", "peso", "talla", "procedimiento", "nrd", "region", "medico", "sala", "centro")
+NUMERIC_OPTIONS = {
+    "espesor_colchoneta_mm": ("--espesor-colchoneta-mm", 0),
+    "distancia_hombros_mm": ("--distancia-hombros-mm", 0),
+    "distancia_cabeza_mm": ("--distancia-cabeza-mm", 0),
+    "desplazamiento_lateral_mm": ("--desplazamiento-lateral-mm", None),
+    "desplazamiento_longitudinal_mm": ("--desplazamiento-longitudinal-mm", None),
+    "giro_deg": ("--giro-deg", None),
+}
+FLAGS = {"permitir_estimaciones": "--permitir-estimaciones", "sin_ajuste_apoyo": "--sin-ajuste-apoyo",
+         "dispersion_fuera_campo": "--dispersion-fuera-campo", "rapido": "--rapido", "visor": "--visor"}
+BUILTIN_PROFILES = Path(__file__).resolve().parents[3] / "equipos"
+
+
+def offered_profiles():
+    return {**{p.name: p for p in sorted(BUILTIN_PROFILES.glob("*.json"))
+               if p.name != "plantilla_equipo.json"}, GENERIC.name: GENERIC}
+
+
+def profile_source(name):
+    if not isinstance(name, str) or name not in offered_profiles():
+        raise ValueError("Seleccione un perfil de equipo disponible.")
+    return offered_profiles()[name]
+
+
+def case_file(folder, name):
+    path = folder / name
+    if path.resolve().parent != folder or path.is_symlink():
+        raise PermissionError("El fichero debe pertenecer al caso.")
+    return path
+
+
+def read_object(path):
+    if not path.exists():
+        return {}
+    content = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(content, dict):
+        raise ValueError(f"{path.name} debe contener un objeto JSON.")
+    return content
+
+
+def atomic_bytes(path, content):
+    from tempfile import NamedTemporaryFile
+
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def report_values(values):
+    if not isinstance(values, dict) or set(values) - set(REPORT_FIELDS):
+        raise ValueError("Hay campos de informe desconocidos.")
+    result = {}
+    for key, value in values.items():
+        if isinstance(value, str) and not value.strip():
+            continue
+        if key in {"edad", "peso", "talla"}:
+            import math
+            number = float(value)
+            if not math.isfinite(number) or number < 0 or (key != "edad" and number == 0):
+                raise ValueError(f"Revise el valor de {key}.")
+            result[key] = number
+        elif isinstance(value, str) and len(value) <= 500:
+            if key == "sexo" and value not in {"H", "M"}:
+                raise ValueError("Seleccione H o M para el sexo.")
+            if key == "nrd" and value not in {"coronariografía", "ICP"}:
+                raise ValueError("Seleccione coronariografía o ICP para el NRD.")
+            result[key] = value.strip()
+        else:
+            raise ValueError(f"Revise el valor de {key}.")
+    return result
+
+
+def option_args(values):
+    import math
+
+    if not isinstance(values, dict) or set(values) - (NUMERIC_OPTIONS.keys() | FLAGS.keys() | {"evento_referencia"}):
+        raise ValueError("Hay opciones de cálculo desconocidas.")
+    args = []
+    for key, (flag, minimum) in NUMERIC_OPTIONS.items():
+        if key in values and values[key] != "":
+            if isinstance(values[key], bool):
+                raise ValueError(f"Valor no válido para {key}.")
+            number = float(values[key])
+            if not math.isfinite(number) or (minimum is not None and number < minimum):
+                raise ValueError(f"Valor no válido para {key}.")
+            args.extend((flag, str(number)))
+    for key, flag in FLAGS.items():
+        if key in values and type(values[key]) is not bool:
+            raise ValueError(f"Valor no válido para {key}.")
+        if values.get(key, key == "visor"):
+            args.append(flag)
+    event = str(values.get("evento_referencia", ""))
+    if event:
+        if event not in {"kerma_weighted", "first", "max_kerma"} and not (event.isascii() and event.isdecimal() and int(event) > 0):
+            raise ValueError("Evento de referencia no válido.")
+        args.extend(("--evento-referencia", event))
+    return args
+
+
+def write_object(path, data):
+    atomic_bytes(path, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode())
+
+
+def rdsr_summary(payload):
+    from io import BytesIO
+    from pydicom.errors import InvalidDicomError
+    from dermadose.entrada.rdsr import descendants, concept, scalar
+
+    try:
+        data = dcmread(BytesIO(payload), stop_before_pixels=True)
+    except InvalidDicomError as exc:
+        raise ValueError("El fichero no es un DICOM válido.") from exc
+    if data.get("SOPClassUID") != XRayRadiationDoseSRStorage:
+        raise ValueError("El DICOM no es un informe estructurado de dosis de rayos X (RDSR).")
+    events = [node for node in descendants(data) if concept(node) == ("DCM", "113706")]
+    totals = {}
+    for key, code in (("kerma_gy", "ka_r_gy"), ("pka_gy_m2", "kap_gy_m2")):
+        values = [scalar(node, code)[0] for node in events]
+        totals[key] = sum(values) if values and all(value is not None for value in values) else None
+    return {"fecha": str(data.get("StudyDate") or data.get("ContentDate") or ""),
+            "procedimiento": str(data.get("StudyDescription") or data.get("ProtocolName") or ""),
+            "fabricante": str(data.get("Manufacturer") or ""), "modelo": str(data.get("ManufacturerModelName") or ""),
+            "tiene_identificador": bool(data.get("PatientID")), "eventos": len(events), **totals}
+
+
+def decode_report(value):
+    import base64
+    import binascii
+
+    if not isinstance(value, str):
+        raise ValueError("Seleccione el fichero RDSR.")
+    try:
+        return base64.b64decode(value, validate=True)
+    except binascii.Error as exc:
+        raise ValueError("No se pudo leer el fichero RDSR.") from exc
+
+
+def create_case(root, data):
+    import re
+    from tempfile import TemporaryDirectory
+    from dermadose.app.trabajos import JobConflict
+
+    root = Path(root).resolve()
+    name = data.get("nombre")
+    if not isinstance(name, str):
+        raise ValueError("Indique un nombre para el caso.")
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip().rstrip(". ")
+    reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+    if (not name or name.startswith((".", "_")) or len(name) > 100 or
+            name.split(".")[0].upper() in reserved or name.casefold() in {"resultados", "acumulados"}):
+        raise ValueError("Indique un nombre de carpeta válido.")
+    target = root / name
+    if target.exists() or target.is_symlink():
+        raise JobConflict("Ya existe un caso con ese nombre.")
+    payload = decode_report(data.get("rdsr"))
+    rdsr_summary(payload)
+    source = profile_source(data.get("perfil"))
+    report = report_values(data.get("datos_informe", {}))
+    with TemporaryDirectory(prefix="._dermadose_", dir=root) as temporary:
+        stage = Path(temporary) / "caso"
+        stage.mkdir()
+        (stage / "rdsr.dcm").write_bytes(payload)
+        (stage / source.name).write_bytes(source.read_bytes())
+        if report:
+            write_object(stage / "datos_informe.json", report)
+        # Reserve the name before moving files, including on Windows.
+        try:
+            target.mkdir(exist_ok=False)
+        except FileExistsError as exc:
+            raise JobConflict("Ya existe un caso con ese nombre.") from exc
+        moved = []
+        try:
+            for path in stage.iterdir():
+                destination = target / path.name
+                path.replace(destination)
+                moved.append(destination)
+        except OSError:
+            for path in moved:
+                path.unlink()
+            target.rmdir()
+            raise
+    return detail(target)
+
+
+def detail(folder):
+    from dermadose.entrada.paciente import datos_paciente
+    from dermadose.geometria.maniquies import elegir
+
+    reports = sorted(folder.glob("*.dcm"))
+    rdsr = case_file(folder, reports[0].name) if len(reports) == 1 else None
+    report = read_object(case_file(folder, "datos_informe.json"))
+    try:
+        patient = datos_paciente(rdsr if rdsr and cached(header, rdsr) else None, report)
+    except (OSError, ValueError):
+        patient = datos_paciente(None, report)
+    try:
+        model = elegir(patient)
+        phantom = {"nombre": model["nombre"], "criterios": model["criterios"], "avisos": model["avisos"]}
+    except ValueError as exc:
+        phantom = {"avisos": [str(exc)]}
+    profiles = [p.name for p in sorted(folder.glob("*.json"))
+                if not p.name.startswith((".", "_")) and p.name not in {"datos_informe.json", "registro_tc.json"}]
+    return {**inspect_case(folder), "rdsr": [p.name for p in reports], "perfiles": profiles,
+            "datos_informe": report, "sugerencias": {key: patient.get(source) for key, source in (("sexo", "sexo"), ("edad", "edad_anios"),
+                            ("peso", "peso_kg"), ("talla", "talla_cm"))},
+            "opciones": read_object(case_file(folder, "_dermadose_app.json")), "maniqui": phantom}
+
+
+def replace_input(folder, data):
+    if "rdsr" in data and "perfil" not in data:
+        candidates = sorted(folder.glob("*.dcm"))
+        if len(candidates) > 1:
+            raise ValueError("Hay varios DICOM. Deje un único fichero RDSR en la carpeta antes de sustituirlo.")
+        payload = decode_report(data["rdsr"])
+        rdsr_summary(payload)
+        atomic_bytes(case_file(folder, candidates[0].name if candidates else "rdsr.dcm"), payload)
+    elif "perfil" in data and "rdsr" not in data:
+        source = profile_source(data["perfil"])
+        candidates = []
+        for path in folder.glob("*.json"):
+            path = case_file(folder, path.name)
+            value = read_object(path)
+            if is_simple_profile(value) or {"version", "manufacturer", "model", "geometry", "factors"} <= value.keys():
+                candidates.append(path)
+        if len(candidates) > 1:
+            raise ValueError("Hay varios perfiles. Deje un único perfil en la carpeta antes de sustituirlo.")
+        atomic_bytes(case_file(folder, candidates[0].name if candidates else source.name), source.read_bytes())
+    else:
+        raise ValueError("Indique un único fichero para sustituir.")
+    return detail(folder)

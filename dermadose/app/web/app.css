@@ -49,3 +49,10 @@ td small { display: block; color: #f3d894; margin-top: .3rem; }
 #job-panel { margin-top: 1.5rem; padding: 1rem; background: #172232; border: 1px solid #2b384b; }
 #job-panel details { margin-top: .75rem; }
 #job-log { max-height: 18rem; overflow: auto; white-space: pre-wrap; }
+#case-dialog { width: min(94vw, 56rem); }
+.case-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; align-items: end; padding: .75rem 0; }
+.case-form-grid label { display: grid; gap: .3rem; min-width: 0; }
+.case-form-grid p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+#case-dialog details { border-top: 1px solid #2b384b; padding: .75rem 0; }
+#case-dialog-error { color: #ffaaaa; }
+td:last-child button + button { margin-left: .35rem; }

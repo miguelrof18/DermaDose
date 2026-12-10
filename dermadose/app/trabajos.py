@@ -26,6 +26,8 @@ def now():
 @dataclass
 class Job:
     folder: Path
+    tipo: str = "calcular"
+    options: tuple[str, ...] = ()
     id: str = field(default_factory=lambda: uuid4().hex)
     estado: str = "en_cola"
     inicio: str | None = None
@@ -42,11 +44,11 @@ class Job:
 
     def snapshot(self):
         return {key: getattr(self, key) for key in ("id", "estado", "inicio", "fin", "fase", "codigo_salida", "error")} | {
-            "caso": self.folder.name, "tipo": "calcular"}
+            "caso": self.folder.name, "tipo": self.tipo}
 
 
 def command(folder, output):
-    return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--mesh", "auto", "--salida", str(output), "--sin-base", "--visor"]
+    return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--mesh", "auto", "--salida", str(output), "--sin-base"]
 
 
 def publish(folder, staging):
@@ -86,11 +88,11 @@ class Jobs:
         self.parallel = 1
         self.closed = False
 
-    def add(self, folder, parallel):
+    def add(self, folder, parallel, *, kind="calcular", options=()):
         with self.lock:
             if self.closed or any(j.folder == folder and j.estado in ACTIVE for j in self.history.values()):
                 raise JobConflict("Ya hay un cálculo activo para este caso o la cola está cerrada.")
-            job = Job(folder)
+            job = Job(folder, kind, tuple(options))
             self.history[job.id] = job
             self.pending.append(job)
             self.parallel = parallel
@@ -115,6 +117,9 @@ class Jobs:
             job.directory.mkdir(parents=True, exist_ok=True)
             stage.mkdir()
             args = self.build_command(job.folder, stage / "resultados")
+            args.extend(job.options)
+            if job.tipo == "comprobar":
+                args.append("--prepare-only")
             with (job.directory / (job.id + ".log")).open("x", encoding="utf-8", buffering=1) as log:
                 log.write("Orden: " + subprocess.list2cmdline(args) + "\nDirectorio: " + str(job.folder) + "\n")
                 with self.lock:
@@ -142,7 +147,8 @@ class Jobs:
                 if job.codigo_salida:
                     raise RuntimeError(job.error or "El cálculo terminó con error. Consulte el registro.")
                 job.fase = "Guardando resultados"
-                self.publish_results(job.folder, stage)
+                if job.tipo == "calcular":
+                    self.publish_results(job.folder, stage)
                 job.estado = "terminado"
         except Exception as exc:
             with self.lock:

@@ -133,7 +133,13 @@ function drawCases() {
         button.disabled = false;
       }
     };
-    tr.insertCell().append(button);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.textContent = "Abrir";
+    open.onclick = () => openCase(row.id).catch(error => {
+      byId("case-dialog-error").textContent = error.message;
+    });
+    tr.insertCell().append(open, button);
     byId("case-rows").append(tr);
   }
 }
@@ -159,7 +165,7 @@ function relevantJobLine(line) {
 function watchJob(job) {
   activeJob = job.id;
   byId("job-panel").hidden = false;
-  byId("jobTitle").textContent = "Cálculo · " + job.caso;
+  byId("jobTitle").textContent = (job.tipo === "comprobar" ? "Comprobación · " : "Cálculo · ") + job.caso;
   byId("job-log").textContent = "";
   byId("job-status").textContent = labels[job.estado];
   byId("cancel-job").hidden = false;

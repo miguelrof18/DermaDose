@@ -114,3 +114,58 @@ def test_cases_and_job_routes(app, tmp_path):
         return job if job["fin"] else None
     assert wait_for(finished)["estado"] == "terminado"
     assert "Calculando" in json.loads(request(app, "GET", f"/api/trabajos/{job_id}/log")[1])["lineas"]
+
+
+def test_new_case_edit_and_check(app, tmp_path):
+    import base64
+    import sys
+
+    from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, XRayRadiationDoseSRStorage
+    from dermadose.app.trabajos import Jobs
+
+    app.jobs.close()
+    app.jobs = Jobs(lambda *_: [sys.executable, "-c", "print('Preparación terminada')"])
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    source = tmp_path / "origen.dcm"
+    meta = FileMetaDataset()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    data = FileDataset(str(source), {}, file_meta=meta, preamble=b"\0" * 128)
+    data.SOPClassUID = XRayRadiationDoseSRStorage
+    data.Manufacturer = "Philips"
+    data.StudyDescription = "Tórax"
+    event = Dataset()
+    event.ConceptNameCodeSequence = [Dataset()]
+    event.ConceptNameCodeSequence[0].CodingSchemeDesignator = "DCM"
+    event.ConceptNameCodeSequence[0].CodeValue = "113706"
+    data.ContentSequence = [event]
+    data.save_as(source)
+    raw = source.read_bytes()
+    headers = {"Content-Type": "application/json", "X-DermaDose": "1"}
+
+    def send(method, route, payload):
+        code, result = request(app, method, route, json.dumps(payload), headers)
+        return code, json.loads(result)
+
+    b64 = base64.b64encode(raw).decode()
+    assert send("POST", "/api/casos/resumir-rdsr", {"rdsr": b64})[1]["eventos"] == 1
+    body = {"nombre": "caso", "perfil": "perfil_generico.json", "rdsr": b64, "datos_informe": {"edad": "58"}}
+    assert send("POST", "/api/casos", {**body, "rdsr": "eA=="})[0] == 400
+    assert not (tmp_path / "caso").exists()
+    status, detail = send("POST", "/api/casos", body)
+    assert status == 201 and detail["datos_informe"]["edad"] == 58
+    assert send("POST", "/api/casos", body)[0] == 409
+    route = "/api/casos/caso"
+    assert send("PUT", route + "/datos", {"peso": "72.5"})[1]["datos_informe"] == {"peso": 72.5}
+    assert send("PUT", route + "/opciones", {"giro_deg": "4", "visor": False})[0] == 200
+    assert send("PUT", route + "/opciones", {"salida": "otro"})[0] == 400
+    status, result = send("POST", route + "/comprobar", {})
+    assert status == 202
+    job_id = result["trabajo"]["id"]
+    from test_trabajos import wait_for
+    assert wait_for(lambda: app.jobs.get(job_id)["fin"])
+    assert app.jobs.get(job_id)["estado"] == "terminado"
+    assert app.jobs.get(job_id)["tipo"] == "comprobar"
+    assert "--prepare-only" in app.jobs.log(job_id, 0)["lineas"][0]
+    assert not (tmp_path / "caso" / "resultados").exists()
+    assert source.read_bytes() == raw
