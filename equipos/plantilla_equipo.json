@@ -1,11 +1,4 @@
 {
-  "_instrucciones": [
-    "Plantilla de perfil de equipo de DermaDose. Copie este fichero con el nombre de la sala (por ejemplo equipos/hemodinamica_2.json) y sustituya los valores por los de su equipo.",
-    "Un campo en null, o borrado, toma el valor por defecto del perfil genérico (dermadose/data/perfil_generico.json). Los valores de esta plantilla son esos mismos valores por defecto.",
-    "Cada dato puede escribirse con su origen: {\"value\": 810, \"source\": \"manual del equipo\"}. Sin \"source\" se considera supuesto y se avisa en los resultados.",
-    "Las claves que empiezan por \"_\" son notas: el programa las ignora y pueden borrarse.",
-    "Comprobar el perfil: python -m dermadose.perfil equipos/hemodinamica_2.json   Guía completa: docs/perfil_equipo.md"
-  ],
   "device": {
     "_ayuda": {
       "name": "Nombre de la sala; aparece en los resultados.",

@@ -1,11 +1,4 @@
 {
-  "_instrucciones": [
-    "Perfil independiente y completo: no hereda de ningún otro (\"extends\": \"none\"). Para otra sala, u otro uso de esta, cree un perfil nuevo a partir de equipos/plantilla_equipo.json o copiando este entero. Las claves que empiezan por \"_\" son notas: el programa las ignora.",
-    "Cada dato lleva su origen ({\"value\": ..., \"source\": ...}); sin \"source\" se considera supuesto y se avisa en los resultados.",
-    "Guía de cada campo: equipos/plantilla_equipo.json y docs/perfil_equipo.md.",
-    "Comprobar el perfil: python -m dermadose.perfil equipos/azurion_hemodinamica_1_radimetrics.json"
-  ],
-  "extends": "none",
   "device": {
     "name": "Azurion Hemodinámica 1 (emulación Radimetrics)",
     "manufacturer": "Philips",

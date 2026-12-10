@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
+from perfiles_prueba import completo
 from scipy.optimize import brentq
 
 from dermadose import DATA_DIR
@@ -127,7 +129,7 @@ def test_tables_are_built_once_and_keyed_by_angle_and_aluminium(tmp_path):
 def _profile(tmp_path, **beam_extra):
     beam = {"anode_angle_deg": {"value": 12, "source": "placa del tubo"},
             "al_with_cu_filter_mm": {"value": 1.0, "source": "RDSR"}, "hvl_measured": measured(), **beam_extra}
-    data = {"device": {"name": "Sala 2"}, "beam": beam}
+    data = completo({"device": {"name": "Sala 2"}, "beam": beam})
     path = tmp_path/"perfil_sala2.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     return path, data
@@ -169,7 +171,7 @@ def _table3_hvl(al, kvp, cu=0.):
 
 def test_without_anode_angle_the_run_uses_benmakhlouf_and_estimates_al_from_its_hvl(tmp_path):
     hvl = [{"kvp": k, "cu_mm": 0, "hvl_mm_al": round(_table3_hvl(3.4, k), 3)} for k in (60, 80, 100, 120)]
-    data = {"beam": {"hvl_measured": hvl}}
+    data = completo({"beam": {"hvl_measured": hvl}})
     internal = to_internal(data, tmp_path)                     # no error: nothing stops the run
     beam = internal["_profile"]["beam_characterization"]
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
@@ -185,7 +187,7 @@ def test_without_spekpy_the_run_falls_back_to_benmakhlouf(tmp_path, monkeypatch)
         raise InputError("Instale SpekPy: python -m pip install spekpy==2.5.4")
     monkeypatch.setattr(spectral, "generate_spectrum", no_spekpy)
     hvl = [{"kvp": k, "cu_mm": 0, "hvl_mm_al": round(_table3_hvl(3.1, k), 3)} for k in (60, 80, 100)]
-    data = {"beam": {"anode_angle_deg": {"value": 12, "source": "placa"}, "hvl_measured": hvl}}
+    data = completo({"beam": {"anode_angle_deg": {"value": 12, "source": "placa"}, "hvl_measured": hvl}})
     internal = to_internal(data, tmp_path)
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
     assert internal["_profile"]["beam_characterization"]["fixed_filtration_mm_al"] == pytest.approx(3.1, abs=0.02)
@@ -193,18 +195,18 @@ def test_without_spekpy_the_run_falls_back_to_benmakhlouf(tmp_path, monkeypatch)
 
 
 def test_hvl_that_fit_nothing_still_do_not_stop_the_run(tmp_path):
-    data = {"beam": {"hvl_measured": [{"kvp": 80, "cu_mm": 0, "hvl_mm_al": 20.}, {"kvp": 100, "cu_mm": 0, "hvl_mm_al": 25.}]}}
+    data = completo({"beam": {"hvl_measured": [{"kvp": 80, "cu_mm": 0, "hvl_mm_al": 20.}, {"kvp": 100, "cu_mm": 0, "hvl_mm_al": 25.}]}})
     internal = to_internal(data, tmp_path)
     beam = internal["_profile"]["beam_characterization"]
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
-    assert beam["origin"] == "valor del perfil genérico (supuesto)" and beam["fixed_filtration_mm_al"] == 3.1
+    assert beam["origin"] == "valor nominal supuesto (no declarado)" and beam["fixed_filtration_mm_al"] == 3.1
     assert any("Tampoco se pudo estimar" in w for w in internal["_profile"]["warnings"])
 
 
 def test_without_hvl_nothing_changes(tmp_path):
-    internal = to_internal({"device": {"name": "x"}}, tmp_path)
+    internal = to_internal(completo({"device": {"name": "x"}}), tmp_path)
     assert internal["surface_factors"]["provider"] == "benmakhlouf_2011"
-    assert internal["_profile"]["beam_characterization"]["origin"] == "valor del perfil genérico (supuesto)"
+    assert internal["_profile"]["beam_characterization"]["origin"] == "declarado en el perfil"
     assert CALLS["n"] == 0
 
 

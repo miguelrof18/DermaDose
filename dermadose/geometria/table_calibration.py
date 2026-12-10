@@ -30,7 +30,7 @@ import numpy as np
 
 from dermadose.domain import InputError
 from dermadose.geometria.placement import rdsr_readings
-from dermadose.entrada.profile import is_simple_profile, load_with_parents
+from dermadose.entrada.profile import is_simple_profile, load_profile
 from dermadose.geometria.reference_frames import READING_NAMES, _matrix_with_unknown
 
 # Directions of the board in I (x left, y down, z head) for a supine, head-first patient.
@@ -123,11 +123,11 @@ def calibrate_document(data: dict, events, moves, base_directory: Path = Path(".
                        rdsr_name: str = "RDSR") -> tuple[dict, dict]:
     """Return (updated document in its own format, calibrated table profile)."""
     if is_simple_profile(data):
-        effective = load_with_parents(data, Path(base_directory))
+        effective = load_profile(data)
         motion = effective.get("table", {}).get("readings_to_motion")
         start = motion["value"] if isinstance(motion, dict) and "value" in motion else motion
         if start is None:
-            raise InputError("El perfil no tiene table.readings_to_motion (ni lo hereda).")
+            raise InputError("El perfil no tiene table.readings_to_motion .")
         table = calibrated_profile({"motion_matrix_i_per_mm": start}, events, moves)
         if any(v is None for row in table["motion_matrix_i_per_mm"] for v in row):
             raise InputError("Quedan columnas de table.readings_to_motion sin valor.")

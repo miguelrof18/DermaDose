@@ -4,8 +4,8 @@ One JSON file per angiography system, seven blocks, every field optional:
 
     device, geometry, beam, calibration, table, patient, dosimetry
 
-A missing field takes the value of the profile named in ``extends`` (by default
-the synthetic generic profile shipped with DermaDose). A number may be written
+Each profile is complete and standalone: nothing is inherited from another
+profile, and a field the calculation needs must be written. A number may be written
 bare (25) or with its origin ({"value": 25, "source": "medido 2026-11"}); a
 value without "source" is reported as assumed.
 
@@ -41,6 +41,9 @@ FIELDS = {
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
 HVL_TOLERANCE = 0.05
+# Al fijo nominal que se usa solo si el perfil no lo declara y sus CHR medidas no permiten ajustarlo
+# (siempre con aviso y marcado como supuesto).
+AL_FIJO_SUPUESTO_MM = 3.1
 
 
 MATTRESS_DENSITY = 0.05   # g/cm3, espuma de poliuretano sin comprimir (supuesta si el perfil no la da)
@@ -79,32 +82,13 @@ def _without_blanks(profile: dict) -> dict:
     return {k: (clean(v) if k in BLOCKS else v) for k, v in profile.items()}
 
 
-def load_with_parents(data: dict, base_directory: Path, _depth: int = 0, *, include_generic: bool = True) -> dict:
-    """Resolve ``extends`` (a path relative to the profile, or 'generico').
-
-    ``include_generic=False`` stops before the generic profile: it gives what the
-    user's own profiles declare.
-    """
-    if _depth > 5:
-        raise InputError("Perfil: cadena de 'extends' demasiado larga o circular.")
-    parent = data.get("extends", "generico" if _depth == 0 else None)
-    own = _without_blanks({k: v for k, v in data.items() if k != "extends"})
-    if parent in (None, "", "none"):
-        return own
-    path = GENERIC if parent in ("generico", "generic") else Path(parent)
-    if not include_generic and path == GENERIC:
-        return own
-    if not path.is_absolute():
-        path = Path(base_directory)/path
-    if not path.is_file():
-        raise InputError(f"Perfil: no existe el perfil base {path}. Los perfiles de equipos/ son completos e "
-                         "independientes (\"extends\": \"none\"): copie a la carpeta del caso el perfil entero, "
-                         "sin \"extends\" a otro perfil.")
-    base = json.loads(path.read_text(encoding="utf-8-sig"))
-    if path.resolve() == GENERIC.resolve():
-        base.pop("extends", None)
-        return _merge(base, own) if include_generic else own
-    return _merge(load_with_parents(base, path.parent, _depth + 1, include_generic=include_generic), own)
+def load_profile(data: dict) -> dict:
+    """The profile as written. Each profile is complete and standalone: nothing is inherited from
+    another profile, so a field that the calculation needs and is not written is an error."""
+    if "extends" in data:
+        raise InputError("Perfil: «extends» ya no se admite. Cada perfil es completo e independiente: "
+                         "quite la línea «extends» y escriba en el perfil todos los campos.")
+    return _without_blanks({k: v for k, v in data.items() if not str(k).startswith("_")})
 
 
 def _phantom_anchor(patient: dict) -> str:
@@ -219,9 +203,11 @@ def _characterize_beam(profile: dict, own: dict) -> dict:
     angle = beam.get("anode_angle_deg")
     record = {"anode_angle_deg": _value(angle), "anode_angle_source": _source(angle) or "supuesto",
               "al_with_cu_filter_mm": _value(beam.get("al_with_cu_filter_mm", 0.))}
+    if "fixed_filtration_mm_al" not in beam and beam.get("hvl_measured"):
+        beam["fixed_filtration_mm_al"] = AL_FIJO_SUPUESTO_MM        # reserva si el ajuste no sale
+        own_beam = {k: v for k, v in own_beam.items() if k != "fixed_filtration_mm_al"}
     if "fixed_filtration_mm_al" in own_beam or not own_beam.get("hvl_measured"):
-        record.update(origin="declarado en el perfil" if "fixed_filtration_mm_al" in own_beam
-                      else "valor del perfil genérico (supuesto)",
+        record.update(origin="declarado en el perfil",
                       fixed_filtration_mm_al=_value(beam["fixed_filtration_mm_al"]),
                       fixed_filtration_source=_source(beam["fixed_filtration_mm_al"]) or "supuesto")
         return record
@@ -248,7 +234,7 @@ def _characterize_beam(profile: dict, own: dict) -> dict:
         try:
             fit = fit_with_benmakhlouf_table3(beam["hvl_measured"], with_cu)
         except InputError as exc:
-            record.update(origin="valor del perfil genérico (supuesto)",
+            record.update(origin="valor nominal supuesto (no declarado)",
                           fixed_filtration_mm_al=_value(beam["fixed_filtration_mm_al"]),
                           fixed_filtration_source=_source(beam["fixed_filtration_mm_al"]) or "supuesto",
                           warnings=[warning, f"Tampoco se pudo estimar el Al fijo con las CHR de la tabla 3 ({exc}); "
@@ -292,9 +278,20 @@ def _cf_factor(cf) -> dict:
 
 def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     """Engine configuration for a simplified profile."""
-    profile = load_with_parents(data, Path(base_directory))
+    profile = load_profile(data)
     _check_fields(profile)
-    characterization = _characterize_beam(profile, load_with_parents(data, Path(base_directory), include_generic=False))
+    try:
+        return _to_internal(profile, data, Path(base_directory))
+    except KeyError as exc:
+        campo = str(exc.args[0]) if exc.args else "?"
+        bloque = next((b for b in BLOCKS if campo in FIELDS[b] or campo == b), None)
+        nombre = f"{bloque}.{campo}" if bloque and bloque != campo else campo
+        raise InputError(f"Perfil: falta el campo {nombre}. Cada perfil es completo e independiente "
+                         "(véase equipos/plantilla_equipo.json).") from None
+
+
+def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
+    characterization = _characterize_beam(profile, profile)
     dev, geo, beam = profile["device"], profile["geometry"], profile["beam"]
     cal, tab, pat, dos = profile["calibration"], profile["table"], profile["patient"], profile["dosimetry"]
     tracked = {"geometry": ("source_to_isocenter_mm", "reference_point_from_isocenter_mm"),
@@ -358,7 +355,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
               "incident_kerma_basis": "free_in_air_without_backscatter",
               "quality_basis": "event_kvp_filtration_proxy_at_surface",
               "allow_water_phantom_approximation": True, "aluminium_policy": "fixed_plus_event"}
-    kind = dos["surface_factors"]
+    kind = dos.get("surface_factors", "benmakhlouf_2011")
     if kind == "spectral":
         try:
             directory = _spectral_dataset(beam, Path(base_directory), characterization)
@@ -399,7 +396,7 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     elif "t0" not in tr and "thickness_mm" not in tr:
         raise InputError("Perfil: table.transmission necesita t0 (transmisión de tablero y colchoneta) o "
                          "thickness_mm (espesor equivalente de carbono del tablero).")
-    # thickness_mm prevalece: un t0 heredado del perfil genérico (extends) no lo anula.
+    # thickness_mm prevalece sobre t0.
     elif "thickness_mm" not in tr:
         attenuation.update(t0_reference=float(_value(tr["t0"])), kvp_ref=float(_value(tr.get("kvp", 70))),
                            cu_ref=float(_value(tr.get("cu_mm", 0.4))),
@@ -470,11 +467,11 @@ def characterize_profile(path: Path, *, output: Path | None = None, tables: Path
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not is_simple_profile(data):
         raise InputError("--caracterizar necesita un perfil en el formato simplificado.")
-    profile = load_with_parents(data, path.parent)
+    profile = load_profile(data)
     beam = profile["beam"]
     if not beam.get("hvl_measured"):
         raise InputError("--caracterizar necesita beam.hvl_measured (CHR medidas).")
-    if "anode_angle_deg" not in load_with_parents(data, path.parent, include_generic=False).get("beam", {}):
+    if "anode_angle_deg" not in profile.get("beam", {}):
         raise InputError("--caracterizar necesita beam.anode_angle_deg (placa del tubo o manual de servicio). "
                          "Sin él, el programa usa los factores de Benmakhlouf y estima el Al fijo con sus CHR.")
     angle = float(_value(beam["anode_angle_deg"]))

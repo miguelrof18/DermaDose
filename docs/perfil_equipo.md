@@ -2,20 +2,20 @@
 
 Un fichero JSON por angiógrafo y uso, con siete bloques. Cada perfil es completo e
 independiente: si una misma sala necesita dos configuraciones (por ejemplo, la de la
-sala y la que emula Radimetrics), se escriben dos perfiles enteros, sin que uno herede
-del otro, de modo que un cambio en uno no altera el otro. Los perfiles de `equipos/`
-llevan `"extends": "none"` y escriben todos los campos. Ningún campo es obligatorio:
-en un perfil sin `"extends"`, lo que falte se toma del perfil genérico sintético
-(`dermadose/data/perfil_generico.json`). Los resultados avisan de cada dato supuesto.
+sala y la que emula Radimetrics), se escriben dos perfiles enteros. Un perfil nunca
+toma datos de otro ni del perfil genérico: lo que el cálculo necesita tiene que estar
+escrito, y si falta algo el programa se detiene y dice qué campo es. Los campos que
+pueden faltar son los marcados como opcionales en la tabla (por ejemplo, las distancias
+del foco, que se leen del RDSR, o `table.reference`, que se estima). Los resultados
+avisan de cada dato supuesto.
 
 Un valor se puede escribir tal cual (`810`) o con su origen
 (`{"value": 810, "source": "manual del equipo"}`). Sin `source`, el programa lo
 trata como supuesto y lo lista en `configuration_warnings`.
 
 Un campo en `null` equivale a no escribirlo. Las claves que empiezan por `_`
-(por ejemplo `_ayuda`) son notas y se ignoran. Un subcampo que falte dentro de
-`mattress_mm` o `transmission` se toma del perfil genérico, no de los demás
-subcampos: escriba los dos espesores de la colchoneta.
+(por ejemplo `_ayuda`) son notas y se ignoran. Escriba todos los subcampos de
+`mattress_mm` y `transmission` (los dos espesores de la colchoneta, por ejemplo).
 
 Perfiles en [`equipos/`](../equipos): `azurion_hemodinamica_1.json` (ejemplo
 completo, con el origen de cada dato) y `plantilla_equipo.json` (todos los
