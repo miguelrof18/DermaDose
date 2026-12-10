@@ -50,7 +50,8 @@ def cached(function, path):
 
 
 def inspect_case(folder):
-    row = {"id": folder.name, "estado": "incompleto", "motivo": "", "fecha": "", "procedimiento": ""}
+    row = {"id": folder.name, "estado": "incompleto", "motivo": "", "fecha": "", "procedimiento": "",
+           "tiene_informe": has_report(folder)}
     try:
         entries = [p for p in folder.iterdir() if p.is_file()]
         reports = [p for p in entries if p.suffix.lower() == ".dcm"]
@@ -70,6 +71,17 @@ def inspect_case(folder):
     except (OSError, ValueError, TypeError, KeyError) as exc:
         row["motivo"] = str(exc)
     return row
+
+
+def has_report(folder):
+    # La misma validación que al servir el PDF, incluso si faltan entradas del caso.
+    from .resultados import artifact
+
+    try:
+        artifact(folder.parent, folder.name, "informe.pdf")
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def list_cases(root):

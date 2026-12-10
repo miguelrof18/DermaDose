@@ -142,7 +142,18 @@ function drawCases() {
     open.onclick = () => openCase(row.id).catch(error => {
       byId("case-dialog-error").textContent = error.message;
     });
-    tr.insertCell().append(open, button);
+    const actions = tr.insertCell();
+    actions.append(open, button);
+    if (row.tiene_informe) {
+      const report = document.createElement("a");
+      report.className = "report-link";
+      report.href = "/caso/" + encodeURIComponent(row.id) + "/informe.pdf";
+      report.target = "_blank";
+      report.rel = "noopener";
+      report.textContent = "Ver informe";
+      report.setAttribute("aria-label", "Ver informe de " + row.id + " (nueva pestaña)");
+      actions.append(report);
+    }
     byId("case-rows").append(tr);
   }
 }

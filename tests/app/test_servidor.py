@@ -102,6 +102,7 @@ def test_cases_and_job_routes(app, tmp_path):
     status, payload = request(app, "GET", "/api/casos")
     assert status == 200 and json.loads(payload) == [{
         "id": "caso", "estado": "listo", "motivo": "", "fecha": "20261210", "procedimiento": "Tórax",
+        "tiene_informe": False,
     }]
     assert request(app, "POST", "/api/casos/%2e%2e/calcular", headers={"X-DermaDose": "1"})[0] == 403
 
@@ -206,6 +207,38 @@ def test_table_fields_come_from_case_profile_and_update_engine_inputs(tmp_path):
     internal = to_internal(casos.read_object(profile), folder)
     assert internal["table_attenuation"]["mattress"]["density_g_cm3"] == .06
     assert original.read_bytes() == before
+
+
+def test_case_report_available_without_database_or_inputs(app, tmp_path):
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    folder = tmp_path / "caso Á"
+    folder.mkdir()
+    route = "/caso/caso%20%C3%81/informe.pdf"
+    assert json.loads(request(app, "GET", "/api/casos")[1])[0]["tiene_informe"] is False
+    assert request(app, "GET", route)[0] == 404
+    results = folder / "resultados"
+    results.mkdir()
+    pdf = results / "informe_dosimetrico.pdf"
+    pdf.write_bytes(b"%PDF-1.7")
+    assert json.loads(request(app, "GET", "/api/casos")[1])[0]["tiene_informe"] is True
+    assert request(app, "GET", route) == (200, b"%PDF-1.7")
+    pdf.unlink()
+    assert json.loads(request(app, "GET", "/api/casos")[1])[0]["tiene_informe"] is False
+
+
+def test_case_report_refuses_external_files(tmp_path):
+    from dermadose.app.servicios.casos import has_report
+
+    folder = tmp_path / "caso"
+    results = folder / "resultados"
+    results.mkdir(parents=True)
+    external = tmp_path / "external.pdf"
+    external.write_bytes(b"%PDF-1.7")
+    try:
+        (results / "informe_dosimetrico.pdf").symlink_to(external)
+    except OSError:
+        pytest.skip("Este sistema no permite crear enlaces simbólicos.")
+    assert has_report(folder) is False
 
 
 def test_results_filters_csv_and_case_files(app, tmp_path):
