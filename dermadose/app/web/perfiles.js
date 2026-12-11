@@ -122,7 +122,7 @@ function renderProfileField(parent, descriptor) {
   title.textContent = descriptor.label + (descriptor.unit ? " (" + descriptor.unit + ")" : "");
   const error = document.createElement("p"); error.className = "profile-error"; error.setAttribute("role", "status");
   row.append(title);
-  if (descriptor.help) {
+  if (descriptor.help && !path.startsWith("device.")) {
     const help = document.createElement("details"), label = document.createElement("summary"), text = document.createElement("p");
     label.textContent = "Ayuda"; text.textContent = descriptor.help; help.append(label, text); row.append(help);
   }
@@ -277,7 +277,7 @@ function renderBeamAction(record) {
 }
 
 const advancedProfileFields = new Set([
-  "device.notes", "geometry.field_size_at", "geometry.collimation", "geometry.angle_signs",
+  "geometry.field_size_at", "geometry.collimation", "geometry.angle_signs",
   "geometry.source_to_isocenter_mm", "geometry.source_to_detector_mm", "beam.spectral_dataset",
   "table.readings_to_motion", "table.reference", "table.mattress.material",
   "table.transmission.model", "patient.phantom_anchor", "patient.head_from_head_edge_mm",
@@ -335,6 +335,7 @@ function buildProfileForm() {
     const advanced = profileDisclosure("Ajustes avanzados");
     const measurements = profileDisclosure("CHR medidas y espesor equivalente en aluminio");
     for (const descriptor of section.fields) {
+      if (descriptor.path === "device.notes") continue;
       if (descriptor.path === "beam.hvl_measured") {
         measurements.id = "profile-chr";
         renderProfileField(measurements, descriptor);
@@ -343,6 +344,7 @@ function buildProfileForm() {
         renderProfileField(advancedProfileFields.has(descriptor.path) ? advanced : block, descriptor);
       }
     }
+    if (section.key === "device") continue;
     block.append(advanced);
     const notes = Object.entries(profileData[section.key] || {}).filter(([key]) => key.startsWith("_") && key !== "_ayuda");
     if (!notes.length) notes.push(["_nota", ""]);
@@ -542,7 +544,8 @@ async function loadProfilePage(force = false) {
       profileBaseline = JSON.stringify(profileData); profileDirty = false; profileErrors.clear();
       profileThicknessBackup = undefined;
       byId("profile-title").textContent = profileData.device?.name || record.id;
-      byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Duplica el perfil desde la lista para editarlo en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
+      byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Pulsa «Crear copia editable» para modificar este perfil en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
+      byId("profile-duplicate").textContent = record.solo_lectura ? "Crear copia editable" : "Crear copia";
       byId("profile-duplicate").onclick = () => profileCreateDialog(record.id);
       byId("profile-download").href = "/api/perfiles/" + encoded + "/descargar";
       buildProfileForm(); showProfileValidation(record.validacion);
