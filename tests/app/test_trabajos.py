@@ -97,3 +97,28 @@ def test_batch_conflict_does_not_enqueue_other_cases(tmp_path):
         assert [job['id'] for job in jobs.list()] == [first['id']]
     finally:
         jobs.close()
+
+
+def test_characterization_publishes_new_profile_and_tables(tmp_path, monkeypatch):
+    import json
+    from dermadose.app import trabajos
+    library = tmp_path / '_perfiles'; library.mkdir()
+    source = library / 'original.json'; source.write_text('{}')
+    target = library / 'nuevo.json'
+    def command(source, stage):
+        code = "from pathlib import Path; import json; p=Path(" + repr(str(stage)) + "); (p/'tablas').mkdir(); (p/'tablas'/'metadata.json').write_text('{}'); (p/'perfil.json').write_text(json.dumps({'beam':{'spectral_dataset':'tablas'}}))"
+        return [sys.executable, '-c', code]
+    monkeypatch.setattr(trabajos, 'characterization_command', command)
+    jobs = Jobs()
+    try:
+        job = jobs.add(library, 1, kind='caracterizar', options=(str(source),), destination=target)
+        assert jobs.wait(job['id'])['estado'] == 'terminado'
+        data = json.loads(target.read_text())
+        assert (library / data['beam']['spectral_dataset'] / 'metadata.json').is_file()
+        assert source.read_text() == '{}'
+        previous = target.read_bytes()
+        again = jobs.add(library, 1, kind='caracterizar', options=(str(source),), destination=target)
+        assert jobs.wait(again['id'])['estado'] == 'error'
+        assert target.read_bytes() == previous
+    finally:
+        jobs.close()

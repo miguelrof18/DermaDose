@@ -317,6 +317,7 @@ async function openCase(id) {
   const replaceProfile = button("Guardar perfil");
   files.append(replaceProfile);
   replaceProfile.onclick = action(replaceProfile, async () => {
+    if (!window.confirm("Se copiará el perfil al caso. Será necesario recalcular sus resultados. ¿Continuar?")) return;
     await jsonRequest(url + "/ficheros", "POST", {perfil: profile.value});
     await refreshCases();
     await openCase(id);

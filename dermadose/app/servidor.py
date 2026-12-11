@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                         "trabajos_activos": [j for j in self.server.jobs.list() if j["estado"] in ACTIVE],
                     })
                 if url.path == "/api/casos/perfiles":
-                    return self.send_json(list(casos.offered_profiles()))
+                    return self.send_json(list(casos.offered_profiles(self.server.effective_preferences()["carpeta_casos"])))
                 if url.path == "/api/preferencias":
                     return self.send_json(self.server.effective_preferences())
                 if url.path == "/api/sistema/carpetas":
@@ -163,6 +163,10 @@ class Handler(BaseHTTPRequestHandler):
                             data = self.read_json()
                             perfiles.trash(root, identifier, data.get("modificado_al_abrir"))
                             return self.send_json({})
+                    if len(segments) == 4 and segments[3] == "caracterizar" and self.command == "POST":
+                        source, target = perfiles.characterization_request(root, identifier, self.read_json())
+                        job = self.server.jobs.add(target.parent, self.server.effective_preferences()["paralelo"], kind="caracterizar", options=(str(source),), destination=target)
+                        return self.send_json({"trabajo": job}, 202)
                     if len(segments) == 4 and segments[3] == "renombrar" and self.command == "POST":
                         data = self.read_json()
                         return self.send_json(perfiles.rename(root, identifier, data.get("nombre"), data.get("modificado_al_abrir")))

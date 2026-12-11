@@ -47,11 +47,16 @@ class Job:
 
     def snapshot(self):
         return {key: getattr(self, key) for key in ("id", "estado", "inicio", "fin", "fase", "codigo_salida", "error")} | {
-            "caso": self.folder.name, "tipo": self.tipo}
+            "caso": self.folder.name, "tipo": self.tipo,
+            "perfil_id": "biblioteca/" + self.destination.name if self.tipo == "caracterizar" and self.estado == "terminado" else None}
 
 
 def command(folder, output):
     return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--mesh", "auto", "--salida", str(output), "--sin-base"]
+
+
+def characterization_command(source, stage):
+    return [sys.executable, "-u", "-m", "dermadose.perfil", str(source), "--caracterizar", "--salida", str(stage / "perfil.json"), "--tablas", str(stage / "tablas")]
 
 
 def publish(folder, staging):
@@ -137,7 +142,9 @@ class Jobs:
                 raise PermissionError("La carpeta de trabajos debe estar dentro de la carpeta de casos.")
             job.directory.mkdir(parents=True, exist_ok=True)
             stage.mkdir()
-            if job.tipo in {"informe", "informe_posicion"}:
+            if job.tipo == "caracterizar":
+                args = characterization_command(job.options[0], stage)
+            elif job.tipo in {"informe", "informe_posicion"}:
                 source = job.destination if job.tipo == "informe_posicion" else job.folder / "resultados"
                 checked_destination(job.folder, source)
                 args = [sys.executable, "-u", "-m", "dermadose.informe", str(source),
@@ -172,8 +179,8 @@ class Jobs:
                         with self.lock:
                             if line.startswith("Calculando ") or line.startswith("Generando "):
                                 job.fase = line.strip()
-                            if "ERROR CONTROLADO:" in line:
-                                job.error = line.split("ERROR CONTROLADO:", 1)[1].strip()
+                            if "ERROR CONTROLADO:" in line or line.startswith("ERROR:"):
+                                job.error = line.split(":", 1)[1].strip()
                 job.codigo_salida = job.process.wait()
             with self.lock:
                 if job.cancelled:
@@ -202,6 +209,22 @@ class Jobs:
                     except Exception:
                         if backup.exists():
                             backup.rename(target)
+                        raise
+                elif job.tipo == "caracterizar":
+                    import json
+                    target = job.destination
+                    if target.parent != job.folder or target.exists() or target.is_symlink():
+                        raise JobConflict("El perfil de salida ya existe.")
+                    table_name = "_tablas_" + job.id
+                    data = json.loads((stage / "perfil.json").read_text(encoding="utf-8"))
+                    data["beam"]["spectral_dataset"] = table_name
+                    (stage / "perfil.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tables = job.folder / table_name
+                    (stage / "tablas").rename(tables)
+                    try:
+                        (stage / "perfil.json").rename(target)
+                    except Exception:
+                        tables.rename(stage / "tablas")
                         raise
                 elif job.tipo == "reconstruir_base":
                     from .servicios.resultados import database_path

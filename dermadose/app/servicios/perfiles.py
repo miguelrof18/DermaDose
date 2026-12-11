@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime
 from functools import lru_cache
 from hashlib import sha256
+from importlib.util import find_spec
 import json
 import math
 from pathlib import Path
@@ -275,6 +276,7 @@ def read(root, identifier):
     token = f"{after.st_mtime_ns}:{sha256(raw).hexdigest()}"
     return {"id": identifier, "datos": decode(raw), "modificado": token,
             "solo_lectura": not identifier.startswith("biblioteca/"),
+            "spekpy": find_spec("spekpy") is not None,
             "validacion": cached_validation(raw, str(path.parent))}
 
 
@@ -325,6 +327,21 @@ def compare(root, a, b):
     left, right = flatten(read(root, a)["datos"]), flatten(read(root, b)["datos"])
     return [{"campo": key, "a": left.get(key, {"presente": False}), "b": right.get(key, {"presente": False})}
             for key in sorted(left.keys() | right.keys()) if left.get(key) != right.get(key)]
+
+
+def characterization_request(root, identifier, data):
+    from importlib.util import find_spec
+    if find_spec("spekpy") is None:
+        raise ValueError("Instala SpekPy en el entorno de DermaDose: pip install spekpy==2.5.4")
+    item = read(root, identifier)
+    if item["validacion"]["errores"]:
+        raise ProfileInvalid(item["validacion"])
+    if value_at(item["datos"], "beam.anode_angle_deg") is None or len(item["datos"].get("beam", {}).get("hvl_measured", [])) < 3:
+        raise ValueError("Se necesitan el ángulo del ánodo y al menos tres CHR medidas.")
+    target = library(root, True) / filename(data.get("nombre_salida"))
+    if target.exists() or target.is_symlink():
+        raise ProfileConflict("El perfil de salida ya existe; elige otro nombre.")
+    return path_for(root, identifier), target
 
 
 def auxiliary(root, name):

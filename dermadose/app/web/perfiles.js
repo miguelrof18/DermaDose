@@ -479,6 +479,23 @@ async function loadProfilePage(force = false) {
       byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Duplica el perfil desde la lista para editarlo en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
       byId("profile-download").href = "/api/perfiles/" + encoded + "/descargar";
       buildProfileForm(); showProfileValidation(record.validacion);
+      byId("characterize-beam")?.remove();
+      const characterize = button("Caracterizar el haz");
+      characterize.id = "characterize-beam";
+      characterize.disabled = !record.spekpy || record.validacion.errores.length > 0 || !profileValue(record.datos.beam?.anode_angle_deg) || (record.datos.beam?.hvl_measured?.length || 0) < 3;
+      characterize.title = !record.spekpy ? "Instala SpekPy: pip install spekpy==2.5.4" : "Requiere ángulo del ánodo, tres CHR y un perfil válido guardado";
+      byId("characterize-help")?.remove();
+      const help = document.createElement("p"); help.id = "characterize-help"; help.textContent = characterize.title; byId("profile-editor").append(help);
+      characterize.onclick = async () => {
+        if (profileDirty) { byId("profile-message").textContent = "Guarda los cambios antes de caracterizar."; return; }
+        const name = window.prompt("Nombre del nuevo perfil caracterizado"); if (!name) return;
+        try {
+          const {trabajo} = await jsonRequest("/api/perfiles/" + encodeURIComponent(record.id) + "/caracterizar", "POST", {nombre_salida: name});
+          watchJob(trabajo);
+        } catch (error) { byId("profile-message").textContent = error.message; }
+      };
+      byId("profile-editor").append(characterize);
+
     }
     byId("profile-message").textContent = "";
   } catch (error) { if (epoch === profileEpoch) byId("profile-message").textContent = error.message; }

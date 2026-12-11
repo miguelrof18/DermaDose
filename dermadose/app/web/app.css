@@ -125,3 +125,29 @@ td:last-child button + button { margin-left: .35rem; }
 #profiles-panel .toolbar { flex-wrap: wrap; margin-bottom: .8rem; }
 @media (max-width: 800px) { .profile-layout { grid-template-columns: minmax(0,1fr); } #profile-index { position: static; grid-template-columns: repeat(2,minmax(0,1fr)); } }
 #result-tabs p { flex-basis: 100%; margin: 0 0 .4rem; color: #f3d894; }
+/* Jerarquía visual, superficies y espaciado comunes. */
+:root { background: #0c1421; }
+body { background: radial-gradient(ellipse at top right, #16304755, transparent 55%); min-height: 100vh; }
+header { position: sticky; top: 0; z-index: 20; box-shadow: 0 8px 28px #0003; }
+.brand { letter-spacing: -.5px; }
+main { max-width: 90rem; padding-top: 1.5rem; }
+h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.6px; margin: .7rem 0 1.4rem; }
+h2 { font-size: 20px; letter-spacing: -.3px; }
+.location { display: inline-block; max-width: 100%; padding: .5rem .85rem; border-radius: 8px; background: #17283b; border: 1px solid #2c4158; overflow-wrap: anywhere; font-size: 12px; }
+.toolbar { flex-wrap: wrap; align-items: end; gap: .75rem; }
+button, .report-link { transition: background .15s, border-color .15s; }
+.primary { background: #246883; border-color: #53a7bd; }
+nav a[aria-current] { background: #214456; box-shadow: inset 0 -2px #70c4d6; }
+table { border: 1px solid #2b3c51; border-radius: 10px; overflow: hidden; }
+th { background: #203047; color: #c9d9eb; font-size: 12px; letter-spacing: .025em; }
+tbody tr:nth-child(even) { background: #192738; }
+tbody tr:hover { background: #20334a; }
+td { line-height: 1.5; }
+td input[type=checkbox] { margin-right: .65rem; accent-color: #70c4d6; }
+#batch-panel, #job-panel { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid #35516c; border-radius: 12px; background: #152438; }
+#batch-jobs { list-style: none; padding: 0; }
+#batch-jobs li { padding: .7rem 0; border-top: 1px solid #2b3c51; }
+#batch-jobs button { margin-left: .5rem; }
+dialog { box-shadow: 0 24px 80px #0008; border-color: #4a6b8a; border-radius: 14px; }
+#characterize-beam { margin-top: 1rem; }
+@media (max-width: 680px) { header { position: static; gap: .65rem; padding: .85rem; } main { padding: 1rem; } header button { margin-left: 0; } .toolbar { align-items: stretch; } }
