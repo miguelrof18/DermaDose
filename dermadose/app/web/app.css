@@ -128,7 +128,7 @@ td:last-child button + button { margin-left: .35rem; }
 /* Jerarquía visual, superficies y espaciado comunes. */
 :root { background: #0c1421; }
 body { background: radial-gradient(ellipse at top right, #16304755, transparent 55%); min-height: 100vh; }
-header { position: sticky; top: 0; z-index: 20; box-shadow: 0 8px 28px #0003; }
+header { position: relative; z-index: 1; box-shadow: 0 8px 28px #0003; }
 .brand { letter-spacing: -.5px; }
 main { max-width: 90rem; padding-top: 1.5rem; }
 h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.6px; margin: .7rem 0 1.4rem; }
@@ -151,3 +151,21 @@ td input[type=checkbox] { margin-right: .65rem; accent-color: #70c4d6; }
 dialog { box-shadow: 0 24px 80px #0008; border-color: #4a6b8a; border-radius: 14px; }
 #characterize-beam { margin-top: 1rem; }
 @media (max-width: 680px) { header { position: static; gap: .65rem; padding: .85rem; } main { padding: 1rem; } header button { margin-left: 0; } .toolbar { align-items: stretch; } }
+
+main { padding-inline: clamp(1rem, 3vw, 3rem); }
+#page-title { margin-block: .4rem 1rem; }
+.location { margin-block: 0 .45rem; }
+#status:empty, #page-message:empty, #profile-message:empty { display: none; }
+#profile-form, #profiles-list, #results-panel { min-width: 0; }
+#profile-block-beam > #characterize-help { font-size: .9rem; margin-block: .4rem 0; }
+#profile-rows td:first-child { overflow-wrap: anywhere; min-width: 12rem; }
+#profile-rows td:last-child { min-width: 13rem; }
+.results-scroll { max-width: 100%; }
+@media (max-width: 680px) {
+  .profile-grid { grid-template-columns: minmax(0, 1fr); }
+  #profile-form > details { overflow-x: auto; padding: .8rem; }
+  #profile-index { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+  #case-panel .toolbar label { flex: 1 1 9rem; }
+  #case-panel .toolbar input, #case-panel .toolbar select { width: 100%; }
+  .result-viewer { min-height: 16rem; }
+}

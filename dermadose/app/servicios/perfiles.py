@@ -367,10 +367,14 @@ def create(root, data):
                 raise ValueError("El perfil importado debe ser un objeto JSON.")
             raw = (json.dumps(data["datos"], ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
         else:
-            raw = path_for(root, data.get("desde", "distribuido/plantilla_equipo.json")).read_bytes()
+            source = path_for(root, data.get("desde", "distribuido/plantilla_equipo.json"))
+            raw = source.read_bytes()
         if "extends" in decode(raw):
             raise ProfileInvalid({"errores": [{"campo": "extends", "mensaje": "El perfil contiene extends. Quita la herencia y completa los campos antes de importarlo."}],
                                   "avisos": [], "supuestos": [], "chr": []})
+        if "datos" not in data and source.parent != path.parent:
+            from .casos import independent_profile
+            raw = independent_profile(source, path.parent)
         atomic_bytes(path, raw)
     return {"id": "biblioteca/" + name}
 

@@ -36,7 +36,7 @@ def test_select_batch_progress_and_partial_failure(app, tmp_path):
             page.get_by_label('Seleccionar caso_dos', exact=True).check()
             page.get_by_role('button', name='Calcular seleccionados (2)', exact=True).click()
             pw.expect(page.locator('#batch-status')).to_contain_text('2 de 2 finalizados', timeout=15000)
-            pw.expect(page.locator('#batch-status')).to_contain_text('1 fallidos')
+            pw.expect(page.locator('#batch-status')).to_contain_text('1 fallido')
             pw.expect(page.locator('#batch-jobs')).to_contain_text('Fallo sintético')
             assert len(app.jobs.list()) == 2
             if os.getenv('DERMADOSE_CAPTURAS'):

@@ -212,3 +212,17 @@ def test_library_profile_copies_independent_tables(tmp_path):
     source.write_text(json.dumps(data))
     with pytest.raises(PermissionError):
         independent_profile(source, case)
+
+
+def test_duplicate_case_keeps_its_spectral_tables(tmp_path):
+    case = tmp_path / 'caso'; case.mkdir()
+    data = perfiles.read(tmp_path, SOURCE)['datos']
+    data['beam']['spectral_dataset'] = 'tablas'
+    (case / 'equipo.json').write_text(json.dumps(data))
+    tables = case / 'tablas'; tables.mkdir()
+    (tables / 'metadata.json').write_text('{}')
+    item = perfiles.create(tmp_path, {'desde':'caso/caso/equipo.json', 'nombre':'copia'})
+    copy = perfiles.path_for(tmp_path, item['id'])
+    metadata = copy.parent / json.loads(copy.read_text(encoding='utf-8'))['beam']['spectral_dataset'] / 'metadata.json'
+    (tables / 'metadata.json').unlink()
+    assert metadata.read_text() == '{}'
