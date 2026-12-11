@@ -184,5 +184,20 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
   .accumulation-report .results-scroll { overflow: visible; }
   .accumulation-report tr { break-inside: avoid; }
 }
+.profile-disclosure { margin-top: .75rem; border: 1px solid #30445a; border-radius: 8px; padding: .6rem .8rem; }
+.profile-disclosure > summary { cursor: pointer; color: #b7cde5; }
+.profile-controls > .profile-disclosure { margin: .15rem 0 0; border: 0; padding: .2rem 0; }
+#profile-block-device { display: block; }
+#profile-block-device > .profile-field input { max-width: 34rem; }
+#profile-index button { border-color: #3a526a; background: #182638; }
+#profile-form > details > summary { padding-block: .2rem; }
+#profile-validation .profile-error { display: block; text-align: left; }
+
 #recent-folder-list { list-style: none; padding: 0; display: grid; gap: .35rem; }
 #recent-folder-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+
+#profile-form figure { margin: .5rem 0 1rem; }
+#profile-form figure img { display: block; width: min(100%, 38rem); border-radius: 8px; }
+#profile-form figcaption { margin-top: .5rem; color: #a9b9cd; }
+.geometry-conventions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.geometry-conventions select { width: 100%; }
