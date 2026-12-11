@@ -26,6 +26,9 @@ function renderPage() {
   byId("page-title").textContent = link.textContent;
   byId("folder").textContent = folder || "Carpeta de casos sin seleccionar";
   const showCases = Boolean(folder) && link.hash === "#/casos";
+  const showRooms = Boolean(folder) && link.hash === "#/salas";
+  byId("rooms-panel").hidden = !showRooms;
+  if (showRooms) window.dispatchEvent(new Event("dermadose:salas"));
   const showResults = Boolean(folder) && link.hash === "#/resultados";
   const showProfiles = Boolean(folder) && link.hash === "#/perfiles";
   byId("profiles-panel").hidden = !showProfiles;
@@ -35,7 +38,7 @@ function renderPage() {
   if (showResults) window.dispatchEvent(new Event("dermadose:resultados"));
   byId("job-panel").hidden = !(showCases || showProfiles) || !activeJob;
   if (showCases) refreshCases();
-  byId("page-message").textContent = showCases || showResults || showProfiles ? "" : folder
+  byId("page-message").textContent = showCases || showResults || showProfiles || showRooms ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
     : "Selecciona una carpeta para empezar.";
 }

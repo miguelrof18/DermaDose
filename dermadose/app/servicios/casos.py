@@ -91,7 +91,8 @@ def list_cases(root):
         if path.name.startswith((".", "_")) or path.name in {"resultados", "acumulados"}:
             continue
         if path.is_dir() and not path.is_symlink() and path.resolve().parent == root:
-            rows.append(inspect_case(path))
+            if not (path / "_dermadose_sala.json").is_file():
+                rows.append(inspect_case(path))
     return sorted(rows, key=lambda row: (row["fecha"], row["id"].casefold()), reverse=True)
 
 

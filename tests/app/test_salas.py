@@ -1,0 +1,156 @@
+import json
+from pathlib import Path
+import sys
+import time
+
+from pydicom import Dataset, FileDataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, XRayRadiationDoseSRStorage, generate_uid
+
+from dermadose.app.servicios.salas import MARKER, Rooms
+from dermadose.app.trabajos import Jobs
+
+from test_servidor import app, request
+
+
+HEADERS = {"Content-Type": "application/json", "X-DermaDose": "1"}
+PROFILE = "azurion_hemodinamica_1.json"
+
+
+def api(app, method, path, body=None, status=200):
+    response, payload = request(app, method, path, json.dumps(body) if body is not None else None, HEADERS)
+    assert response == status, payload
+    return json.loads(payload)
+
+
+def report(path, description, serial="SALA-1", day="20261120", study=None, event=None):
+    meta = FileMetaDataset()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    data = FileDataset(path, {}, file_meta=meta, preamble=b"\0" * 128)
+    data.SOPClassUID = XRayRadiationDoseSRStorage
+    data.SOPInstanceUID = generate_uid()
+    data.StudyInstanceUID = study or generate_uid()
+    data.StudyDescription = description
+    data.StudyDate = day
+    data.DeviceSerialNumber = serial
+
+    def node(code, **attributes):
+        item = Dataset()
+        name = Dataset()
+        name.CodingSchemeDesignator = "DCM"
+        name.CodeValue = code
+        item.ConceptNameCodeSequence = [name]
+        for key, value in attributes.items():
+            setattr(item, key, value)
+        return item
+
+    data.ContentSequence = [
+        node("113706", ContentSequence=[node("113769", UID=event or generate_uid())])
+    ]
+    data.save_as(path)
+    return data
+
+
+def setup_workspace(app, tmp_path):
+    root, incoming = tmp_path / "workspace", tmp_path / "pacs"
+    root.mkdir()
+    incoming.mkdir()
+    app.preferences.update({"carpeta_casos": str(root)})
+    return root, incoming
+
+
+def setup_room(app, name="Hemodinámica 1", since="2026-01-01", serial="SALA-1"):
+    return api(app, "POST", "/api/salas", {
+        "nombre": name, "configuracion": {
+            "perfil": PROFILE, "desde": since, "serie": serial, "opciones": {"informe": False}
+        }
+    }, 201)["id"]
+
+
+def wait_counts(app, route, expected):
+    for _ in range(120):
+        detail = api(app, "GET", route)
+        if all(detail["recuentos"].get(key, 0) == value for key, value in expected.items()):
+            return detail
+        time.sleep(.1)
+    raise AssertionError(detail["recuentos"])
+
+
+def test_rooms_import_version_errors_and_restart(app, tmp_path):
+    root, incoming = setup_workspace(app, tmp_path)
+    app.jobs.close()
+    calls = []
+
+    def builder(case, output):
+        calls.append(case)
+        from pydicom import dcmread
+        fail = dcmread(case / "rdsr.dcm").StudyDescription == "fallo"
+        return [sys.executable, "-c", "raise SystemExit(2)" if fail else "pass"]
+
+    app.jobs = Jobs(build_command=builder, publish_results=lambda *_: None)
+    identifier = setup_room(app)
+    route = "/api/salas/" + identifier
+    api(app, "POST", route + "/pausar", {})
+    nested = incoming / "exportacion"
+    nested.mkdir()
+    report(nested / "primero", "válido", day="20261010")
+    report(incoming / "segundo.dcm", "fallo")
+    report(incoming / "tercero.dcm", "otro válido")
+    report(incoming / "otra-sala.dcm", "equipo distinto", serial="OTRA")
+    (incoming / "corrupto.dcm").write_text("no DICOM")
+    (incoming / "nota.txt").write_text("no es un informe")
+    preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
+    assert preview["recuentos"] == {"pendiente": 3, "revisar": 2}
+    assert preview["omitidos"] == 1
+    api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
+    api(app, "PUT", route, {"nombre": "Hemodinámica principal", "configuracion": {
+        "perfil": PROFILE, "desde": "2026-11-01", "serie": "SALA-1", "opciones": {"informe": True}
+    }})
+    # El gestor reconstruye la cola desde disco y respeta la pausa.
+    app.rooms.stop()
+    app.rooms.join()
+    app.rooms = Rooms(app)
+    assert api(app, "GET", route)["recuentos"]["pendiente"] == 3
+    assert calls == []
+    saved_report = nested / "primero"
+    original = saved_report.read_bytes()
+    saved_report.unlink()
+    api(app, "POST", route + "/reanudar", {})
+    detail = wait_counts(app, route, {"terminado": 2, "error": 1, "revisar": 2})
+    assert len(calls) == 3
+    assert all(json.loads((case / "_dermadose_app.json").read_text()) == {"informe": False} for case in calls)
+    assert all((case / MARKER).is_file() for case in calls)
+    assert api(app, "GET", "/api/casos") == []
+    failed = next(row for row in detail["procedimientos"] if row["estado"] == "error")
+    api(app, "POST", route + "/" + failed["id"] + "/reintentar", {}, 202)
+    wait_counts(app, route, {"error": 1, "pendiente": 0, "calculando": 0})
+    saved_report.write_bytes(original)
+    duplicate = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
+    assert duplicate["recuentos"] == {"duplicado": 3, "revisar": 2}
+    api(app, "POST", route + "/importar", {"token": duplicate["token"]}, 202)
+    assert api(app, "GET", route)["recuentos"]["revisar"] == 2
+    assert api(app, "DELETE", route)["archivada"]
+    assert api(app, "GET", route)["archivada"]
+    assert api(app, "POST", route + "/reactivar", {}) == {}
+    assert not api(app, "GET", route)["archivada"]
+    assert len(list(root.glob("sala-*"))) == 3
+
+
+def test_overlapping_reports_and_missing_identity(app, tmp_path):
+    _, incoming = setup_workspace(app, tmp_path)
+    route = "/api/salas/" + setup_room(app)
+    event = generate_uid()
+    report(incoming / "uno.dcm", "uno", event=event)
+    report(incoming / "dos.dcm", "dos", event=event)
+    report(incoming / "tres.dcm", "tres", serial="")
+    preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
+    assert preview["recuentos"] == {"revisar": 3}
+    preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming), "confirmar_procedencia": True})
+    assert preview["recuentos"] == {"revisar": 2, "pendiente": 1}
+    api(app, "POST", route + "/pausar", {})
+    api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
+    api(app, "DELETE", route, status=409)
+    api(app, "POST", route + "/cancelar-pendientes", {})
+    assert api(app, "DELETE", route)["archivada"]
+    empty = "/api/salas/" + setup_room(app, "Arritmias 1")
+    assert api(app, "DELETE", empty) == {"archivada": False}
+    api(app, "GET", empty, status=404)
