@@ -17,7 +17,7 @@ from .servicios import casos, resultados, perfiles, esquema_perfil
 from .servicios.interactivo import Sessions
 from .trabajos import ACTIVE, JobConflict, Jobs
 
-ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
+ASSETS = {"/geometria-referencia.png": ("geometria-referencia.png", "image/png"), "/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript"),
           "/resultados.js": ("resultados.js", "text/javascript"), "/perfiles.js": ("perfiles.js", "text/javascript")}
 LOG = logging.getLogger(__name__)
