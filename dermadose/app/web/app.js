@@ -74,21 +74,36 @@ function openFolder() {
   dialog.showModal();
   pathInput.value = folder || "";
   browse(pathInput.value);
+  const recent = byId("recent-folders");
+  recent.hidden = true;
+  const list = byId("recent-folder-list");
+  list.replaceChildren();
+  request("/api/preferencias").then(data => {
+    if (!dialog.open) return;
+    list.replaceChildren();
+    for (const path of data.carpetas_recientes || []) {
+      const row = list.appendChild(document.createElement("li"));
+      const item = row.appendChild(document.createElement("button"));
+      item.type = "button";
+      item.textContent = path;
+      item.onclick = () => selectCaseFolder(path, item);
+    }
+    recent.hidden = !list.children.length;
+  }).catch(error => { if (dialog.open) byId("error").textContent = error.message; });
 }
 byId("open-folder").addEventListener("click", openFolder);
 byId("browse-form").addEventListener("submit", event => {
   event.preventDefault();
   browse(pathInput.value.trim().replace(/^"|"$/g, ""));
 });
-byId("select-folder").addEventListener("click", async event => {
+async function selectCaseFolder(path, button) {
   if (window.profileCanLeave && !window.profileCanLeave("cambiar-carpeta")) return;
-  const button = event.currentTarget;
   button.disabled = true;
   byId("error").textContent = "";
   try {
     const data = await request("/api/preferencias", {
       method: "PUT", headers: {"Content-Type": "application/json", "X-DermaDose": "1"},
-      body: JSON.stringify({carpeta_casos: pathInput.value.trim().replace(/^"|"$/g, "")})
+      body: JSON.stringify({carpeta_casos: path})
     });
     folder = data.carpeta_casos;
     dialog.close();
@@ -99,6 +114,9 @@ byId("select-folder").addEventListener("click", async event => {
   } finally {
     button.disabled = false;
   }
+}
+byId("select-folder").addEventListener("click", event => {
+  selectCaseFolder(pathInput.value.trim().replace(/^"|"$/g, ""), event.currentTarget);
 });
 const labels = {
   incompleto: "Incompleto", listo: "Listo", calculado: "Calculado",

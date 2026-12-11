@@ -104,6 +104,10 @@
       <label for="path">Ruta de la carpeta</label>
       <div class="path-row"><button id="parent" type="button" aria-label="Volver a la carpeta superior" title="Volver a la carpeta superior" disabled>←</button><input id="path" type="text" spellcheck="false"><button>Explorar</button></div>
     </form>
+    <details id="recent-folders" hidden open>
+      <summary>Carpetas recientes</summary>
+      <ul id="recent-folder-list"></ul>
+    </details>
     <ul id="directories" aria-label="Subcarpetas"></ul>
     <p id="error" role="alert"></p>
     <div class="actions">

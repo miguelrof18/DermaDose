@@ -25,7 +25,9 @@ class Preferences:
             data = {}
         if not isinstance(data, dict):
             raise ValueError("El archivo de preferencias debe contener un objeto JSON.")
-        return {"carpeta_casos": None, "paralelo": 1, **data}
+        data = {"carpeta_casos": None, "paralelo": 1, **data}
+        data.setdefault("carpetas_recientes", [data["carpeta_casos"]] if data["carpeta_casos"] else [])
+        return data
 
     def update(self, changes):
         if not isinstance(changes, dict) or set(changes) - {"carpeta_casos", "paralelo", "columnas"}:
@@ -36,6 +38,11 @@ class Preferences:
             changes = dict(changes, carpeta_casos=str(select_folder(changes["carpeta_casos"])))
         with self.lock:
             data = {**self.read(), **changes}
+            if "carpeta_casos" in changes:
+                selected = changes["carpeta_casos"]
+                recent = [path for path in data["carpetas_recientes"]
+                          if os.path.normcase(path) != os.path.normcase(selected)]
+                data["carpetas_recientes"] = [selected, *recent][:5]
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary = None
             try:

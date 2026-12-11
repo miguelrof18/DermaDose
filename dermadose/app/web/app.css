@@ -184,3 +184,5 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
   .accumulation-report .results-scroll { overflow: visible; }
   .accumulation-report tr { break-inside: avoid; }
 }
+#recent-folder-list { list-style: none; padding: 0; display: grid; gap: .35rem; }
+#recent-folder-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
