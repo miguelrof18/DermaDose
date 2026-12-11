@@ -61,6 +61,10 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             page.get_by_role("button", name="Guardar perfil", exact=True).click()
             pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
             assert json.loads(path.read_text(encoding="utf-8"))["calibration"]["cf"] == [{"kvp": 70, "cf": 1.02}, {"kvp": 100, "cf": 1.05}]
+            chr_panel = page.locator("#profile-chr")
+            pw.expect(chr_panel.locator("summary").first).to_be_visible()
+            pw.expect(chr_panel.locator("#pf-beam-hvl_measured")).to_be_hidden()
+            chr_panel.locator("summary").first.click()
             hvl = page.locator("#pf-beam-hvl_measured")
             old_count = hvl.locator("tbody tr").count()
             hvl.get_by_role("button", name="Añadir fila", exact=True).click()
