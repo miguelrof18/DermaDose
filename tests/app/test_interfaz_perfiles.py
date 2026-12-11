@@ -39,6 +39,15 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             page.get_by_role("button", name="Guardar perfil", exact=True).click()
             pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
             assert path.read_bytes() == before
+            assert page.locator("#profile-block-patient").count() == 0
+            assert page.locator("#pf-geometry-source_to_detector_mm").count() == 0
+            assert page.locator("#pf-geometry-source_to_isocenter_mm").count() == 0
+            assert page.locator("#profile-block-geometry img").evaluate("img => img.complete && img.naturalWidth > 0")
+            page.get_by_label("Recorrido vertical positivo de la mesa", exact=True).select_option("down")
+            pw.expect(page.get_by_role("button", name="Guardar perfil", exact=True)).to_be_enabled(timeout=10000)
+            page.get_by_role("button", name="Guardar perfil", exact=True).click()
+            pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
+            assert json.loads(path.read_text(encoding="utf-8"))["table"]["readings_to_motion"]["value"][1][2] == 1
             density = page.get_by_label("Densidad del carbono (g/cm³)", exact=True)
             density.fill("")
             pw.expect(page.locator("#pf-table-tabletop-density_g_cm3 .profile-error")).to_contain_text("número")
@@ -141,8 +150,10 @@ def test_template_import_rename_and_trash(app, tmp_path):
             page.locator("#case-dialog").get_by_role("button", name="Renombrar", exact=True).click()
             renamed = page.locator("#profile-rows tr").filter(has_text="Renombrado.json")
             pw.expect(renamed).to_have_count(1)
+            renamed.get_by_role("button", name="Editar", exact=True).click()
             page.once("dialog", lambda dialog: dialog.accept())
-            renamed.get_by_role("button", name="Mover a la papelera", exact=True).click()
+            page.locator("#profile-editor").get_by_role("button", name="Mover a la papelera", exact=True).click()
+            pw.expect(page.locator("#profiles-list")).to_be_visible()
             pw.expect(renamed).to_have_count(0)
             assert list((tmp_path / "_perfiles" / "_papelera").glob("*.json"))
         finally:
