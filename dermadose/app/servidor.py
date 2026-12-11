@@ -137,6 +137,9 @@ class Handler(BaseHTTPRequestHandler):
                 root = self.server.effective_preferences()["carpeta_casos"]
                 if root is None:
                     raise ValueError("Seleccione primero una carpeta de casos para su biblioteca de perfiles.")
+                if self.command == "GET" and segments[2:] == ["comparar"]:
+                    query = parse_qs(url.query)
+                    return self.send_json(perfiles.compare(root, query.get("a", [None])[0], query.get("b", [None])[0]))
                 if self.command == "GET" and segments[2:] == ["esquema"]:
                     return self.send_json(esquema_perfil.schema())
                 if self.command == "POST" and segments[2:] == ["validar"]:
@@ -257,6 +260,21 @@ class Handler(BaseHTTPRequestHandler):
                         data = self.read_json(32 * 1024 * 1024)
                         with self.server.lock:
                             return self.send_json(casos.create_case(root, data), 201)
+                if self.command == "POST" and segments[2:] == ["calcular-lote"]:
+                    ids = self.read_json().get("ids")
+                    if not isinstance(ids, list) or not 1 <= len(ids) <= 50 or any(not isinstance(value, str) for value in ids) or len(set(ids)) != len(ids):
+                        raise ValueError("Seleccione entre 1 y 50 casos distintos.")
+                    with self.server.lock:
+                        batch = []
+                        for identifier in ids:
+                            folder = casos.resolve_case(root, identifier)
+                            row = casos.inspect_case(folder)
+                            if row["estado"] == "incompleto":
+                                return self.error(422, "caso_incompleto", identifier + ": " + row["motivo"] + " No se ha encolado ningún caso.")
+                            saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
+                            batch.append((folder, tuple(casos.option_args(saved))))
+                        jobs = self.server.jobs.add_batch(batch, preferences["paralelo"])
+                    return self.send_json({"trabajos": jobs}, 202)
                 if self.command == "POST" and segments[2:] == ["resumir-rdsr"]:
                     return self.send_json(casos.rdsr_summary(casos.decode_report(
                         self.read_json(32 * 1024 * 1024).get("rdsr"))))
@@ -272,8 +290,7 @@ class Handler(BaseHTTPRequestHandler):
                                 if row["estado"] == "incompleto":
                                     return self.error(422, "caso_incompleto", row["motivo"])
                                 saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
-                                options = casos.option_args({key: saved[key] for key in
-                                                            ("dispersion_fuera_campo", "rapido", "visor", "informe") if key in saved})
+                                options = casos.option_args(saved)
                                 job = self.server.jobs.add(folder, preferences["paralelo"], kind=action, options=options)
                             return self.send_json({"trabajo": job}, 202)
                         if (self.command, action) in {("PUT", "datos"), ("PUT", "opciones"), ("PUT", "mesa"), ("POST", "ficheros")}:

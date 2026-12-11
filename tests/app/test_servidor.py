@@ -303,3 +303,25 @@ def test_report_option_validation_and_calculation_command(app, tmp_path):
     assert "--sin-informe" in option_args({"informe": False})
     with pytest.raises(ValueError):
         option_args({"informe": "false"})
+
+
+def test_batch_route_preflight_and_saved_options(app, tmp_path, monkeypatch):
+    from dermadose.app.servicios import casos
+    app.preferences.update({'carpeta_casos': str(tmp_path)})
+    for name in ('uno', 'dos'):
+        (tmp_path / name).mkdir()
+    (tmp_path / 'uno' / '_dermadose_app.json').write_text('{"informe":false,"rapido":true}')
+    (tmp_path / 'dos' / '_dermadose_app.json').write_text('{"informe":true,"rapido":false}')
+    headers = {'Content-Type': 'application/json', 'X-DermaDose': '1'}
+    captured = []
+    monkeypatch.setattr(app.jobs, 'add_batch', lambda batch, parallel: captured.extend(batch) or [])
+    monkeypatch.setattr(casos, 'inspect_case', lambda folder: {'estado':'incompleto' if folder.name == 'dos' else 'listo', 'motivo':'Falta RDSR'})
+    body = json.dumps({'ids': ['uno','dos']})
+    assert request(app, 'POST', '/api/casos/calcular-lote', body, headers)[0] == 422
+    assert captured == []
+    monkeypatch.setattr(casos, 'inspect_case', lambda folder: {'estado':'listo'})
+    assert request(app, 'POST', '/api/casos/calcular-lote', body, headers)[0] == 202
+    assert '--sin-informe' in captured[0][1] and '--rapido' in captured[0][1]
+    assert '--informe' in captured[1][1] and '--rapido' not in captured[1][1]
+    for ids in ([], ['uno','uno'], ['..'], [4]):
+        assert request(app, 'POST', '/api/casos/calcular-lote', json.dumps({'ids':ids}), headers)[0] in (400,403)

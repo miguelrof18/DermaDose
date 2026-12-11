@@ -143,3 +143,40 @@ def test_template_import_rename_and_trash(app, tmp_path):
             assert list((tmp_path / "_perfiles" / "_papelera").glob("*.json"))
         finally:
             browser.close()
+
+@pytest.mark.interfaz
+def test_case_profile_visibility_and_comparison(app, tmp_path):
+    source = perfiles.path_for(tmp_path, 'distribuido/azurion_hemodinamica_1.json')
+    case = tmp_path / 'caso_sintetico'
+    case.mkdir()
+    (case / 'equipo.json').write_bytes(source.read_bytes())
+    app.preferences.update({'carpeta_casos': str(tmp_path)})
+    with pw.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, executable_path=os.getenv('DERMADOSE_TEST_CHROME'))
+        try:
+            page = browser.new_page(viewport={'width': 1440, 'height': 1100})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{app.server_port}/#/perfiles')
+            row = page.locator('#profile-rows tr').filter(has_text='Caso: caso_sintetico')
+            pw.expect(row).to_have_count(1)
+            row.get_by_role('button', name='Consultar', exact=True).click()
+            pw.expect(page.get_by_role('button', name='Guardar perfil', exact=True)).to_be_disabled()
+            page.get_by_role('button', name='Volver a perfiles', exact=True).click()
+            row.get_by_role('button', name='Comparar', exact=True).click()
+            page.get_by_label('Comparar con', exact=True).select_option('distribuido/azurion_hemodinamica_1.json')
+            page.get_by_role('button', name='Mostrar diferencias', exact=True).click()
+            pw.expect(page.locator('#case-dialog')).to_contain_text('Los perfiles tienen los mismos valores')
+            page.get_by_label('Comparar con', exact=True).select_option('distribuido/azurion_hemodinamica_1_radimetrics.json')
+            page.get_by_role('button', name='Mostrar diferencias', exact=True).click()
+            pw.expect(page.locator('#case-dialog table')).to_be_visible()
+            pw.expect(page.locator('#case-dialog table')).to_contain_text('Origen:')
+
+            if os.getenv('DERMADOSE_CAPTURAS'):
+                capture = Path(os.environ['DERMADOSE_CAPTURAS']); capture.mkdir(parents=True, exist_ok=True)
+                page.locator('#folder').evaluate("el => { el.textContent = 'Carpeta de casos sintéticos'; }")
+                page.screenshot(path=str(capture / 'comparacion_perfiles.png'))
+            assert not errors
+            assert (case / 'equipo.json').read_bytes() == source.read_bytes()
+        finally:
+            browser.close()

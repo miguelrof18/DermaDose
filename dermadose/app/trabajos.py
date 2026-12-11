@@ -104,6 +104,22 @@ class Jobs:
             self._schedule()
             return job.snapshot()
 
+    def add_batch(self, cases, parallel):
+        """Comprobar el lote completo antes de encolar cualquier cálculo."""
+        with self.lock:
+            folders = [folder for folder, _ in cases]
+            if self.closed or len(set(folders)) != len(folders) or any(
+                    job.estado in ACTIVE and (job.folder in folders or job.tipo == "reconstruir_base")
+                    for job in self.history.values()):
+                raise JobConflict("Hay casos del lote con un cálculo activo. No se ha encolado ningún caso.")
+            jobs = [Job(folder, options=tuple(options)) for folder, options in cases]
+            for job in jobs:
+                self.history[job.id] = job
+                self.pending.append(job)
+            self.parallel = parallel
+            self._schedule()
+            return [job.snapshot() for job in jobs]
+
     def _schedule(self):
         while self.pending and not self.closed and len(self.running) < self.parallel:
             job = self.pending.popleft()
