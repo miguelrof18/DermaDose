@@ -42,7 +42,7 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             assert page.locator("#profile-block-patient").count() == 0
             assert page.locator("#pf-geometry-source_to_detector_mm").count() == 0
             assert page.locator("#pf-geometry-source_to_isocenter_mm").count() == 0
-            assert page.locator("#profile-block-geometry img").evaluate("img => img.complete && img.naturalWidth > 0")
+            assert page.locator("#profile-block-geometry img").evaluate("async img => { await img.decode(); return img.naturalWidth; }") > 0
             page.get_by_label("Recorrido vertical positivo de la mesa", exact=True).select_option("down")
             pw.expect(page.get_by_role("button", name="Guardar perfil", exact=True)).to_be_enabled(timeout=10000)
             page.get_by_role("button", name="Guardar perfil", exact=True).click()

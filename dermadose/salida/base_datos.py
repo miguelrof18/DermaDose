@@ -25,6 +25,7 @@ import argparse
 import csv
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -210,7 +211,7 @@ def registrar_caso(ruta: Path, base: Path | None = None) -> Path:
     base = Path(base) if base else ruta_base(carpeta)
     fila, eventos, hda = resumen_caso(resultados)
     escribir_json(resultados/"resumen.json", fila)
-    with _conectar(base) as con:
+    with closing(_conectar(base)) as con, con:
         con.execute("DELETE FROM casos WHERE caso_id = ?", (caso_id,))
         con.execute(f"INSERT INTO casos ({', '.join(fila)}) VALUES ({', '.join('?'*len(fila))})", list(fila.values()))
         if eventos:
