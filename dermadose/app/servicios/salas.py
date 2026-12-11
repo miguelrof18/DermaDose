@@ -1,0 +1,632 @@
+"""Registro de salas e importaciones con cola persistente en la carpeta de trabajo."""
+
+from collections import Counter
+from contextlib import contextmanager
+from datetime import date
+from hashlib import sha256
+import json
+import logging
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+from tempfile import TemporaryDirectory
+from threading import Event, RLock, Thread
+from time import monotonic
+from uuid import uuid4
+
+from pydicom import dcmread
+from pydicom.errors import InvalidDicomError
+from pydicom.uid import XRayRadiationDoseSRStorage
+
+from dermadose.entrada.rdsr import concept, descendants
+from ..config_app import absolute_folder
+from ..trabajos import JobConflict
+from . import casos
+
+
+LOG = logging.getLogger(__name__)
+MARKER = "_dermadose_sala.json"
+RETRYABLE = {"error", "interrumpido", "cancelado"}
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS salas (
+    id TEXT PRIMARY KEY, nombre TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    archivada INTEGER NOT NULL DEFAULT 0, pausada INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS versiones (
+    id TEXT PRIMARY KEY, sala TEXT NOT NULL REFERENCES salas(id),
+    desde TEXT NOT NULL, perfil TEXT NOT NULL, serie TEXT NOT NULL,
+    estacion TEXT NOT NULL, opciones TEXT NOT NULL, sha256 TEXT NOT NULL,
+    UNIQUE(sala, desde)
+);
+CREATE TABLE IF NOT EXISTS procedimientos (
+    id TEXT PRIMARY KEY, sala TEXT NOT NULL REFERENCES salas(id),
+    version TEXT REFERENCES versiones(id), estado TEXT NOT NULL,
+    mensaje TEXT NOT NULL, ruta TEXT NOT NULL, sha256 TEXT,
+    uid TEXT, estudio TEXT, fecha TEXT, descripcion TEXT NOT NULL,
+    n_eventos INTEGER NOT NULL, intento INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS procedimientos_sala ON procedimientos(sala, estado);
+CREATE INDEX IF NOT EXISTS procedimientos_uid ON procedimientos(uid);
+CREATE INDEX IF NOT EXISTS procedimientos_estudio ON procedimientos(estudio);
+CREATE TABLE IF NOT EXISTS eventos (
+    uid TEXT PRIMARY KEY, procedimiento TEXT NOT NULL REFERENCES procedimientos(id)
+);
+CREATE TABLE IF NOT EXISTS intentos (
+    procedimiento TEXT NOT NULL REFERENCES procedimientos(id),
+    numero INTEGER NOT NULL, trabajo TEXT, estado TEXT NOT NULL, mensaje TEXT,
+    PRIMARY KEY(procedimiento, numero)
+);
+"""
+
+
+def room_area(root):
+    path = Path(root).resolve() / "_salas"
+    if path.resolve() != path or path.is_symlink():
+        raise PermissionError("La carpeta de salas debe estar dentro de la carpeta de trabajo.")
+    return path
+
+
+def file_hash(path):
+    with path.open("rb") as stream:
+        return sha256_stream(stream)
+
+
+def sha256_stream(stream):
+    digest = sha256()
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(block)
+    return digest.hexdigest()
+
+
+def read_report(path):
+    """Leer la identidad y los eventos sin cargar imágenes ni exponer datos del paciente."""
+    data = dcmread(path, stop_before_pixels=True)
+    if data.get("SOPClassUID") != XRayRadiationDoseSRStorage:
+        return None
+    nodes = list(descendants(data))
+    codes = {}
+    for item in nodes:
+        key = concept(item)
+        if key and key[0] == "DCM":
+            codes.setdefault(key[1], []).append(item)
+    serials = {str(item.get("TextValue", "")).strip() for item in codes.get("121016", [])}
+    stations = {str(item.get("TextValue", "")).strip() for item in codes.get("121013", [])}
+    serials.discard("")
+    stations.discard("")
+    if not serials and data.get("DeviceSerialNumber"):
+        serials.add(str(data.DeviceSerialNumber).strip())
+    if not stations and data.get("StationName"):
+        stations.add(str(data.StationName).strip())
+
+    timestamps = sorted(str(item.get("DateTime", ""))[:8] for item in codes.get("111526", [])
+                        if len(str(item.get("DateTime", ""))) >= 8)
+    raw_date = timestamps[0] if timestamps else str(data.get("StudyDate") or data.get("ContentDate") or "")
+    try:
+        if len(raw_date) != 8 or not raw_date.isdecimal():
+            raise ValueError
+        day = date(int(raw_date[:4]), int(raw_date[4:6]), int(raw_date[6:])).isoformat()
+    except ValueError:
+        day = None
+    events = {str(item.get("UID", "")) for item in codes.get("113769", []) if item.get("UID")}
+    return {
+        "uid": str(data.get("SOPInstanceUID") or "") or None,
+        "estudio": str(data.get("StudyInstanceUID") or "") or None,
+        "fecha": day, "descripcion": str(data.get("StudyDescription") or data.get("ProtocolName") or ""),
+        "eventos": sorted(events), "n_eventos": len(codes.get("113706", [])),
+        "series": serials, "estaciones": stations,
+        "dispositivos": {str(item.UID) for item in codes.get("121012", []) if item.get("UID")},
+    }
+
+
+def identify(report, versions, confirmed):
+    if not report["uid"]:
+        return None, "El informe no trae un identificador de documento DICOM."
+    if not report["fecha"]:
+        return None, "Falta una fecha válida para seleccionar la configuración de sala."
+    version = next((v for v in versions if v["desde"] <= report["fecha"]), None)
+    if not version:
+        return None, "No hay una configuración de sala vigente para la fecha del procedimiento."
+    if not report["n_eventos"]:
+        return version["id"], "El informe no contiene eventos de irradiación."
+    if len(report["series"]) > 1 or len(report["estaciones"]) > 1 or len(report["dispositivos"]) > 1:
+        return version["id"], "El informe identifica varios equipos o estaciones."
+    matched = False
+    for field, values in (("serie", report["series"]), ("estacion", report["estaciones"])):
+        expected = version[field].casefold()
+        if expected and values:
+            if expected not in {value.casefold() for value in values}:
+                return version["id"], "La identificación del equipo no coincide con la configuración de sala."
+            matched = True
+    if not matched and not confirmed:
+        return version["id"], "No se pudo verificar el equipo. Confirma la procedencia de la exportación para importarlo."
+    return version["id"], ""
+
+
+class Rooms:
+    def __init__(self, server):
+        self.server = server
+        self.lock = RLock()
+        self.roots = {}
+        self.previews = {}
+        self.wake = Event()
+        self.stopping = Event()
+        self.active = None
+        self.thread = Thread(target=self._worker, name="dermadose-salas", daemon=True)
+        self.thread.start()
+
+    @contextmanager
+    def connect(self, root):
+        home = room_area(root)
+        home.mkdir(exist_ok=True)
+        db = home / "salas.sqlite"
+        if db.resolve() != db or db.is_symlink():
+            raise PermissionError("El registro de salas debe estar dentro de la carpeta de trabajo.")
+        con = sqlite3.connect(db, timeout=15)
+        try:
+            con.row_factory = sqlite3.Row
+            con.execute("PRAGMA foreign_keys=ON")
+            # Las conexiones frecuentes de consulta no vuelven a ejecutar DDL.
+            if not con.execute("PRAGMA user_version").fetchone()[0]:
+                con.executescript(SCHEMA + "PRAGMA user_version=1;")
+            with con:
+                yield con
+        finally:
+            con.close()
+
+    def activate(self, root):
+        root = Path(root).resolve()
+        with self.lock:
+            if root in self.roots:
+                return
+            home = room_area(root)
+            home.mkdir(exist_ok=True)
+            lease_path = home / "cola.lock"
+            if lease_path.resolve() != lease_path or lease_path.is_symlink():
+                raise PermissionError("El bloqueo de salas debe estar dentro de la carpeta de trabajo.")
+            lease = lease_path.open("a+b")
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    lease.seek(0)
+                    msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                lease.close()
+                raise JobConflict("Otra instancia de DermaDose tiene abierta la cola de esta carpeta.") from exc
+            try:
+                with self.connect(root) as con:
+                    con.execute("UPDATE intentos SET estado='interrumpido' WHERE estado='calculando'")
+                    con.execute("""UPDATE procedimientos SET estado='interrumpido',
+                                mensaje='El programa se cerró durante el cálculo. Puedes reintentarlo.'
+                                WHERE estado='calculando'""")
+            except Exception:
+                lease.close()
+                raise
+            self.roots[root] = lease
+            self.wake.set()
+
+    @staticmethod
+    def room(con, identifier):
+        row = con.execute("SELECT * FROM salas WHERE id=?", (identifier,)).fetchone()
+        if not row:
+            raise FileNotFoundError("Sala no encontrada.")
+        return dict(row)
+
+    @staticmethod
+    def versions(con, identifier):
+        return [dict(row) for row in con.execute(
+            "SELECT * FROM versiones WHERE sala=? ORDER BY desde DESC", (identifier,))]
+
+    def list(self, root):
+        with self.lock, self.connect(root) as con:
+            rows = con.execute("""SELECT s.*, v.perfil, COUNT(p.id) AS procedimientos,
+                COUNT(CASE WHEN p.estado='terminado' THEN 1 END) AS calculados
+                FROM salas s LEFT JOIN versiones v ON v.id=(SELECT id FROM versiones
+                    WHERE sala=s.id AND desde<=? ORDER BY desde DESC LIMIT 1)
+                LEFT JOIN procedimientos p ON p.sala=s.id GROUP BY s.id ORDER BY s.archivada, s.nombre""",
+                (date.today().isoformat(),))
+            return [dict(r) for r in rows]
+
+    def detail(self, root, identifier, page=1, state="", since="", until=""):
+        if since:
+            since = date.fromisoformat(since).isoformat()
+        if until:
+            until = date.fromisoformat(until).isoformat()
+        if since and until and since > until:
+            raise ValueError("La fecha inicial debe ser anterior o igual a la final.")
+        with self.lock, self.connect(root) as con:
+            room = self.room(con, identifier)
+            versions = self.versions(con, identifier)
+            for version in versions:
+                version["opciones"] = json.loads(version["opciones"])
+            counts = {row[0]: row[1] for row in con.execute(
+                "SELECT estado, count(*) FROM procedimientos WHERE sala=? GROUP BY estado", (identifier,))}
+            filtered = con.execute("""SELECT count(*) FROM procedimientos
+                WHERE sala=? AND (?='' OR estado=?) AND (?='' OR fecha>=?) AND (?='' OR fecha<=?)""",
+                (identifier, state, state, since, since, until, until)).fetchone()[0]
+            rows = con.execute("""SELECT p.id, p.estado, p.mensaje, p.fecha, p.descripcion, p.intento,
+                v.perfil, v.desde, p.ruta FROM procedimientos p LEFT JOIN versiones v ON p.version=v.id
+                WHERE p.sala=? AND (?='' OR p.estado=?) AND (?='' OR p.fecha>=?) AND (?='' OR p.fecha<=?)
+                ORDER BY p.fecha DESC, p.rowid DESC LIMIT 50 OFFSET ?""",
+                (identifier, state, state, since, since, until, until, (page - 1) * 50))
+            procedures = []
+            for row in rows:
+                item = dict(row)
+                source = item.pop("ruta")
+                if item["estado"] in {"revisar", "error", "interrumpido"}:
+                    item["archivo"] = Path(source).name
+                procedures.append(item)
+            return {**room, "versiones": versions, "recuentos": counts, "procedimientos": procedures, "total_filtrado": filtered}
+
+    def save(self, root, data, identifier=None):
+        with self.lock, self.connect(root) as con:
+            name = data.get("nombre")
+            if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+                raise ValueError("Indica un nombre de sala de hasta 120 caracteres.")
+            name = name.strip()
+            if con.execute("SELECT 1 FROM salas WHERE nombre=? AND id<>?", (name, identifier or "")).fetchone():
+                raise JobConflict("Ya hay una sala con ese nombre.")
+            config = data.get("configuracion")
+            if identifier:
+                if self.room(con, identifier)["archivada"]:
+                    raise JobConflict("Reactiva la sala antes de editarla.")
+                con.execute("UPDATE salas SET nombre=? WHERE id=?", (name, identifier))
+            else:
+                identifier = uuid4().hex
+                con.execute("INSERT INTO salas(id,nombre) VALUES (?,?)", (identifier, name))
+                if config is None:
+                    raise ValueError("Selecciona el perfil y las opciones de la sala.")
+            if config is not None:
+                self._save_version(root, con, identifier, config)
+            return {"id": identifier}
+
+    def _save_version(self, root, con, identifier, config):
+        if not isinstance(config, dict):
+            raise ValueError("La configuración de sala debe ser un objeto.")
+        since = date.fromisoformat(config.get("desde", "")).isoformat()
+        if con.execute("SELECT 1 FROM versiones WHERE sala=? AND desde=?", (identifier, since)).fetchone():
+            raise JobConflict("Ya hay una versión con esa fecha. Elige otra fecha de vigencia.")
+        opts = config.get("opciones", {})
+        casos.option_args(opts)
+        key = config.get("perfil")
+        source = casos.profile_source(key, root)
+        serial, station = (config.get(field, "") for field in ("serie", "estacion"))
+        if any(not isinstance(v, str) or len(v) > 160 for v in (serial, station)):
+            raise ValueError("Revisa los identificadores del equipo.")
+        vid = uuid4().hex
+        home = room_area(root)
+        with TemporaryDirectory(prefix=".version-", dir=home) as pending:
+            stage = Path(pending) / "perfil"
+            stage.mkdir()
+            raw = casos.independent_profile(source, stage)
+            (stage / "equipo.json").write_bytes(raw)
+            con.execute("INSERT INTO versiones VALUES (?,?,?,?,?,?,?,?)",
+                        (vid, identifier, since, key, serial.strip(), station.strip(), json.dumps(opts), sha256(raw).hexdigest()))
+            stage.rename(home / vid)
+
+    def set_state(self, root, identifier, action):
+        with self.lock, self.connect(root) as con:
+            room = self.room(con, identifier)
+            live = con.execute("""SELECT 1 FROM procedimientos WHERE sala=?
+                              AND estado IN ('pendiente','calculando') LIMIT 1""", (identifier,)).fetchone()
+            if action == "eliminar":
+                if live:
+                    raise JobConflict("Pausa la sala y cancela sus procedimientos pendientes antes de archivarla.")
+                has_cases = con.execute("SELECT 1 FROM procedimientos WHERE sala=?", (identifier,)).fetchone()
+                if has_cases:
+                    con.execute("UPDATE salas SET archivada=1 WHERE id=?", (identifier,))
+                    return {"archivada": True}
+                con.execute("DELETE FROM versiones WHERE sala=?", (identifier,))
+                con.execute("DELETE FROM salas WHERE id=?", (identifier,))
+                return {"archivada": False}
+            if action == "reactivar":
+                con.execute("UPDATE salas SET archivada=0 WHERE id=?", (identifier,))
+            elif action in {"pausar", "reanudar"}:
+                if room["archivada"]:
+                    raise JobConflict("Reactiva la sala antes de usar la cola.")
+                con.execute("UPDATE salas SET pausada=? WHERE id=?", (int(action == "pausar"), identifier))
+            elif action == "cancelar-pendientes":
+                con.execute("""UPDATE procedimientos SET estado='cancelado', mensaje='Cancelado antes de empezar.'
+                               WHERE sala=? AND estado='pendiente'""", (identifier,))
+            self.wake.set()
+            return {}
+
+    @staticmethod
+    def duplicate(con, report):
+        if report["uid"]:
+            existing = con.execute("""SELECT sha256 FROM procedimientos WHERE uid=?
+                AND estado NOT IN ('revisar','resuelto') LIMIT 1""", (report["uid"],)).fetchone()
+            if existing:
+                return ("duplicado", "Ese informe ya está registrado.") if existing[0] == report["sha256"] else (
+                    "revisar", "Hay otro informe con el mismo UID y contenido distinto.")
+        for event in report["eventos"]:
+            if con.execute("SELECT 1 FROM eventos WHERE uid=?", (event,)).fetchone():
+                return "revisar", "El informe comparte eventos con un procedimiento ya registrado."
+        if report["estudio"] and con.execute("""SELECT 1 FROM procedimientos p WHERE estudio=?
+                AND estado NOT IN ('revisar','resuelto') AND (?=0 OR p.n_eventos<>(SELECT count(*) FROM eventos WHERE procedimiento=p.id))
+                LIMIT 1""", (report["estudio"], int(len(report["eventos"]) == report["n_eventos"]))).fetchone():
+            return "revisar", "Hay otro informe del mismo estudio. Comprueba si es una revisión o un procedimiento distinto."
+        return None, ""
+
+    def preview(self, root, identifier, data):
+        directory = absolute_folder(data.get("ruta"))
+        confirmed = data.get("confirmar_procedencia", False)
+        if type(confirmed) is not bool:
+            raise ValueError("La confirmación de procedencia debe ser una casilla.")
+        with self.lock, self.connect(root) as con:
+            if self.room(con, identifier)["archivada"]:
+                raise JobConflict("Reactiva la sala antes de importar.")
+            versions = self.versions(con, identifier)
+        records, skipped = [], 0
+        for path in directory.rglob("*"):
+            if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory):
+                continue
+            try:
+                # Detectar informes modificados durante la lectura de la vista previa.
+                before = path.stat()
+                report = read_report(path)
+                if report is None:
+                    skipped += 1
+                    continue
+                digest = file_hash(path)
+                after = path.stat()
+                if (before.st_mtime_ns, before.st_size) != (after.st_mtime_ns, after.st_size):
+                    raise OSError("Archivo modificado durante la lectura.")
+            except InvalidDicomError:
+                if path.suffix.lower() not in {".dcm", ".dicom"}:
+                    skipped += 1
+                    continue
+                report, digest = None, None
+            except (OSError, ValueError, TypeError, EOFError):
+                report, digest = None, None
+            if report:
+                version, message = identify(report, versions, confirmed)
+                entry = {**report, "version": version, "mensaje": message}
+            else:
+                entry = {"uid": None, "estudio": None, "fecha": None, "descripcion": "", "eventos": [],
+                         "n_eventos": 0, "version": None, "mensaje": "No se pudo leer el archivo como RDSR."}
+            records.append({**entry, "ruta": str(path), "sha256": digest})
+        with self.lock, self.connect(root) as con:
+            counts = Counter()
+            issue_rows = []
+            uid_groups, event_groups, study_groups = {}, {}, {}
+            for item in records:
+                if item["uid"]:
+                    uid_groups.setdefault(item["uid"], []).append(item)
+                if item["estudio"]:
+                    study_groups.setdefault(item["estudio"], []).append(item)
+                for event in item["eventos"]:
+                    event_groups.setdefault(event, set()).add(item["uid"])
+            same_export = set()
+            for item in records:
+                status, message = self.duplicate(con, item)
+                if status is None and item["uid"]:
+                    peers = uid_groups[item["uid"]]
+                    study = study_groups.get(item["estudio"], [])
+                    conflict = (len({peer["sha256"] for peer in peers}) > 1
+                                or any(len(event_groups[event]) > 1 for event in item["eventos"])
+                                or (len({peer["uid"] for peer in study}) > 1
+                                    and any(len(peer["eventos"]) != peer["n_eventos"] or not peer["eventos"] for peer in study)))
+                    if conflict:
+                        status, message = "revisar", "El lote contiene informes en conflicto o eventos que pueden solaparse."
+                    elif item["uid"] in same_export:
+                        status, message = "duplicado", "Hay otra copia del mismo informe en el lote."
+                    if not item["mensaje"]:
+                        same_export.add(item["uid"])
+                item["estado"] = status or ("revisar" if item["mensaje"] else "pendiente")
+                item["mensaje"] = message or item["mensaje"]
+                counts[item["estado"]] += 1
+                if item["estado"] == "revisar" and len(issue_rows) < 10:
+                    issue_rows.append({"archivo": Path(item["ruta"]).name, "mensaje": item["mensaje"]})
+            now = monotonic()
+            self.previews = {key: value for key, value in self.previews.items() if now - value[0] < 1800}
+            if len(self.previews) >= 8:
+                self.previews.pop(next(iter(self.previews)))
+            token = uuid4().hex
+            self.previews[token] = (now, Path(root).resolve(), identifier, [v["id"] for v in versions], records)
+            return {"token": token, "recuentos": dict(counts), "omitidos": skipped, "incidencias": issue_rows}
+
+    @staticmethod
+    def _incoming_path(root, case_id):
+        incoming = room_area(root) / "entradas"
+        if incoming.resolve() != incoming or incoming.is_symlink():
+            raise PermissionError("La carpeta de entradas debe estar bajo el área de salas.")
+        incoming.mkdir(exist_ok=True)
+        path = incoming / (case_id + ".dcm")
+        if path.resolve() != path or path.is_symlink():
+            raise PermissionError("La entrada del procedimiento no es segura.")
+        return path
+
+    def enqueue(self, root, identifier, token):
+        if not isinstance(token, str):
+            raise ValueError("Prepara una vista previa antes de importar.")
+        counts = Counter()
+        with self.lock:
+            with self.connect(root) as con:
+                if self.room(con, identifier)["archivada"]:
+                    raise JobConflict("Reactiva la sala antes de importar.")
+                preview = self.previews.get(token)
+                if not preview or preview[1:3] != (Path(root).resolve(), identifier) or monotonic() - preview[0] >= 1800:
+                    raise ValueError("La vista previa ha caducado. Vuelve a revisar la carpeta.")
+                if preview[3] != [v["id"] for v in self.versions(con, identifier)]:
+                    raise JobConflict("La configuración de sala cambió. Vuelve a revisar la carpeta.")
+                for item in preview[4]:
+                    state, message = self.duplicate(con, item)
+                    state, message = state or item["estado"], message or item["mensaje"]
+                    if state == "duplicado":
+                        counts[state] += 1
+                        continue
+                    already_review = state == "revisar" and con.execute("""SELECT 1 FROM procedimientos WHERE sala=?
+                        AND estado='revisar' AND ruta=? AND sha256 IS ? AND mensaje=?""",
+                        (identifier, item["ruta"], item["sha256"], message)).fetchone()
+                    if already_review:
+                        counts["duplicado"] += 1
+                        continue
+                    case_id = uuid4().hex
+                    if state == "pendiente":
+                        source = self._incoming_path(root, case_id)
+                        try:
+                            with Path(item["ruta"]).open("rb") as original, source.open("xb") as copy:
+                                shutil.copyfileobj(original, copy)
+                            if file_hash(source) != item["sha256"]:
+                                raise ValueError("El informe cambió después de la vista previa.")
+                        except (OSError, ValueError):
+                            source.unlink(missing_ok=True)
+                            state, message = "revisar", "No se pudo conservar el RDSR. Revisa la exportación y vuelve a importarlo."
+                    con.execute("""INSERT INTO procedimientos
+                        (id,sala,version,estado,mensaje,ruta,sha256,uid,estudio,fecha,descripcion,n_eventos)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (case_id, identifier, item["version"], state, message, item["ruta"], item["sha256"], item["uid"],
+                         item["estudio"], item["fecha"], item["descripcion"], item["n_eventos"]))
+                    if state == "pendiente":
+                        con.execute("""UPDATE procedimientos SET estado='resuelto',
+                                    mensaje='Se importó el informe tras revisar la exportación.'
+                                    WHERE sala=? AND ruta=? AND estado='revisar'""", (identifier, item["ruta"]))
+                        con.executemany("INSERT INTO eventos VALUES (?,?)", [(event, case_id) for event in item["eventos"]])
+                    counts[state] += 1
+            self.previews.pop(token, None)
+        self.wake.set()
+        return dict(counts)
+
+    def retry(self, root, identifier, case_id):
+        with self.lock, self.connect(root) as con:
+            if self.room(con, identifier)["archivada"]:
+                raise JobConflict("Reactiva la sala antes de reintentar.")
+            item = con.execute("SELECT estado FROM procedimientos WHERE id=? AND sala=?", (case_id, identifier)).fetchone()
+            if not item or item[0] not in RETRYABLE:
+                raise ValueError("Solo se pueden reintentar cálculos fallidos, interrumpidos o cancelados.")
+            con.execute("UPDATE procedimientos SET estado='pendiente',mensaje='' WHERE id=?", (case_id,))
+        self.wake.set()
+
+    def cancel(self, root, identifier, case_id):
+        with self.lock, self.connect(root) as con:
+            item = con.execute("SELECT estado FROM procedimientos WHERE id=? AND sala=?", (case_id, identifier)).fetchone()
+            if not item:
+                raise FileNotFoundError("Procedimiento no encontrado.")
+            if item[0] == "pendiente":
+                con.execute("UPDATE procedimientos SET estado='cancelado',mensaje='Cancelado antes de empezar.' WHERE id=?", (case_id,))
+            elif self.active and self.active[:3] == (Path(root).resolve(), identifier, case_id):
+                self.server.jobs.cancel(self.active[3])
+            else:
+                raise JobConflict("El procedimiento no se está ejecutando o todavía está preparando sus archivos.")
+
+    def _claim(self):
+        if any(job["tipo"] == "reconstruir_base" and job["estado"] in {"en_cola", "ejecutando"}
+               for job in self.server.jobs.list()):
+            return None
+        for root in sorted(self.roots):
+            with self.connect(root) as con:
+                row = con.execute("""SELECT p.*, v.opciones, v.sha256 AS perfil_sha256, s.nombre
+                    FROM procedimientos p JOIN versiones v ON p.version=v.id JOIN salas s ON p.sala=s.id
+                    WHERE p.estado='pendiente' AND s.pausada=0 AND s.archivada=0 ORDER BY p.rowid LIMIT 1""").fetchone()
+                if row:
+                    item = dict(row)
+                    item["intento"] += 1
+                    con.execute("UPDATE procedimientos SET estado='calculando',intento=? WHERE id=?",
+                                (item["intento"], item["id"]))
+                    con.execute("INSERT INTO intentos VALUES (?,?,NULL,'calculando',NULL)", (item["id"], item["intento"]))
+                    return root, item
+        return None
+
+    def _materialize(self, root, item):
+        target = root / ("sala-" + item["id"])
+        if target.resolve() != target or target.is_symlink():
+            raise PermissionError("La carpeta del procedimiento no es segura.")
+        if target.exists():
+            marker = casos.read_object(casos.case_file(target, MARKER))
+            if marker.get("procedimiento") != item["id"]:
+                raise JobConflict("Ya existe una carpeta con el identificador de este procedimiento.")
+            return target
+        home = room_area(root)
+        source = home / item["version"] / "equipo.json"
+        if source.resolve() != source or file_hash(source) != item["perfil_sha256"]:
+            raise ValueError("La copia del perfil de sala ya no coincide con la versión registrada.")
+        with TemporaryDirectory(prefix=".importar-", dir=home) as temporary:
+            stage = Path(temporary) / "caso"
+            stage.mkdir()
+            rdsr = stage / "rdsr.dcm"
+            retained = self._incoming_path(root, item["id"])
+            shutil.copyfile(retained, rdsr)
+            if file_hash(rdsr) != item["sha256"]:
+                raise ValueError("El archivo de la exportación cambió después de la vista previa.")
+            (stage / "equipo.json").write_bytes(casos.independent_profile(source, stage))
+            casos.write_object(stage / MARKER, {"sala": item["sala"], "procedimiento": item["id"], "version": item["version"]})
+            casos.write_object(stage / "_dermadose_app.json", json.loads(item["opciones"]))
+            casos.write_object(stage / "datos_informe.json", {"sala": item["nombre"]})
+            stage.rename(target)
+        try:
+            retained.unlink(missing_ok=True)
+        except OSError:
+            LOG.warning("No se pudo retirar una copia temporal de entrada de salas.")
+        return target
+
+    def _finish(self, root, item, state, message=""):
+        with self.lock, self.connect(root) as con:
+            con.execute("UPDATE procedimientos SET estado=?,mensaje=? WHERE id=?", (state, message, item["id"]))
+            con.execute("UPDATE intentos SET estado=?,mensaje=? WHERE procedimiento=? AND numero=?",
+                        (state, message, item["id"], item["intento"]))
+            self.active = None
+
+    def _run(self, root, item):
+        try:
+            if self.stopping.is_set():
+                self._finish(root, item, "interrumpido")
+                return
+            folder = self._materialize(root, item)
+            with self.lock:
+                if self.stopping.is_set():
+                    self._finish(root, item, "interrumpido")
+                    return
+                try:
+                    job = self.server.jobs.add(folder, self.server.effective_preferences()["paralelo"],
+                                               options=casos.option_args(json.loads(item["opciones"])))
+                except JobConflict:
+                    self._finish(root, item, "pendiente")
+                    return
+                self.active = (root, item["sala"], item["id"], job["id"])
+                with self.connect(root) as con:
+                    con.execute("UPDATE intentos SET trabajo=? WHERE procedimiento=? AND numero=?",
+                                (job["id"], item["id"], item["intento"]))
+            result = self.server.jobs.wait(job["id"])
+        except OSError as exc:
+            message = "No se pudo preparar el caso. Comprueba que la exportación, el perfil y el espacio en disco están disponibles."
+            if exc.errno == 28 or getattr(exc, "winerror", None) == 112:
+                with self.lock, self.connect(root) as con:
+                    con.execute("UPDATE salas SET pausada=1 WHERE id=?", (item["sala"],))
+                message = "Falta espacio en disco. La cola de esta sala está pausada."
+            self._finish(root, item, "error", message)
+        except (ValueError, KeyError) as exc:
+            self._finish(root, item, "error", str(exc))
+        else:
+            state = "interrumpido" if self.stopping.is_set() and result["estado"] != "terminado" else result["estado"]
+            self._finish(root, item, state, result["error"] or result["fase"])
+
+    def _worker(self):
+        while not self.stopping.is_set():
+            try:
+                with self.lock:
+                    picked = self._claim()
+                if picked:
+                    self._run(*picked)
+                    if self.stopping.wait(.1):
+                        return
+                    continue
+            except Exception:
+                LOG.exception("Error del gestor de salas")
+            self.wake.wait(1)
+            self.wake.clear()
+
+    def join(self):
+        self.thread.join()
+        for lease in self.roots.values():
+            lease.close()
+        self.roots.clear()
+
+    def stop(self):
+        self.stopping.set()
+        self.wake.set()

@@ -186,3 +186,18 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
 }
 #recent-folder-list { list-style: none; padding: 0; display: grid; gap: .35rem; }
 #recent-folder-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+#rooms-message:empty { display: none; }
+#rooms-panel .toolbar { align-items: center; margin-bottom: .85rem; }
+#rooms-panel .results-scroll { margin-bottom: 1rem; }
+#rooms-panel summary { cursor: pointer; margin-bottom: .65rem; }
+.room-import { display: grid; gap: .75rem; }
+.room-import label { display: grid; gap: .35rem; }
+.room-import label:has(input[type=checkbox]) { display: flex; align-items: start; gap: .5rem; }
+.room-directories:not([hidden]) { display: grid; gap: .35rem; max-height: 15rem; overflow: auto; }
+.room-directories button { text-align: left; }
+
+#profile-form figure { margin: .5rem 0 1rem; }
+#profile-form figure img { display: block; width: min(100%, 38rem); border-radius: 8px; }
+#profile-form figcaption { margin-top: .5rem; color: #a9b9cd; }
+.geometry-conventions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.geometry-conventions select { width: 100%; }

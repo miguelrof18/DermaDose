@@ -284,7 +284,7 @@ def list_profiles(root):
     result = []
     sources = [("distribuido", BUILTIN_PROFILES.resolve()), ("biblioteca", library(root))]
     for folder in sorted(Path(root).resolve().iterdir()):
-        if folder.is_dir() and not folder.is_symlink() and not folder.name.startswith((".", "_")) and folder.name not in {"resultados", "acumulados"}:
+        if folder.is_dir() and not folder.is_symlink() and not folder.name.startswith((".", "_")) and folder.name not in {"resultados", "acumulados"} and not (folder / "_dermadose_sala.json").is_file():
             sources.append(("caso/" + folder.name, folder))
     for location, parent in sources:
         for path in sorted(parent.glob("*.json")):

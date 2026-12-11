@@ -13,11 +13,12 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from dermadose import __version__
 from .config_app import Preferences, browse
-from .servicios import casos, resultados, perfiles, esquema_perfil
+from .servicios import casos, resultados, perfiles, esquema_perfil, salas
 from .servicios.interactivo import Sessions
 from .trabajos import ACTIVE, JobConflict, Jobs
 
-ASSETS = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
+ASSETS = {"/geometria-referencia.png": ("geometria-referencia.png", "image/png"),
+          "/salas.js": ("salas.js", "text/javascript"), "/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript"),
           "/resultados.js": ("resultados.js", "text/javascript"), "/perfiles.js": ("perfiles.js", "text/javascript")}
 LOG = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ class AppServer(ThreadingHTTPServer):
     def __init__(self, port=8765, preferences=None, folder=None, parallel=None):
         self.jobs = Jobs()
         self.sessions = Sessions()
+        self.rooms = None
         self.preferences = preferences or Preferences()
         self.overrides = {}
         self.lock = Lock()
@@ -43,9 +45,22 @@ class AppServer(ThreadingHTTPServer):
         if parallel is not None:
             self.overrides["paralelo"] = parallel
         super().__init__(("127.0.0.1", port), Handler)
+        self.rooms = salas.Rooms(self)
+        root = self.effective_preferences()["carpeta_casos"]
+        try:
+            if root and (salas.room_area(root) / "salas.sqlite").is_file():
+                self.rooms.activate(root)
+        except JobConflict:
+            LOG.warning("Otra instancia está gestionando la cola de salas.")
+        except (OSError, sqlite3.Error):
+            LOG.exception("No se pudo recuperar el registro de salas.")
 
     def server_close(self):
+        if self.rooms:
+            self.rooms.stop()
         self.jobs.close()
+        if self.rooms:
+            self.rooms.join()
         super().server_close()
 
     def effective_preferences(self):
@@ -55,6 +70,9 @@ class AppServer(ThreadingHTTPServer):
         with self.lock:
             data = self.preferences.update(changes)
             self.overrides = {key: value for key, value in self.overrides.items() if key not in changes}
+            root = data.get("carpeta_casos")
+            if "carpeta_casos" in changes and root and (salas.room_area(root) / "salas.sqlite").is_file():
+                self.rooms.activate(root)
             return {**data, **self.overrides}
 
 
@@ -252,6 +270,46 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Seleccione primero una carpeta de casos.")
                 root = resultados.database_path(preferences["carpeta_casos"]).parent
                 return self.send_json({"trabajo": self.server.jobs.add(root, preferences["paralelo"], kind="reconstruir_base")}, 202)
+            if segments[:2] == ["api", "salas"]:
+                root = self.server.effective_preferences()["carpeta_casos"]
+                if root is None:
+                    raise ValueError("Selecciona primero una carpeta de trabajo.")
+                rooms = self.server.rooms
+                rooms.activate(root)
+                if len(segments) == 2:
+                    if self.command == "GET":
+                        return self.send_json(rooms.list(root))
+                    if self.command == "POST":
+                        return self.send_json(rooms.save(root, self.read_json()), 201)
+                if len(segments) >= 3:
+                    identifier = segments[2]
+                    if len(segments) == 3:
+                        if self.command == "GET":
+                            query = parse_qs(url.query)
+                            page = int(query.get("pagina", ["1"])[0])
+                            if not 1 <= page <= 1_000_000:
+                                raise ValueError("Página fuera de rango.")
+                            return self.send_json(rooms.detail(root, identifier, page, query.get("estado", [""])[0],
+                                                               query.get("desde", [""])[0], query.get("hasta", [""])[0]))
+                        if self.command == "PUT":
+                            return self.send_json(rooms.save(root, self.read_json(), identifier))
+                        if self.command == "DELETE":
+                            return self.send_json(rooms.set_state(root, identifier, "eliminar"))
+                    if self.command == "POST" and len(segments) == 4:
+                        action = segments[3]
+                        if action == "vista-previa":
+                            return self.send_json(rooms.preview(root, identifier, self.read_json()))
+                        if action == "importar":
+                            return self.send_json(rooms.enqueue(root, identifier, self.read_json().get("token")), 202)
+                        if action in {"pausar", "reanudar", "reactivar", "cancelar-pendientes"}:
+                            return self.send_json(rooms.set_state(root, identifier, action))
+                    if self.command == "POST" and len(segments) == 5:
+                        if segments[4] == "reintentar":
+                            rooms.retry(root, identifier, segments[3])
+                            return self.send_json({}, 202)
+                        if segments[4] == "cancelar":
+                            rooms.cancel(root, identifier, segments[3])
+                            return self.send_json({})
             if segments[:2] == ["api", "casos"]:
                 preferences = self.server.effective_preferences()
                 root = preferences["carpeta_casos"]
@@ -272,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
                         batch = []
                         for identifier in ids:
                             folder = casos.resolve_case(root, identifier)
+                            if (folder / salas.MARKER).is_file():
+                                raise JobConflict("Gestiona este procedimiento desde Salas.")
                             row = casos.inspect_case(folder)
                             if row["estado"] == "incompleto":
                                 return self.error(422, "caso_incompleto", identifier + ": " + row["motivo"] + " No se ha encolado ningún caso.")
@@ -284,6 +344,8 @@ class Handler(BaseHTTPRequestHandler):
                         self.read_json(32 * 1024 * 1024).get("rdsr"))))
                 if len(segments) >= 3:
                     folder = casos.resolve_case(root, unquote(segments[2]))
+                    if self.command != "GET" and (folder / salas.MARKER).is_file():
+                        raise JobConflict("Gestiona este procedimiento desde Salas.")
                     if self.command == "GET" and len(segments) == 3:
                         return self.send_json(casos.detail(folder))
                     if len(segments) == 4:

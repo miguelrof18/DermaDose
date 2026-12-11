@@ -9,12 +9,13 @@
   <script src="/casos.js" defer></script>
   <script src="/resultados.js" defer></script>
   <script src="/perfiles.js" defer></script>
+  <script src="/salas.js" defer></script>
 </head>
 <body>
   <header>
     <a class="brand" href="#/casos">DermaDose</a>
     <nav aria-label="Secciones">
-      <a href="#/casos">Casos</a><a href="#/perfiles">Perfiles</a><a href="#/resultados">Resultados</a>
+      <a href="#/casos">Casos</a><a href="#/salas">Salas</a><a href="#/perfiles">Perfiles</a><a href="#/resultados">Resultados</a>
     </nav>
     <button id="open-folder" type="button">Cambiar carpeta</button>
   </header>
@@ -34,6 +35,10 @@
       <table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table>
       <p id="case-empty"></p>
       <section id="batch-panel" hidden aria-label="Cálculo en lote"><h2>Cálculo en lote</h2><p id="batch-status" role="status"></p><ul id="batch-jobs"></ul></section>
+    </section>
+    <section id="rooms-panel" hidden aria-label="Salas de intervencionismo">
+      <p id="rooms-message" role="status"></p>
+      <div id="rooms-content"></div>
     </section>
     <section id="results-panel" hidden aria-label="Resultados">
       <p id="results-message" role="status"></p>
@@ -81,6 +86,7 @@
         <div class="toolbar"><button id="profile-back" type="button">Volver a perfiles</button>
           <button id="profile-save" type="button" class="primary" disabled>Guardar perfil</button>
           <button id="profile-reload" type="button">Recargar del disco</button>
+          <button id="profile-duplicate" type="button">Crear copia</button>
           <a id="profile-download">Descargar JSON</a></div>
         <h2 id="profile-title"></h2><p id="profile-mode"></p>
         <p id="profile-validation-state" role="status"></p>
