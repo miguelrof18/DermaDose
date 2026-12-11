@@ -587,6 +587,13 @@ async function profileCompareDialog(left, rows) {
   });
 }
 
+async function trashLibraryProfile(record) {
+  if (!window.confirm("¿Mover este perfil a la papelera de la biblioteca?")) return false;
+  await jsonRequest("/api/perfiles/" + encodeURIComponent(record.id), "DELETE",
+    {modificado_al_abrir: record.modificado});
+  return true;
+}
+
 async function loadProfilePage(force = false) {
   if (!folder || !location.hash.startsWith("#/perfiles")) return;
   if (!force && profileRoute === location.hash && profileFolder === folder) return;
@@ -620,10 +627,9 @@ async function loadProfilePage(force = false) {
             save.onclick = action(save, async () => { await jsonRequest("/api/perfiles/" + encodeURIComponent(row.id) + "/renombrar", "POST", {nombre: input.value, modificado_al_abrir: record.modificado}); byId("case-dialog").close(); await loadProfilePage(true); });
           };
           const remove = button("Mover a la papelera"); remove.onclick = async () => {
-            if (!window.confirm("¿Mover este perfil a la papelera de la biblioteca?")) return;
             try {
               const record = await request("/api/perfiles/" + encodeURIComponent(row.id));
-              await jsonRequest("/api/perfiles/" + encodeURIComponent(row.id), "DELETE", {modificado_al_abrir: record.modificado}); await loadProfilePage(true);
+              if (await trashLibraryProfile(record)) await loadProfilePage(true);
             } catch (error) { byId("profile-message").textContent = error.message; }
           };
           actions.append(rename, remove);
@@ -639,6 +645,26 @@ async function loadProfilePage(force = false) {
       byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Pulsa «Crear copia editable» para modificar este perfil en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
       byId("profile-duplicate").textContent = record.solo_lectura ? "Crear copia editable" : "Crear copia";
       byId("profile-duplicate").onclick = () => profileCreateDialog(record.id);
+      const save = byId("profile-save");
+      byId("profile-delete")?.remove();
+      if (!record.solo_lectura) {
+        const remove = button("Mover a la papelera");
+        remove.id = "profile-delete";
+        save.parentElement.append(remove);
+        remove.onclick = async () => {
+          remove.disabled = true;
+          try {
+            if (await trashLibraryProfile(profileRecord)) {
+              profileDirty = false;
+              location.hash = "#/perfiles";
+            }
+          } catch (error) {
+            byId("profile-message").textContent = error.message;
+          } finally {
+            remove.disabled = false;
+          }
+        };
+      }
       byId("profile-download").href = "/api/perfiles/" + encoded + "/descargar";
       buildProfileForm(); showProfileValidation(record.validacion);
 
