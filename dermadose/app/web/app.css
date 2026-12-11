@@ -169,3 +169,18 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
   #case-panel .toolbar input, #case-panel .toolbar select { width: 100%; }
   .result-viewer { min-height: 16rem; }
 }
+.viewer-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block: .75rem; }
+#result-content .viewer-controls a { margin: 0; padding: .55rem .8rem; border: 1px solid #53657b; border-radius: 7px; }
+.result-viewer { height: min(72dvh, 60rem); min-height: 0; border-radius: 8px; }
+#result-dialog { max-height: 96dvh; }
+.accumulation-history { font-weight: 600; }
+.accumulation-report { margin-top: 1rem; }
+@media print {
+  header, #folder, #page-title, #status, #page-message, #results-panel, #result-tabs,
+  #job-panel, #result-dialog > form, .accumulation-controls, .accumulation-print, .research-note { display: none !important; }
+  :root, body, #result-dialog, table, th, td, p { background: white !important; color: black !important; }
+  #result-dialog { position: static; display: block; width: 100%; max-height: none; max-width: none; border: none; box-shadow: none; overflow: visible; }
+  #result-dialog::backdrop { display: none; }
+  .accumulation-report .results-scroll { overflow: visible; }
+  .accumulation-report tr { break-inside: avoid; }
+}
