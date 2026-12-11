@@ -152,7 +152,7 @@ def test_template_import_rename_and_trash(app, tmp_path):
             pw.expect(renamed).to_have_count(1)
             renamed.get_by_role("button", name="Editar", exact=True).click()
             page.once("dialog", lambda dialog: dialog.accept())
-            page.locator("#profile-editor").get_by_role("button", name="Mover a la papelera", exact=True).click()
+            page.locator("#profile-editor").get_by_role("button", name="Eliminar", exact=True).click()
             pw.expect(page.locator("#profiles-list")).to_be_visible()
             pw.expect(renamed).to_have_count(0)
             assert list((tmp_path / "_perfiles" / "_papelera").glob("*.json"))

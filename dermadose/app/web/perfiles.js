@@ -588,7 +588,7 @@ async function profileCompareDialog(left, rows) {
 }
 
 async function trashLibraryProfile(record) {
-  if (!window.confirm("¿Mover este perfil a la papelera de la biblioteca?")) return false;
+  if (!window.confirm("¿Eliminar este perfil de la biblioteca? Se guardará una copia en la papelera.")) return false;
   await jsonRequest("/api/perfiles/" + encodeURIComponent(record.id), "DELETE",
     {modificado_al_abrir: record.modificado});
   return true;
@@ -626,7 +626,7 @@ async function loadProfilePage(force = false) {
             const save = button("Renombrar"); body.append(save);
             save.onclick = action(save, async () => { await jsonRequest("/api/perfiles/" + encodeURIComponent(row.id) + "/renombrar", "POST", {nombre: input.value, modificado_al_abrir: record.modificado}); byId("case-dialog").close(); await loadProfilePage(true); });
           };
-          const remove = button("Mover a la papelera"); remove.onclick = async () => {
+          const remove = button("Eliminar"); remove.onclick = async () => {
             try {
               const record = await request("/api/perfiles/" + encodeURIComponent(row.id));
               if (await trashLibraryProfile(record)) await loadProfilePage(true);
@@ -648,7 +648,7 @@ async function loadProfilePage(force = false) {
       const save = byId("profile-save");
       byId("profile-delete")?.remove();
       if (!record.solo_lectura) {
-        const remove = button("Mover a la papelera");
+        const remove = button("Eliminar");
         remove.id = "profile-delete";
         save.parentElement.append(remove);
         remove.onclick = async () => {
