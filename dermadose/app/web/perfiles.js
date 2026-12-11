@@ -181,9 +181,7 @@ function renderProfileField(parent, descriptor) {
     readValue = () => inputs.map(input => profileNumber(input.value));
     inputs.forEach(input => { input.oninput = () => profileEdit(path, () => write(readValue())); });
   } else if (type === "angles") {
-    const a = profileInput(controls, "Ángulo primario positivo", value?.[0], {choices: {"1": "Oblicua anterior izquierda", "-1": "Oblicua anterior derecha"}});
-    const b = profileInput(controls, "Ángulo secundario positivo", value?.[1], {choices: {"1": "Craneal", "-1": "Caudal"}});
-    a.onchange = b.onchange = () => profileEdit(path, () => write([Number(a.value), Number(b.value)]));
+    renderGeometryConventions(controls, value, next => profileEdit(path, () => write(next)));
   } else if (type === "reference") {
     const a = profileGrid(controls, profileValue(value?.isocenter_on_table_mm), ["Isocentro x (mm)", "Isocentro y (mm)", "Isocentro z (mm)"]);
     const b = profileGrid(controls, profileValue(value?.readings_mm), ["Lectura longitudinal (mm)", "Lectura lateral (mm)", "Altura (mm)"]);
@@ -276,9 +274,102 @@ function renderBeamAction(record) {
   byId("profile-block-beam").append(characterize, help);
 }
 
+const travelAxes = {
+  transverse: {left: "Izquierda", right: "Derecha"},
+  longitudinal: {cranial: "Craneal", caudal: "Caudal"},
+  vertical: {up: "Arriba", down: "Abajo"}
+};
+const travelVectors = {
+  left: [1, 0, 0], right: [-1, 0, 0], cranial: [0, 0, 1], caudal: [0, 0, -1],
+  up: [0, -1, 0], down: [0, 1, 0]
+};
+
+function renderGeometryConventions(parent, signs, updateSigns) {
+  const panel = document.createElement("div");
+  panel.className = "geometry-conventions";
+  const image = document.createElement("img");
+  image.src = "/geometria-referencia.png";
+  image.alt = "Esquema de referencia de los ángulos del arco y los desplazamientos de mesa";
+  const figure = document.createElement("figure");
+  const caption = document.createElement("figcaption");
+  caption.textContent = "Esquema de referencia. Los sentidos efectivos son los seleccionados debajo.";
+  figure.append(image, caption);
+  parent.append(figure, panel);
+  profileInput(panel, "El ángulo primario representa", "transverse",
+    {choices: {transverse: "Derecha / izquierda"}, readonly: true});
+  const primary = profileInput(panel, "Un ángulo primario positivo mueve el detector hacia", signs?.[0] ?? 1,
+    {choices: {"1": "Izquierda", "-1": "Derecha"}});
+  const secondary = profileInput(panel, "Un ángulo secundario positivo mueve el detector hacia", signs?.[1] ?? 1,
+    {choices: {"1": "Craneal", "-1": "Caudal"}});
+  primary.onchange = secondary.onchange = () => updateSigns([Number(primary.value), Number(secondary.value)]);
+
+  const matrixPath = "table.readings_to_motion";
+  const current = profileValue(profileGet(profileData, matrixPath));
+  const readDirection = column => {
+    const vector = current?.map(row => row?.[column]);
+    if (!vector || vector.some(value => typeof value !== "number")) return "";
+    const gain = Math.hypot(...vector);
+    return Object.keys(travelVectors).find(key => travelVectors[key].every((component, row) =>
+      gain > 0 && Math.abs(vector[row] / gain - component) < 1e-8)) || "";
+  };
+  const initial = [0, 1, 2].map(readDirection);
+  const lateralAxis = profileInput(panel, "El recorrido lateral representa",
+    initial[1] in travelAxes.transverse ? "transverse" : "longitudinal", {
+      choices: {longitudinal: "Craneal / caudal", transverse: "Derecha / izquierda"}
+    });
+  const directionFields = [
+    profileInput(panel, "Recorrido lateral positivo de la mesa", "", {choices: {"": "Selecciona un sentido"}}),
+    profileInput(panel, "Recorrido longitudinal positivo de la mesa", "", {choices: {"": "Selecciona un sentido"}}),
+    profileInput(panel, "Recorrido vertical positivo de la mesa", initial[2], {
+      choices: {"": "Sin indicar", ...travelAxes.vertical}
+    })
+  ];
+  function setHorizontalOptions(lateral, longitudinal) {
+    const axis = lateralAxis.value;
+    for (const [index, choices, previous] of [
+      [0, travelAxes[axis], lateral],
+      [1, travelAxes[axis === "transverse" ? "longitudinal" : "transverse"], longitudinal]
+    ]) {
+      directionFields[index].replaceChildren(new Option("Selecciona un sentido", ""));
+      for (const [key, label] of Object.entries(choices)) directionFields[index].add(new Option(label, key));
+      directionFields[index].value = previous in choices ? previous : "";
+    }
+  }
+  setHorizontalOptions(initial[1], initial[0]);
+  const pendingColumns = new Set();
+  function saveTableDirections(columns) {
+    columns.forEach(column => pendingColumns.add(column));
+    const directions = [directionFields[1].value, directionFields[0].value, directionFields[2].value];
+    if ([...pendingColumns].some(index => !directions[index])) {
+      profileErrors.set(matrixPath, "Selecciona los sentidos de los ejes de mesa que estás cambiando.");
+      profileChange();
+      return;
+    }
+    profileEdit(matrixPath, () => {
+      const original = profileGet(profileData, matrixPath);
+      const matrix = cloneProfile(profileValue(original));
+      for (const column of pendingColumns) {
+        const gain = Math.hypot(...matrix.map(row => row[column])) || 1;
+        matrix.forEach((row, index) => { row[column] = travelVectors[directions[column]][index] * gain; });
+      }
+      profileSet(matrixPath, {value: matrix, source: "Sentidos seleccionados en el editor de geometría"});
+      const inputs = byId("profile-form").querySelectorAll(".profile-matrix input");
+      matrix.flat().forEach((value, index) => {
+        if (inputs[index]) inputs[index].value = String(value).replace(".", ",");
+      });
+      pendingColumns.clear();
+    });
+  }
+  lateralAxis.onchange = () => {
+    setHorizontalOptions("", "");
+    saveTableDirections([0, 1]);
+  };
+  directionFields[0].onchange = directionFields[1].onchange = () => saveTableDirections([0, 1]);
+  directionFields[2].onchange = () => saveTableDirections([2]);
+}
+
 const advancedProfileFields = new Set([
-  "geometry.field_size_at", "geometry.collimation", "geometry.angle_signs",
-  "geometry.source_to_isocenter_mm", "geometry.source_to_detector_mm", "beam.spectral_dataset",
+  "geometry.field_size_at", "geometry.collimation", "beam.spectral_dataset",
   "table.readings_to_motion", "table.reference", "table.mattress.material",
   "table.transmission.model", "patient.phantom_anchor", "patient.head_from_head_edge_mm",
   "patient.shoulders_from_head_edge_mm", "dosimetry.scatter_kernel"
@@ -305,6 +396,7 @@ function buildProfileForm() {
   form.replaceChildren(); index.replaceChildren(); profileFields.clear();
   form.onsubmit = event => event.preventDefault();
   for (const section of profileSchema.sections) {
+    if (section.key === "patient") continue;
     const block = document.createElement("details"); block.open = true; block.id = "profile-block-" + section.key;
     const title = document.createElement("summary"); title.textContent = section.label; block.append(title);
     const link = document.createElement("button"); link.type = "button"; link.textContent = section.label;
@@ -335,7 +427,7 @@ function buildProfileForm() {
     const advanced = profileDisclosure("Ajustes avanzados");
     const measurements = profileDisclosure("CHR medidas y espesor equivalente en aluminio");
     for (const descriptor of section.fields) {
-      if (descriptor.path === "device.notes") continue;
+      if (["device.notes", "geometry.source_to_isocenter_mm", "geometry.source_to_detector_mm"].includes(descriptor.path)) continue;
       if (descriptor.path === "beam.hvl_measured") {
         measurements.id = "profile-chr";
         renderProfileField(measurements, descriptor);
