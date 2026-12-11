@@ -65,7 +65,7 @@ function profileInput(parent, label, value, options = {}) {
   if (options.numeric) input.inputMode = "decimal";
   if (options.checkbox) input.checked = Boolean(value);
   else input.value = options.numeric && typeof value === "number" ? String(value).replace(".", ",") : value ?? "";
-  input.disabled = Boolean(profileRecord?.solo_lectura || options.readonly);
+  input.disabled = Boolean((profileRecord?.solo_lectura && !options.dialog) || options.readonly);
   wrap.append(input); parent.append(wrap);
   return input;
 }
@@ -248,12 +248,14 @@ function renderProfileField(parent, descriptor) {
     if (type === "select") input.onchange = flush; else input.oninput = flush;
   }
   if (source) {
-    sourceInput = profileInput(controls, "Origen: " + descriptor.label, original?.source || "");
+    const origin = profileDisclosure("Origen del dato");
+    controls.append(origin);
+    sourceInput = profileInput(origin, "Origen: " + descriptor.label, original?.source || "");
     sourceInput.oninput = () => {
       if (profileErrors.has(path)) { write(profileValue(profileGet(profileData, path))); profileChange(); }
       else profileEdit(path, () => write(profileValue(profileGet(profileData, path))));
     };
-    const note = document.createElement("small"); note.textContent = "Si no indicas el origen, se considera supuesto."; controls.append(note);
+    const note = document.createElement("small"); note.textContent = "Si no indicas el origen, se considera supuesto."; origin.append(note);
   }
 }
 
@@ -272,6 +274,30 @@ function renderBeamAction(record) {
     } catch (error) { byId("profile-message").textContent = error.message; }
   };
   byId("profile-block-beam").append(characterize, help);
+}
+
+const advancedProfileFields = new Set([
+  "device.notes", "geometry.field_size_at", "geometry.collimation", "geometry.angle_signs",
+  "geometry.source_to_isocenter_mm", "geometry.source_to_detector_mm", "beam.spectral_dataset",
+  "table.readings_to_motion", "table.reference", "table.mattress.material",
+  "table.transmission.model", "patient.phantom_anchor", "patient.head_from_head_edge_mm",
+  "patient.shoulders_from_head_edge_mm", "dosimetry.scatter_kernel"
+]);
+
+function profileDisclosure(label) {
+  const panel = document.createElement("details");
+  panel.className = "profile-disclosure";
+  const summary = document.createElement("summary");
+  summary.textContent = label;
+  panel.append(summary);
+  return panel;
+}
+
+function revealProfileField(row) {
+  for (let parent = row.parentElement; parent && parent.id !== "profile-form"; parent = parent.parentElement) {
+    if (parent.tagName === "DETAILS") parent.open = true;
+  }
+  row.scrollIntoView({block: "center"});
 }
 
 function buildProfileForm() {
@@ -306,11 +332,22 @@ function buildProfileForm() {
         buildProfileForm(); profileChange();
       };
     }
-    for (const descriptor of section.fields) renderProfileField(block, descriptor);
+    const advanced = profileDisclosure("Ajustes avanzados");
+    const measurements = profileDisclosure("CHR medidas y espesor equivalente en aluminio");
+    for (const descriptor of section.fields) {
+      if (descriptor.path === "beam.hvl_measured") {
+        measurements.id = "profile-chr";
+        renderProfileField(measurements, descriptor);
+        block.append(measurements);
+      } else {
+        renderProfileField(advancedProfileFields.has(descriptor.path) ? advanced : block, descriptor);
+      }
+    }
+    block.append(advanced);
     const notes = Object.entries(profileData[section.key] || {}).filter(([key]) => key.startsWith("_") && key !== "_ayuda");
     if (!notes.length) notes.push(["_nota", ""]);
     notes.forEach(([key, value], n) => {
-      const input = profileInput(block, notes.length > 1 ? "Nota " + (n + 1) : "Nota", typeof value === "string" ? value : JSON.stringify(value, null, 2), {multiline: true});
+      const input = profileInput(advanced, notes.length > 1 ? "Nota " + (n + 1) : "Nota", typeof value === "string" ? value : JSON.stringify(value, null, 2), {multiline: true});
       input.oninput = () => profileEdit(section.key + "." + key, () => profileSet(section.key + "." + key,
         typeof value === "string" ? input.value : JSON.parse(input.value)));
     });
@@ -329,7 +366,11 @@ function showProfileValidation(report) {
   for (const entry of errors) {
     const field = profileFields.get(entry.campo);
     if (field) { field.error.textContent = entry.mensaje; field.row.classList.add("invalid"); errorBlocks.add(entry.campo.split(".")[0]); }
-    const p = document.createElement("p"); p.className = "profile-error"; p.textContent = entry.mensaje; container.append(p);
+    const notice = field ? button(entry.mensaje) : document.createElement("p");
+    notice.className = "profile-error";
+    notice.textContent = entry.mensaje;
+    if (field) notice.onclick = () => revealProfileField(field.row);
+    container.append(notice);
   }
   if ("extends" in profileData && !profileRecord.solo_lectura) {
     const remove = button("Quitar herencia extends");
@@ -347,9 +388,10 @@ function showProfileValidation(report) {
   for (const message of report.avisos) { const p = document.createElement("p"); p.textContent = message; details.append(p); }
   for (const path of report.supuestos) {
     const item = button("Supuesto: " + (profileSchema.sections.flatMap(s => s.fields).find(f => f.path === path)?.label || path));
-    item.onclick = () => profileFields.get(path.split(" ")[0])?.row.scrollIntoView({block: "center"}); details.append(item);
+    item.onclick = () => { const field = profileFields.get(path.split(" ")[0]); if (field) revealProfileField(field.row); }; details.append(item);
   }
   container.append(details);
+  byId("profile-chr-check")?.remove();
   if (report.chr.length) {
     const table = document.createElement("table"), header = table.createTHead().insertRow();
     for (const title of ["Tensión (kV)", "Cu (mm)", "CHR medida (mm Al)", "CHR del modelo (mm Al)", "Diferencia (%)"]) { const th = document.createElement("th"); th.textContent = title; header.append(th); }
@@ -362,7 +404,10 @@ function showProfileValidation(report) {
         tr.lastElementChild.append(" · Revisar (>5 %)");
       }
     }
-    container.append(table);
+    const check = profileDisclosure("Comprobación de las mediciones");
+    check.id = "profile-chr-check";
+    check.append(table);
+    byId("profile-chr")?.append(check);
   }
   for (const item of byId("profile-index").children) {
     const key = item.dataset.section;
@@ -390,7 +435,7 @@ async function validateProfile(epoch = ++profileEpoch) {
 async function profileCreateDialog(from = "distribuido/plantilla_equipo.json", importing = false) {
   const body = modal(importing ? "Importar perfil" : "Crear perfil en la biblioteca");
   const form = document.createElement("form"); body.append(form);
-  const name = profileInput(form, "Nombre del archivo", ""); name.required = true;
+  const name = profileInput(form, "Nombre del archivo", "", {dialog: true}); name.required = true;
   let file, removeInheritance;
   if (importing) {
     file = profileInput(form, "Perfil JSON", ""); file.type = "file"; file.accept = ".json,application/json"; file.required = true;
@@ -469,7 +514,7 @@ async function loadProfilePage(force = false) {
         const actions = tr.insertCell();
         const open = button(row.ubicacion !== "biblioteca" ? "Consultar" : "Editar");
         open.onclick = () => { location.hash = "#/perfiles/" + encodeURIComponent(row.id); };
-        const duplicate = button("Duplicar"); duplicate.onclick = () => profileCreateDialog(row.id);
+        const duplicate = button("Duplicar"); duplicate.title = "Crear un perfil a partir de este"; duplicate.onclick = () => profileCreateDialog(row.id);
         const download = document.createElement("a"); download.textContent = "Descargar"; download.href = "/api/perfiles/" + encodeURIComponent(row.id) + "/descargar";
         const compare = button("Comparar"); compare.onclick = () => profileCompareDialog(row, rows);
         actions.append(open, duplicate, download, compare);
@@ -498,6 +543,7 @@ async function loadProfilePage(force = false) {
       profileThicknessBackup = undefined;
       byId("profile-title").textContent = profileData.device?.name || record.id;
       byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Duplica el perfil desde la lista para editarlo en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
+      byId("profile-duplicate").onclick = () => profileCreateDialog(record.id);
       byId("profile-download").href = "/api/perfiles/" + encoded + "/descargar";
       buildProfileForm(); showProfileValidation(record.validacion);
 
