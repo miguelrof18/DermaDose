@@ -47,9 +47,12 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
     con.row_factory = sqlite3.Row
     filas = [dict(f) for f in con.execute(
         "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie "
-        "FROM casos WHERE paciente_clave = ? AND fecha_procedimiento IS NOT NULL "
+        "FROM casos WHERE paciente_clave = ? "
         "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
     con.close()
+    if dias is None and hasta is None:
+        return filas
+    filas = [f for f in filas if f["fecha_procedimiento"]]
     if not filas:
         return []
     fin = date.fromisoformat(hasta) if hasta else max(date.fromisoformat(f["fecha_procedimiento"]) for f in filas)
@@ -91,7 +94,7 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
     sumable = len(grupos) == 1
     principal = max(resumen_grupos, key=lambda g: g["psd_acumulada_gy"])
     resultado = {
-        "paciente_clave": clave, "ventana_dias": dias, "desde": casos[0]["fecha_procedimiento"],
+        "paciente_clave": clave, "ventana_dias": dias, "desde": next((c["fecha_procedimiento"] for c in casos if c["fecha_procedimiento"]), None),
         "hasta": casos[-1]["fecha_procedimiento"] if not hasta else hasta, "n_procedimientos": len(casos),
         "procedimientos": [{k: c[k] for k in ("caso_id", "fecha_procedimiento", "hora_inicio", "procedimiento",
                                               "superficie", "psd_gy")} for c in casos],

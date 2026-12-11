@@ -33,7 +33,7 @@ function renderPage() {
   byId("case-panel").hidden = !showCases;
   byId("results-panel").hidden = !showResults;
   if (showResults) window.dispatchEvent(new Event("dermadose:resultados"));
-  byId("job-panel").hidden = !(showCases || showResults || showProfiles) || !activeJob;
+  byId("job-panel").hidden = !(showCases || showProfiles) || !activeJob;
   if (showCases) refreshCases();
   byId("page-message").textContent = showCases || showResults || showProfiles ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
@@ -252,7 +252,7 @@ function relevantJobLine(line) {
 
 function watchJob(job) {
   activeJob = job.id;
-  byId("job-panel").hidden = false;
+  byId("job-panel").hidden = location.hash === "#/resultados";
   byId("jobTitle").textContent = ({caracterizar: "Caracterización del haz", comprobar: "Comprobación", informe: "Informe", informe_posicion: "Informe de posición",
     acumulado: "Dosis acumulada", recalcular_posicion: "Recálculo de posición",
     reconstruir_base: "Reconstrucción de la base"}[job.tipo] || "Cálculo") + " · " + job.caso;
