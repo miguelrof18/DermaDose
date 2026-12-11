@@ -33,7 +33,7 @@ function renderPage() {
   byId("case-panel").hidden = !showCases;
   byId("results-panel").hidden = !showResults;
   if (showResults) window.dispatchEvent(new Event("dermadose:resultados"));
-  byId("job-panel").hidden = !(showCases || showResults) || !activeJob;
+  byId("job-panel").hidden = !(showCases || showResults || showProfiles) || !activeJob;
   if (showCases) refreshCases();
   byId("page-message").textContent = showCases || showResults || showProfiles ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
@@ -253,7 +253,7 @@ function relevantJobLine(line) {
 function watchJob(job) {
   activeJob = job.id;
   byId("job-panel").hidden = false;
-  byId("jobTitle").textContent = ({comprobar: "Comprobación", informe: "Informe", informe_posicion: "Informe de posición",
+  byId("jobTitle").textContent = ({caracterizar: "Caracterización del haz", comprobar: "Comprobación", informe: "Informe", informe_posicion: "Informe de posición",
     acumulado: "Dosis acumulada", recalcular_posicion: "Recálculo de posición",
     reconstruir_base: "Reconstrucción de la base"}[job.tipo] || "Cálculo") + " · " + job.caso;
   byId("job-log").textContent = "";
@@ -274,6 +274,10 @@ function watchJob(job) {
       if (active || !log.terminado) setTimeout(poll, 750);
       else {
         refreshCases();
+        if (state.estado === "terminado" && state.perfil_id) {
+          const link = document.createElement("a"); link.href = "#/perfiles/" + encodeURIComponent(state.perfil_id); link.textContent = "Abrir perfil caracterizado";
+          byId("job-status").append(" · ", link);
+        }
         if (state.estado === "terminado" && state.tipo === "informe") {
           const link = reportLink(state.caso);
           byId("job-status").append(" · ", link);

@@ -189,3 +189,26 @@ def test_compare_route(app, tmp_path):
     query = urlencode({'a': SOURCE, 'b': SOURCE})
     status, raw = request(app, 'GET', '/api/perfiles/comparar?' + query)
     assert status == 200 and json.loads(raw) == []
+
+
+def test_library_profile_copies_independent_tables(tmp_path):
+    from dermadose.app.servicios.casos import independent_profile, offered_profiles
+    item = copy_profile(tmp_path)
+    source = perfiles.path_for(tmp_path, item['id'])
+    data = item['datos']; data['beam']['spectral_dataset'] = '_tablas'
+    tables = source.parent / '_tablas'; tables.mkdir()
+    (tables / 'metadata.json').write_text('{}')
+    (tables / 'valores.csv').write_text('1,2')
+    source.write_text(json.dumps(data))
+    case = tmp_path / 'caso'; case.mkdir()
+    raw = independent_profile(source, case)
+    copied = json.loads(raw)
+    target = case / copied['beam']['spectral_dataset']
+    assert (target / 'valores.csv').read_text() == '1,2'
+    (tables / 'valores.csv').write_text('3,4')
+    assert (target / 'valores.csv').read_text() == '1,2'
+    assert 'biblioteca/sala.json' in offered_profiles(tmp_path)
+    data['beam']['spectral_dataset'] = '../fuera'
+    source.write_text(json.dumps(data))
+    with pytest.raises(PermissionError):
+        independent_profile(source, case)

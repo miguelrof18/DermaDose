@@ -109,15 +109,52 @@ FLAGS = {"permitir_estimaciones": "--permitir-estimaciones", "sin_ajuste_apoyo":
 BUILTIN_PROFILES = Path(__file__).resolve().parents[3] / "equipos"
 
 
-def offered_profiles():
-    return {**{p.name: p for p in sorted(BUILTIN_PROFILES.glob("*.json"))
+def offered_profiles(root=None):
+    if root:
+        from .perfiles import library
+        library(root)  # Rechazar bibliotecas que sean enlaces externos.
+    return {**({"biblioteca/" + p.name: p for p in (Path(root) / "_perfiles").glob("*.json") if not p.is_symlink()} if root else {}), **{p.name: p for p in sorted(BUILTIN_PROFILES.glob("*.json"))
                if p.name != "plantilla_equipo.json"}, GENERIC.name: GENERIC}
 
 
-def profile_source(name):
-    if not isinstance(name, str) or name not in offered_profiles():
+def profile_source(name, root=None):
+    if not isinstance(name, str) or name not in offered_profiles(root):
         raise ValueError("Seleccione un perfil de equipo disponible.")
-    return offered_profiles()[name]
+    if name.startswith("biblioteca/"):
+        from .perfiles import path_for, read, ProfileInvalid
+        item = read(root, name)
+        if item["validacion"]["errores"]:
+            raise ProfileInvalid(item["validacion"])
+        return path_for(root, name)
+    return offered_profiles(root)[name]
+
+
+def independent_profile(source, destination):
+    """Copiar las tablas como recurso inmutable antes de publicar el JSON."""
+    import shutil
+    from uuid import uuid4
+    from dermadose.entrada.profile import PACKAGE_DATA
+    data = read_object(source)
+    dataset = data.get("beam", {}).get("spectral_dataset")
+    if not dataset:
+        return source.read_bytes()
+    original_tables = source.parent / dataset
+    if original_tables.is_symlink():
+        raise PermissionError("Las tablas no pueden ser un enlace externo.")
+    tables = original_tables.resolve()
+    if not any(tables.is_relative_to(base.resolve()) for base in (source.parent, PACKAGE_DATA)):
+        raise PermissionError("Las tablas deben pertenecer al perfil o a los datos distribuidos.")
+    if not (tables / "metadata.json").is_file() or any(p.is_symlink() for p in tables.rglob("*")):
+        raise ValueError("Las tablas espectrales no están completas o contienen enlaces.")
+    name = "_tablas_perfil_" + uuid4().hex
+    target = destination / name
+    try:
+        shutil.copytree(tables, target)
+    except Exception:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+    data["beam"]["spectral_dataset"] = name
+    return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
 def case_file(folder, name):
@@ -261,13 +298,13 @@ def create_case(root, data):
         raise JobConflict("Ya existe un caso con ese nombre.")
     payload = decode_report(data.get("rdsr"))
     rdsr_summary(payload)
-    source = profile_source(data.get("perfil"))
+    source = profile_source(data.get("perfil"), root)
     report = report_values(data.get("datos_informe", {}))
     with TemporaryDirectory(prefix="._dermadose_", dir=root) as temporary:
         stage = Path(temporary) / "caso"
         stage.mkdir()
         (stage / "rdsr.dcm").write_bytes(payload)
-        (stage / source.name).write_bytes(source.read_bytes())
+        atomic_bytes(stage / source.name, independent_profile(source, stage))
         if report:
             write_object(stage / "datos_informe.json", report)
         # Reserve the name before moving files, including on Windows.
@@ -283,7 +320,11 @@ def create_case(root, data):
                 moved.append(destination)
         except OSError:
             for path in moved:
-                path.unlink()
+                if path.is_dir():
+                    import shutil
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
             target.rmdir()
             raise
     return detail(target)
@@ -323,7 +364,7 @@ def replace_input(folder, data):
         rdsr_summary(payload)
         atomic_bytes(case_file(folder, candidates[0].name if candidates else "rdsr.dcm"), payload)
     elif "perfil" in data and "rdsr" not in data:
-        source = profile_source(data["perfil"])
+        source = profile_source(data["perfil"], folder.parent)
         candidates = []
         for path in folder.glob("*.json"):
             path = case_file(folder, path.name)
@@ -332,7 +373,7 @@ def replace_input(folder, data):
                 candidates.append(path)
         if len(candidates) > 1:
             raise ValueError("Hay varios perfiles. Deje un único perfil en la carpeta antes de sustituirlo.")
-        atomic_bytes(case_file(folder, candidates[0].name if candidates else source.name), source.read_bytes())
+        atomic_bytes(case_file(folder, candidates[0].name if candidates else source.name), independent_profile(source, folder))
     else:
         raise ValueError("Indique un único fichero para sustituir.")
     return detail(folder)
