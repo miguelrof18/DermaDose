@@ -27,6 +27,7 @@ function profileNumber(value) {
 function profileChange() {
   profileDirty = profileErrors.size > 0 || JSON.stringify(profileData) !== profileBaseline;
   profileValidation = null;
+  if (byId("characterize-beam")) byId("characterize-beam").disabled = true;
   byId("profile-save").disabled = true;
   byId("profile-validation-state").textContent = "Pendiente de validar…";
   clearTimeout(profileTimer);
@@ -256,6 +257,23 @@ function renderProfileField(parent, descriptor) {
   }
 }
 
+function renderBeamAction(record) {
+  const characterize = button("Caracterizar el haz");
+  characterize.id = "characterize-beam";
+  characterize.disabled = profileDirty || !record.spekpy || record.validacion.errores.length > 0 || !profileValue(record.datos.beam?.anode_angle_deg) || (record.datos.beam?.hvl_measured?.length || 0) < 3;
+  characterize.title = !record.spekpy ? "Instala SpekPy: pip install spekpy==2.5.4" : "Requiere ángulo del ánodo, tres CHR y un perfil válido guardado";
+  const help = document.createElement("p"); help.id = "characterize-help"; help.textContent = characterize.title;
+  characterize.onclick = async () => {
+    if (profileDirty) { byId("profile-message").textContent = "Guarda los cambios antes de caracterizar."; return; }
+    const name = window.prompt("Nombre del nuevo perfil caracterizado"); if (!name) return;
+    try {
+      const {trabajo} = await jsonRequest("/api/perfiles/" + encodeURIComponent(record.id) + "/caracterizar", "POST", {nombre_salida: name});
+      watchJob(trabajo);
+    } catch (error) { byId("profile-message").textContent = error.message; }
+  };
+  byId("profile-block-beam").append(characterize, help);
+}
+
 function buildProfileForm() {
   const form = byId("profile-form"), index = byId("profile-index");
   form.replaceChildren(); index.replaceChildren(); profileFields.clear();
@@ -301,6 +319,9 @@ function buildProfileForm() {
 
 function showProfileValidation(report) {
   profileValidation = report;
+  byId("characterize-beam")?.remove();
+  byId("characterize-help")?.remove();
+  renderBeamAction(profileRecord);
   const container = byId("profile-validation"); container.replaceChildren();
   for (const {row, error} of profileFields.values()) { row.classList.remove("invalid", "assumed"); error.textContent = ""; }
   const errors = [...report.errores, ...[...profileErrors].map(([campo, mensaje]) => ({campo, mensaje}))];
@@ -349,7 +370,7 @@ function showProfileValidation(report) {
     item.textContent = section.label + (errorBlocks.has(key) ? " · Errores" : assumedBlocks.has(key) ? " · Supuestos" : "");
   }
   byId("profile-save").disabled = profileRecord.solo_lectura || errors.length > 0;
-  byId("profile-validation-state").textContent = errors.length ? `${errors.length} errores: revisa los campos indicados.` : "Perfil válido para guardar.";
+  byId("profile-validation-state").textContent = errors.length ? `${errors.length} errores: revisa los campos indicados.` : (profileRecord.solo_lectura ? "Perfil de solo lectura." : "Perfil válido para guardar.");
 }
 
 async function validateProfile(epoch = ++profileEpoch) {
@@ -479,22 +500,7 @@ async function loadProfilePage(force = false) {
       byId("profile-mode").textContent = record.solo_lectura ? "Solo lectura. Duplica el perfil desde la lista para editarlo en la biblioteca." : "Biblioteca del servicio. Guardar no cambia las copias de los casos.";
       byId("profile-download").href = "/api/perfiles/" + encoded + "/descargar";
       buildProfileForm(); showProfileValidation(record.validacion);
-      byId("characterize-beam")?.remove();
-      const characterize = button("Caracterizar el haz");
-      characterize.id = "characterize-beam";
-      characterize.disabled = !record.spekpy || record.validacion.errores.length > 0 || !profileValue(record.datos.beam?.anode_angle_deg) || (record.datos.beam?.hvl_measured?.length || 0) < 3;
-      characterize.title = !record.spekpy ? "Instala SpekPy: pip install spekpy==2.5.4" : "Requiere ángulo del ánodo, tres CHR y un perfil válido guardado";
-      byId("characterize-help")?.remove();
-      const help = document.createElement("p"); help.id = "characterize-help"; help.textContent = characterize.title; byId("profile-editor").append(help);
-      characterize.onclick = async () => {
-        if (profileDirty) { byId("profile-message").textContent = "Guarda los cambios antes de caracterizar."; return; }
-        const name = window.prompt("Nombre del nuevo perfil caracterizado"); if (!name) return;
-        try {
-          const {trabajo} = await jsonRequest("/api/perfiles/" + encodeURIComponent(record.id) + "/caracterizar", "POST", {nombre_salida: name});
-          watchJob(trabajo);
-        } catch (error) { byId("profile-message").textContent = error.message; }
-      };
-      byId("profile-editor").append(characterize);
+
 
     }
     byId("profile-message").textContent = "";

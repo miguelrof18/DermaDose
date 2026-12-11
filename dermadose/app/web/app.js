@@ -236,7 +236,7 @@ function watchBatch(jobs) {
         }
         byId("batch-jobs").append(li);
       }
-      byId("batch-status").textContent = complete + " de " + states.size + " finalizados · " + errors + " fallidos · " + cancelled + " cancelados";
+      byId("batch-status").textContent = complete + " de " + states.size + " finalizados · " + errors + (errors === 1 ? " fallido" : " fallidos") + " · " + cancelled + (cancelled === 1 ? " cancelado" : " cancelados");
       if (complete === states.size) { batchRunning = false; updateBatchSelection(); refreshCases(); return; }
     } catch (error) { failed = true; byId("batch-status").textContent = error.message + " Reintentando…"; }
     setTimeout(poll, failed ? 2500 : 750);
