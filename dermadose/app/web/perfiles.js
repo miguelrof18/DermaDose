@@ -389,6 +389,44 @@ async function profileCreateDialog(from = "distribuido/plantilla_equipo.json", i
   });
 }
 
+async function profileCompareDialog(left, rows) {
+  const body = modal("Comparar perfiles: " + left.archivo);
+  const label = document.createElement("label"); label.textContent = "Comparar con ";
+  const select = document.createElement("select"); select.setAttribute("aria-label", "Comparar con");
+  for (const row of rows.filter(row => row.id !== left.id)) {
+    const option = document.createElement("option"); option.value = row.id;
+    option.textContent = row.archivo + " — " + (row.caso ? "Caso: " + row.caso : row.ubicacion);
+    select.append(option);
+  }
+  label.append(select); body.append(label);
+  const run = button("Mostrar diferencias"); run.disabled = !select.options.length; body.append(run);
+  const output = document.createElement("div"); body.append(output);
+  run.onclick = action(run, async () => {
+    const rows = await request("/api/perfiles/comparar?" + new URLSearchParams({a: left.id, b: select.value}));
+    output.replaceChildren();
+    const message = document.createElement("p"); message.textContent = rows.length ? rows.length + " campos diferentes. Cada celda muestra valor y origen." : "Los perfiles tienen los mismos valores y orígenes."; output.append(message);
+    if (!rows.length) return;
+    const table = document.createElement("table"), head = table.createTHead().insertRow();
+    for (const title of ["Campo", left.archivo, select.selectedOptions[0].textContent]) {
+      const th = document.createElement("th"); th.textContent = title; head.append(th);
+    }
+    const tbody = table.createTBody();
+    const format = value => {
+      if (typeof value === "number") return value.toLocaleString("es-ES", {maximumSignificantDigits: 15});
+      if (value === null) return "null";
+      if (Array.isArray(value)) return "[" + value.map(format).join("; ") + "]";
+      if (typeof value === "object") return Object.entries(value).map(([key, val]) => key + ": " + format(val)).join("; ");
+      return String(value);
+    };
+    const describe = item => !item.presente ? "Ausente" : format(item.valor) + " · Origen: " + (item.origen || "No indicado");
+    for (const row of rows) {
+      const tr = tbody.insertRow();
+      for (const value of [row.campo, describe(row.a), describe(row.b)]) tr.insertCell().textContent = value;
+    }
+    output.style.overflowX = "auto"; output.append(table);
+  });
+}
+
 async function loadProfilePage(force = false) {
   if (!folder || !location.hash.startsWith("#/perfiles")) return;
   if (!force && profileRoute === location.hash && profileFolder === folder) return;
@@ -406,13 +444,14 @@ async function loadProfilePage(force = false) {
       for (const row of rows) {
         const tr = host.insertRow();
         for (const value of [row.nombre + " (" + row.archivo + ")", row.fabricante + " " + row.modelo,
-          row.ubicacion === "distribuido" ? "Distribuido" : "Biblioteca", row.modificado ? new Date(row.modificado).toLocaleString("es-ES") : "—", row.estado, row.supuestos ?? "—"]) tr.insertCell().textContent = value;
+          row.ubicacion === "caso" ? "Caso: " + row.caso : row.ubicacion === "distribuido" ? "Distribuido" : "Biblioteca", row.modificado ? new Date(row.modificado).toLocaleString("es-ES") : "—", row.estado, row.supuestos ?? "—"]) tr.insertCell().textContent = value;
         const actions = tr.insertCell();
-        const open = button(row.ubicacion === "distribuido" ? "Consultar" : "Editar");
+        const open = button(row.ubicacion !== "biblioteca" ? "Consultar" : "Editar");
         open.onclick = () => { location.hash = "#/perfiles/" + encodeURIComponent(row.id); };
         const duplicate = button("Duplicar"); duplicate.onclick = () => profileCreateDialog(row.id);
         const download = document.createElement("a"); download.textContent = "Descargar"; download.href = "/api/perfiles/" + encodeURIComponent(row.id) + "/descargar";
-        actions.append(open, duplicate, download);
+        const compare = button("Comparar"); compare.onclick = () => profileCompareDialog(row, rows);
+        actions.append(open, duplicate, download, compare);
         if (row.ubicacion === "biblioteca") {
           const rename = button("Renombrar"); rename.onclick = async () => {
             const record = await request("/api/perfiles/" + encodeURIComponent(row.id));

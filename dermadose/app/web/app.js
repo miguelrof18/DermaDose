@@ -108,6 +108,9 @@ const labels = {
 let cases = [];
 let caseRequest = 0;
 let activeJob = null;
+const selectedCases = new Set();
+let selectionFolder = null;
+let batchRunning = false;
 
 function reportLink(id) {
   const report = document.createElement("a");
@@ -120,7 +123,16 @@ function reportLink(id) {
   return report;
 }
 
+function updateBatchSelection() {
+  const button = byId("calculate-batch");
+  button.textContent = "Calcular seleccionados (" + selectedCases.size + ")";
+  button.disabled = batchRunning || !selectedCases.size || selectedCases.size > 50;
+}
+
 function drawCases() {
+  if (selectionFolder !== folder) { selectedCases.clear(); selectionFolder = folder; }
+  for (const id of selectedCases) if (!cases.some(row => row.id === id && row.estado !== "incompleto")) selectedCases.delete(id);
+  updateBatchSelection();
   const search = byId("case-search").value.toLocaleLowerCase("es");
   const state = byId("case-status").value;
   const rows = cases.filter(row => (!state || row.estado === state) &&
@@ -134,6 +146,11 @@ function drawCases() {
       const td = tr.insertCell();
       td.textContent = value;
     }
+    const select = document.createElement("input"); select.type = "checkbox";
+    select.setAttribute("aria-label", "Seleccionar " + row.id); select.disabled = row.estado === "incompleto";
+    select.checked = selectedCases.has(row.id);
+    select.onchange = () => { if (select.checked) selectedCases.add(row.id); else selectedCases.delete(row.id); updateBatchSelection(); };
+    tr.cells[0].prepend(select);
     tr.cells[3].title = row.motivo;
     if (row.motivo) {
       const reason = document.createElement("small");
@@ -181,6 +198,50 @@ async function refreshCases() {
   } catch (error) {
     if (id === caseRequest) byId("status").textContent = error.message;
   }
+}
+
+byId("calculate-batch").onclick = async () => {
+  const button = byId("calculate-batch"); button.disabled = true; batchRunning = true;
+  try {
+    const response = await request("/api/casos/calcular-lote", {method: "POST", headers: {"X-DermaDose": "1", "Content-Type": "application/json"}, body: JSON.stringify({ids: [...selectedCases]})});
+    selectedCases.clear(); drawCases(); watchBatch(response.trabajos);
+  } catch (error) { batchRunning = false; byId("status").textContent = error.message; }
+  finally { updateBatchSelection(); }
+};
+let batchEpoch = 0;
+function watchBatch(jobs) {
+  const epoch = ++batchEpoch;
+  byId("batch-panel").hidden = false;
+  const states = new Map(jobs.map(job => [job.id, job]));
+  async function poll() {
+    if (epoch !== batchEpoch) return;
+    let failed = false;
+    try {
+      const updates = await request("/api/trabajos");
+      if (epoch !== batchEpoch) return;
+      for (const job of updates) if (states.has(job.id)) states.set(job.id, job);
+      byId("batch-jobs").replaceChildren();
+      let complete = 0, errors = 0, cancelled = 0;
+      for (const job of states.values()) {
+        const active = ["en_cola", "ejecutando"].includes(job.estado);
+        if (!active) complete++;
+        if (job.estado === "error") errors++;
+        if (job.estado === "cancelado") cancelled++;
+        const li = document.createElement("li"); li.textContent = job.caso + " · " + (job.error || job.fase);
+        const details = document.createElement("button"); details.type = "button"; details.textContent = "Ver progreso"; details.onclick = () => watchJob(job); li.append(" ", details);
+        if (active) {
+          const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancelar";
+          cancel.onclick = async () => { try { await request("/api/trabajos/" + job.id + "/cancelar", {method: "POST", headers: {"X-DermaDose": "1"}}); } catch (error) { byId("status").textContent = error.message; } };
+          li.append(cancel);
+        }
+        byId("batch-jobs").append(li);
+      }
+      byId("batch-status").textContent = complete + " de " + states.size + " finalizados · " + errors + " fallidos · " + cancelled + " cancelados";
+      if (complete === states.size) { batchRunning = false; updateBatchSelection(); refreshCases(); return; }
+    } catch (error) { failed = true; byId("batch-status").textContent = error.message + " Reintentando…"; }
+    setTimeout(poll, failed ? 2500 : 750);
+  }
+  poll();
 }
 
 function relevantJobLine(line) {

@@ -28,10 +28,12 @@
         <label>Buscar <input id="case-search" type="search"></label>
         <label>Estado <select id="case-status"><option value="">Todos</option><option value="listo">Listo</option><option value="calculado">Calculado</option><option value="incompleto">Incompleto</option></select></label>
         <button id="new-case" type="button" class="primary">Nuevo caso</button>
+        <button id="calculate-batch" type="button" disabled>Calcular seleccionados (0)</button>
         <button id="refresh-cases" type="button">Actualizar</button>
       </div>
       <table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table>
       <p id="case-empty"></p>
+      <section id="batch-panel" hidden aria-label="Cálculo en lote"><h2>Cálculo en lote</h2><p id="batch-status" role="status"></p><ul id="batch-jobs"></ul></section>
     </section>
     <section id="results-panel" hidden aria-label="Resultados">
       <p id="results-message" role="status"></p>
@@ -71,7 +73,7 @@
     </section>
     <section id="profiles-panel" hidden aria-label="Perfiles de equipo">
       <div id="profiles-list">
-        <p>Los perfiles distribuidos son de solo lectura. Duplica uno en la biblioteca para editarlo.</p>
+        <p>Los perfiles distribuidos y las copias de los casos son de solo lectura. Duplica uno en la biblioteca para editarlo.</p>
         <div class="toolbar"><button id="profile-new" type="button">Nuevo desde la plantilla</button>
           <button id="profile-import" type="button">Importar JSON</button><button id="profile-refresh" type="button">Actualizar</button></div>
         <div class="results-scroll"><table><thead><tr><th>Sala y archivo</th><th>Fabricante y modelo</th><th>Ubicación</th><th>Modificado</th><th>Estado</th><th>Datos supuestos</th><th>Acciones</th></tr></thead><tbody id="profile-rows"></tbody></table></div>

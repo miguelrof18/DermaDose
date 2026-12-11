@@ -23,6 +23,8 @@ integrado ([guía de la entrega 5](docs/aplicacion_entrega5.md)).
 En Perfiles se pueden consultar los equipos distribuidos y crear, duplicar, importar
 y editar perfiles propios con validación e historial
 ([guía del editor de perfiles](docs/aplicacion_perfiles.md)).
+La lista incluye las copias de los casos y permite comparar perfiles. Casos admite
+cálculo en lote con opciones individuales ([guía](docs/aplicacion_perfiles_lote.md)).
 
 Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equipos/`](equipos/) (el de Hemodinámica 1 o la plantilla rellenada). Para utilizar la superficie del paciente, añade un STL y su JSON homónimo exportados por DermaDose Surface.
 

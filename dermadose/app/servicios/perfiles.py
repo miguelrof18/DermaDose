@@ -16,7 +16,7 @@ import numpy as np
 
 from dermadose.domain import InputError
 from dermadose.entrada.profile import to_internal, is_simple_profile, PACKAGE_DATA
-from .casos import BUILTIN_PROFILES, atomic_bytes
+from .casos import BUILTIN_PROFILES, atomic_bytes, resolve_case
 from .esquema_perfil import FIELDS
 
 LOCK = RLock()
@@ -62,7 +62,25 @@ def filename(value):
 
 
 def path_for(root, identifier, writable=False):
-    if not isinstance(identifier, str) or identifier.count("/") != 1:
+    if not isinstance(identifier, str):
+        raise PermissionError("Identificador de perfil no permitido.")
+    if identifier.startswith("caso/"):
+        parts = identifier.split("/")
+        if len(parts) != 3 or writable:
+            raise PermissionError("Los perfiles de los casos son de solo lectura. Duplica uno en la biblioteca.")
+        folder = resolve_case(root, parts[1])
+        path = folder / parts[2]
+        if not parts[2] or "/" in parts[2] or "\\" in parts[2] or path.suffix.lower() != ".json" or path.resolve().parent != folder or path.is_symlink():
+            raise PermissionError("El perfil debe pertenecer al caso.")
+        if not path.is_file():
+            raise FileNotFoundError("No se encuentra el perfil del caso.")
+        candidate = decode(path.read_bytes())
+        simple = is_simple_profile(candidate) and ({"device", "geometry", "table"} <= candidate.keys()
+                 or path.name.casefold().startswith(("equipo", "perfil")))
+        if not simple and not {"version", "manufacturer", "model", "geometry", "factors"} <= candidate.keys():
+            raise PermissionError("El archivo solicitado no es un perfil de equipo del caso.")
+        return path
+    if identifier.count("/") != 1:
         raise PermissionError("Identificador de perfil no permitido.")
     location, name = identifier.split("/")
     try:
@@ -256,28 +274,57 @@ def read(root, identifier):
         raise ProfileConflict("El perfil ha cambiado mientras se leía. Vuelve a abrirlo.")
     token = f"{after.st_mtime_ns}:{sha256(raw).hexdigest()}"
     return {"id": identifier, "datos": decode(raw), "modificado": token,
-            "solo_lectura": identifier.startswith("distribuido/"),
+            "solo_lectura": not identifier.startswith("biblioteca/"),
             "validacion": cached_validation(raw, str(path.parent))}
 
 
 def list_profiles(root):
     result = []
-    for location, parent in (("distribuido", BUILTIN_PROFILES.resolve()), ("biblioteca", library(root))):
+    sources = [("distribuido", BUILTIN_PROFILES.resolve()), ("biblioteca", library(root))]
+    for folder in sorted(Path(root).resolve().iterdir()):
+        if folder.is_dir() and not folder.is_symlink() and not folder.name.startswith((".", "_")) and folder.name not in {"resultados", "acumulados"}:
+            sources.append(("caso/" + folder.name, folder))
+    for location, parent in sources:
         for path in sorted(parent.glob("*.json")):
             identifier = location + "/" + path.name
             try:
+                if location.startswith("caso/"):
+                    # Metadatos de superficie, datos del informe y registro no son perfiles.
+                    raw = decode(path_for(root, identifier).read_bytes())
+                    if not is_simple_profile(raw) and not {"version", "manufacturer", "model", "geometry", "factors"} <= raw.keys():
+                        continue
                 item = read(root, identifier)
                 data, report = item["datos"], item["validacion"]
                 device = data.get("device") if isinstance(data.get("device"), dict) else {}
                 state = "con errores" if report["errores"] else "con avisos" if report["avisos"] else "válido"
                 result.append({"id": identifier, "archivo": path.name, "nombre": device.get("name", path.stem),
                                "fabricante": device.get("manufacturer", ""), "modelo": device.get("model", ""),
-                               "ubicacion": location, "modificado": datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(),
+                               "ubicacion": "caso" if location.startswith("caso/") else location,
+                               "caso": parent.name if location.startswith("caso/") else None,
+                               "modificado": datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(),
                                "estado": state, "supuestos": len(report["supuestos"])})
             except (ValueError, OSError):
+                if location.startswith("caso/"):
+                    continue
                 result.append({"id": identifier, "archivo": path.name, "nombre": path.stem, "fabricante": "", "modelo": "",
                                "ubicacion": location, "modificado": "", "estado": "con errores", "supuestos": None})
     return result
+
+
+def compare(root, a, b):
+    def flatten(data, path="", origin=""):
+        if isinstance(data, dict) and "value" in data:
+            return {path: {"valor": data["value"], "origen": data.get("source", ""), "presente": True}}
+        if isinstance(data, dict):
+            result = {}
+            for key, value in data.items():
+                if not key.startswith("_") and key != "source":
+                    result.update(flatten(value, path + "." + key if path else key, data.get("source", origin)))
+            return result
+        return {path: {"valor": data, "origen": origin, "presente": True}}
+    left, right = flatten(read(root, a)["datos"]), flatten(read(root, b)["datos"])
+    return [{"campo": key, "a": left.get(key, {"presente": False}), "b": right.get(key, {"presente": False})}
+            for key in sorted(left.keys() | right.keys()) if left.get(key) != right.get(key)]
 
 
 def auxiliary(root, name):
