@@ -123,6 +123,7 @@ def test_cases_and_job_routes(app, tmp_path):
 
 
 def test_new_case_edit_and_check(app, tmp_path):
+    from pathlib import Path
     import base64
     import sys
 
@@ -160,6 +161,18 @@ def test_new_case_edit_and_check(app, tmp_path):
     assert not (tmp_path / "caso").exists()
     status, detail = send("POST", "/api/casos", body)
     assert status == 201 and detail["datos_informe"]["edad"] == 58
+    from dermadose.app.trabajos import command
+    folder = tmp_path / "caso"
+    assert detail["perfil_asignado"] == "perfil_generico.json"
+    assert not (folder / "perfil_generico.json").exists()
+    arguments = command(folder, folder / "resultados")
+    config = Path(arguments[arguments.index("--config") + 1])
+    assert config.is_file() and config.parents[2].samefile(tmp_path / "_perfiles_casos")
+    status, changed = send("POST", "/api/casos/caso/ficheros", {"perfil": "azurion_hemodinamica_1.json"})
+    assert status == 200 and changed["perfil_asignado"] == "azurion_hemodinamica_1.json"
+    assert not (folder / "azurion_hemodinamica_1.json").exists()
+    assert config.is_file()
+
     assert send("POST", "/api/casos", body)[0] == 409
     route = "/api/casos/caso"
     assert send("PUT", route + "/datos", {"peso": "72.5"})[1]["datos_informe"] == {"peso": 72.5}

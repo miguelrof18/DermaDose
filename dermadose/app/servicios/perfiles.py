@@ -98,6 +98,12 @@ def path_for(root, identifier, writable=False):
         raise PermissionError("El perfil debe pertenecer a su biblioteca.")
     if not path.is_file():
         raise FileNotFoundError("No se encuentra el perfil solicitado.")
+    if location == "distribuido":
+        override = library(root) / "_perfiles_distribuidos" / name
+        if override.resolve() != override or override.is_symlink():
+            raise PermissionError("La versión local del perfil debe pertenecer a la biblioteca.")
+        if override.is_file():
+            return override
     return path
 
 
@@ -280,34 +286,52 @@ def read(root, identifier):
             "validacion": cached_validation(raw, str(path.parent))}
 
 
+def hide(root, identifier, modified):
+    with LOCK:
+        path = path_for(root, identifier)
+        if identifier.startswith("biblioteca/") or version(path) != modified:
+            raise ProfileConflict("Recarga el perfil antes de retirarlo de la lista.")
+        storage = library(root, True) / "_ocultos.json"
+        if storage.is_symlink():
+            raise PermissionError("El historial de perfiles ocultos no admite enlaces.")
+        items = read_hidden(root)
+        items.add(identifier)
+        atomic_bytes(storage, json.dumps(sorted(items)).encode("utf-8"))
+
+
+def read_hidden(root):
+    storage = library(root) / "_ocultos.json"
+    if storage.is_symlink():
+        raise PermissionError("El historial de perfiles ocultos no admite enlaces.")
+    return set(json.loads(storage.read_text(encoding="utf-8"))) if storage.is_file() else set()
+
+
+def restore_hidden(root):
+    with LOCK:
+        if read_hidden(root):
+            atomic_bytes(library(root) / "_ocultos.json", b"[]")
+
+
 def list_profiles(root):
+    hidden = read_hidden(root)
     result = []
     sources = [("distribuido", BUILTIN_PROFILES.resolve()), ("biblioteca", library(root))]
-    for folder in sorted(Path(root).resolve().iterdir()):
-        if folder.is_dir() and not folder.is_symlink() and not folder.name.startswith((".", "_")) and folder.name not in {"resultados", "acumulados"} and not (folder / "_dermadose_sala.json").is_file():
-            sources.append(("caso/" + folder.name, folder))
     for location, parent in sources:
         for path in sorted(parent.glob("*.json")):
             identifier = location + "/" + path.name
+            if identifier in hidden or path.name == "_ocultos.json":
+                continue
             try:
-                if location.startswith("caso/"):
-                    # Metadatos de superficie, datos del informe y registro no son perfiles.
-                    raw = decode(path_for(root, identifier).read_bytes())
-                    if not is_simple_profile(raw) and not {"version", "manufacturer", "model", "geometry", "factors"} <= raw.keys():
-                        continue
                 item = read(root, identifier)
                 data, report = item["datos"], item["validacion"]
                 device = data.get("device") if isinstance(data.get("device"), dict) else {}
                 state = "con errores" if report["errores"] else "con avisos" if report["avisos"] else "válido"
                 result.append({"id": identifier, "archivo": path.name, "nombre": device.get("name", path.stem),
                                "fabricante": device.get("manufacturer", ""), "modelo": device.get("model", ""),
-                               "ubicacion": "caso" if location.startswith("caso/") else location,
-                               "caso": parent.name if location.startswith("caso/") else None,
-                               "modificado": datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(),
+                               "ubicacion": location,
+                               "modificado": datetime.fromtimestamp(int(item["modificado"].split(":", 1)[0]) / 1e9).astimezone().isoformat(),
                                "estado": state, "supuestos": len(report["supuestos"])})
             except (ValueError, OSError):
-                if location.startswith("caso/"):
-                    continue
                 result.append({"id": identifier, "archivo": path.name, "nombre": path.stem, "fabricante": "", "modelo": "",
                                "ubicacion": location, "modificado": "", "estado": "con errores", "supuestos": None})
     return result
@@ -379,9 +403,30 @@ def create(root, data):
     return {"id": "biblioteca/" + name}
 
 
+def save_distributed_copy(root, identifier, data, modified, name):
+    from .casos import independent_profile
+
+    if not identifier.startswith("distribuido/"):
+        raise PermissionError("Esta opción solo se aplica a los perfiles distribuidos.")
+    name = filename(name)
+    with LOCK:
+        source = path_for(root, identifier)
+        if version(source) != modified:
+            raise ProfileConflict("El perfil ha cambiado. Recárgalo antes de guardar.")
+        path = library(root, True) / name
+        if path.exists() or path.is_symlink():
+            raise ProfileConflict("Ya existe un perfil con ese nombre. Elige otro o edita el de la biblioteca.")
+        report = validate(data, source.parent)
+        if report["errores"]:
+            raise ProfileInvalid(report)
+        atomic_bytes(path, independent_profile(source, path.parent, deepcopy(data)))
+    return {"id": "biblioteca/" + name}
+
+
 def save(root, identifier, data, modified):
     with LOCK:
-        path = path_for(root, identifier, True)
+        distributed = isinstance(identifier, str) and identifier.startswith("distribuido/")
+        path = path_for(root, identifier, not distributed)
         if version(path) != modified:
             raise ProfileConflict("El perfil ha cambiado en disco. Recárgalo antes de guardar para revisar esos cambios.")
         report = validate(data, path.parent)
@@ -392,7 +437,12 @@ def save(root, identifier, data, modified):
         raw = path.read_bytes()
         if data == decode(raw):
             return read(root, identifier)  # No reformatear un perfil abierto y guardado sin cambios.
-        history = auxiliary(root, "_historial")
+        if distributed and path.parent == BUILTIN_PROFILES.resolve():
+            from .casos import independent_profile
+            destination = auxiliary(root, "_perfiles_distribuidos")
+            atomic_bytes(destination / path.name, independent_profile(path, destination, deepcopy(data)))
+            return read(root, identifier)
+        history = auxiliary(root, "_historial_distribuidos" if distributed else "_historial")
         atomic_bytes(history / (path.name + "__" + stamp() + ".json"), raw)
         atomic_bytes(path, (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8"))
         pattern = re.compile(re.escape(path.name) + r"__\d{8}_\d{6}_\d{6}_[0-9a-f]{8}\.json$")

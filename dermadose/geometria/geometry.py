@@ -214,7 +214,8 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
     delta = points - b.source_mm
     depth = delta @ b.direction
     distance = np.linalg.norm(delta, axis=1)
-    front = np.einsum("ij,ij->i", normals, -delta) > 1e-9
+    incidence = np.einsum("ij,ij->i", normals, -delta)
+    front = incidence > 1e-9
     stats = {"rays_traced": 0, "candidate_triangle_pairs": 0,
              "triangles_in_mesh": len(skin.mesh.faces) if skin.mesh is not None else 0,
              "backend": "trimesh_rtree_cpu" if skin.mesh is not None else "analytic_surface"}
@@ -258,7 +259,8 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
             center[1] -= half_l  # T starts at the head edge and extends towards the feet.
         lower = center + [-half_w, -half_l, -table["thickness_mm"]]
         upper = center + [half_w, half_l, 0.]
-        crossing = intersects_tabletop(b.source_mm, delta, lower, upper)
+        crossing = np.zeros_like(inside)
+        crossing[inside] = intersects_tabletop(b.source_mm, delta[inside], lower, upper)
     else:
         plane_z = float(g["table_plane_z_mm"]) + shift[2]
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -273,10 +275,10 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
     # Incidence on the tabletop varies across a divergent field; use each ray.
     cos_table = np.clip(np.abs(delta[:, 2])/np.maximum(distance, 1e-12), 0., 1.)
     table_angle = np.degrees(np.arccos(cos_table))
-    cosine = np.einsum("ij,ij->i", normals, -delta)/np.maximum(distance, 1e-12)
+    cosine = incidence/np.maximum(distance, 1e-12)
     skin_angle = np.degrees(np.arccos(np.clip(cosine, -1., 1.)))
-    xy = np.column_stack(((delta @ b.transverse_x)/np.maximum(half_x, 1e-12),
-                          (delta @ b.transverse_y)/np.maximum(half_y, 1e-12)))
+    xy = np.column_stack((u/np.maximum(half_x, 1e-12),
+                          v/np.maximum(half_y, 1e-12)))
     return Projection(inside, distance, crossing, table_angle, area_cm2, points, b,
                       skin_angle, xy, stats)
 

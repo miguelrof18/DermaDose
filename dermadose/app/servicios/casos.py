@@ -60,12 +60,11 @@ def inspect_case(folder):
         if any(path.resolve().parent != folder for path in entries):
             raise PermissionError("Los ficheros de entrada deben estar dentro del caso.")
         row["fecha"], row["procedimiento"] = cached(header, reports[0])
-        profiles = []
-        for path in entries:
-            if path.suffix.lower() == ".json" and path.resolve().parent == folder and cached(profile, path):
-                profiles.append(path)
-        if len(profiles) != 1:
-            raise ValueError("Se necesita un único perfil de equipo.")
+        profiles = profile_candidates(folder)
+        if not profiles:
+            raise ValueError("Abre el caso y selecciona un perfil de equipo.")
+        if len(profiles) != 1 or not cached(profile, profiles[0][0]):
+            raise ValueError("Se necesita un único perfil de equipo válido.")
         row["estado"] = ("calculado" if any((folder / "resultados" / name).is_file()
                          for name in (f"{AUDITORIA}/resultados.json.gz", "resultados.json.gz", "resultados.json")) else "listo")
     except (OSError, ValueError, TypeError, KeyError) as exc:
@@ -111,11 +110,14 @@ BUILTIN_PROFILES = Path(__file__).resolve().parents[3] / "equipos"
 
 
 def offered_profiles(root=None):
-    if root:
-        from .perfiles import library
-        library(root)  # Rechazar bibliotecas que sean enlaces externos.
-    return {**({"biblioteca/" + p.name: p for p in (Path(root) / "_perfiles").glob("*.json") if not p.is_symlink()} if root else {}), **{p.name: p for p in sorted(BUILTIN_PROFILES.glob("*.json"))
-               if p.name != "plantilla_equipo.json"}, GENERIC.name: GENERIC}
+    builtins = {p.name: p for p in sorted(BUILTIN_PROFILES.glob("*.json")) if p.name != "plantilla_equipo.json"}
+    if not root:
+        return {**builtins, GENERIC.name: GENERIC}
+    from .perfiles import library, path_for
+    own = {"biblioteca/" + p.name: p for p in library(root).glob("*.json")
+           if not p.is_symlink() and not p.name.startswith("_")}
+    distributed = {name: path_for(root, "distribuido/" + name) for name in builtins}
+    return {**own, **distributed, GENERIC.name: GENERIC}
 
 
 def profile_source(name, root=None):
@@ -130,15 +132,18 @@ def profile_source(name, root=None):
     return offered_profiles(root)[name]
 
 
-def independent_profile(source, destination):
+def independent_profile(source, destination, data=None):
     """Copiar las tablas como recurso inmutable antes de publicar el JSON."""
     import shutil
     from uuid import uuid4
     from dermadose.entrada.profile import PACKAGE_DATA
-    data = read_object(source)
+    edited = data is not None
+    data = read_object(source) if data is None else data
     dataset = data.get("beam", {}).get("spectral_dataset")
-    if not dataset:
+    if not dataset and not edited:
         return source.read_bytes()
+    if not dataset:
+        return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
     original_tables = source.parent / dataset
     if original_tables.is_symlink():
         raise PermissionError("Las tablas no pueden ser un enlace externo.")
@@ -156,6 +161,59 @@ def independent_profile(source, destination):
         raise
     data["beam"]["spectral_dataset"] = name
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def assignment_directory(folder, create=False):
+    from hashlib import sha256
+    import os
+
+    from ..rutas import extended_path
+
+    root = extended_path(Path(folder).parent.resolve())
+    key = sha256(os.path.normcase(folder.name).encode("utf-8")).hexdigest()
+    directory = root / "_perfiles_casos" / key
+    if directory.resolve() != directory:
+        raise PermissionError("Los perfiles de los casos deben estar en la carpeta de trabajo.")
+    if create:
+        directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def assign_profile(folder, identifier, source):
+    from tempfile import TemporaryDirectory
+    from uuid import uuid4
+
+    directory = assignment_directory(folder, create=True)
+    revision = uuid4().hex
+    with TemporaryDirectory(prefix=".perfil-", dir=directory) as pending:
+        stage = Path(pending) / "perfil"
+        stage.mkdir()
+        (stage / source.name).write_bytes(independent_profile(source, stage))
+        stage.rename(directory / revision)
+    write_object(case_file(directory, "asignacion.json"),
+                 {"perfil": identifier, "revision": revision, "archivo": source.name})
+
+
+def assigned_profile(folder):
+    """Resolver una versión propia del caso o la versión común, sin mover sus entradas."""
+    from uuid import UUID
+
+    marker = read_object(case_file(folder, "_dermadose_sala.json"))
+    if marker:
+        revision = UUID(marker["version"]).hex
+        path = folder.parent / "_salas" / revision / "equipo.json"
+        identifier = None
+    else:
+        directory = assignment_directory(folder)
+        record = read_object(case_file(directory, "asignacion.json"))
+        if not record:
+            return None, None
+        revision = UUID(record["revision"]).hex
+        path = case_file(directory / revision, record["archivo"])
+        identifier = record["perfil"]
+    if path.resolve() != path or not path.is_file():
+        raise FileNotFoundError("No se encuentra la versión del perfil asignada al caso.")
+    return path, identifier
 
 
 def case_file(folder, name):
@@ -305,7 +363,6 @@ def create_case(root, data):
         stage = Path(temporary) / "caso"
         stage.mkdir()
         (stage / "rdsr.dcm").write_bytes(payload)
-        atomic_bytes(stage / source.name, independent_profile(source, stage))
         if report:
             write_object(stage / "datos_informe.json", report)
         # Reserve the name before moving files, including on Windows.
@@ -319,6 +376,7 @@ def create_case(root, data):
                 destination = target / path.name
                 path.replace(destination)
                 moved.append(destination)
+            assign_profile(target, data["perfil"], source)
         except OSError:
             for path in moved:
                 if path.is_dir():
@@ -348,8 +406,9 @@ def detail(folder):
     except ValueError as exc:
         phantom = {"avisos": [str(exc)]}
     profiles = [path.name for path, _ in profile_candidates(folder)]
+    _, selected_profile = assigned_profile(folder)
     mesa, factors = case_equipment(folder)
-    return {**inspect_case(folder), "rdsr": [p.name for p in reports], "perfiles": profiles,
+    return {**inspect_case(folder), "rdsr": [p.name for p in reports], "perfiles": profiles, "perfil_asignado": selected_profile,
             "datos_informe": report, "sugerencias": {key: patient.get(source) for key, source in (("sexo", "sexo"), ("edad", "edad_anios"),
                             ("peso", "peso_kg"), ("talla", "talla_cm"))},
             "opciones": read_object(case_file(folder, "_dermadose_app.json")), "maniqui": phantom,
@@ -366,15 +425,7 @@ def replace_input(folder, data):
         atomic_bytes(case_file(folder, candidates[0].name if candidates else "rdsr.dcm"), payload)
     elif "perfil" in data and "rdsr" not in data:
         source = profile_source(data["perfil"], folder.parent)
-        candidates = []
-        for path in folder.glob("*.json"):
-            path = case_file(folder, path.name)
-            value = read_object(path)
-            if is_simple_profile(value) or {"version", "manufacturer", "model", "geometry", "factors"} <= value.keys():
-                candidates.append(path)
-        if len(candidates) > 1:
-            raise ValueError("Hay varios perfiles. Deje un único perfil en la carpeta antes de sustituirlo.")
-        atomic_bytes(case_file(folder, candidates[0].name if candidates else source.name), independent_profile(source, folder))
+        assign_profile(folder, data["perfil"], source)
     else:
         raise ValueError("Indique un único fichero para sustituir.")
     return detail(folder)
@@ -391,6 +442,9 @@ TABLE_FIELDS = {
 
 
 def profile_candidates(folder):
+    path, _ = assigned_profile(folder)
+    if path is not None:
+        return [(path, read_object(path))]
     candidates = []
     for path in sorted(folder.glob("*.json")):
         if path.name.startswith((".", "_")) or path.name in {"datos_informe.json", "registro_tc.json"}:

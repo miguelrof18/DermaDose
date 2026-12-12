@@ -119,6 +119,15 @@ def test_rooms_import_version_errors_and_restart(app, tmp_path):
     assert len(calls) == 3
     assert all(json.loads((case / "_dermadose_app.json").read_text()) == {"informe": False} for case in calls)
     assert all((case / MARKER).is_file() for case in calls)
+    from dermadose.app.trabajos import command
+    assert all(not (case / "equipo.json").exists() for case in calls)
+    config_paths = []
+    for case in calls:
+        args = command(case, case / "resultados")
+        config_paths.append(Path(args[args.index("--config") + 1]))
+    assert len(set(config_paths)) == 1
+    assert config_paths[0].is_file() and config_paths[0].is_relative_to(root / "_salas")
+
     assert api(app, "GET", "/api/casos") == []
     failed = next(row for row in detail["procedimientos"] if row["estado"] == "error")
     api(app, "POST", route + "/" + failed["id"] + "/reintentar", {}, 202)

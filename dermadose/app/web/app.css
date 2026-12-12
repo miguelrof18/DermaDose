@@ -210,3 +210,75 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
 #profile-form figcaption { margin-top: .5rem; color: #a9b9cd; }
 .geometry-conventions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .geometry-conventions select { width: 100%; }
+
+@media screen {
+  header { padding-inline: max(clamp(1rem, 3vw, 3rem), calc((100vw - 84rem) / 2)); }
+  header nav a:hover { color: #fff; background-color: #24394e; }
+  .primary, #profile-new, #results-filters button:first-of-type {
+    background: #126579; border-color: #54b4c6; color: white; font-weight: 600;
+  }
+  :is(.primary, #profile-new, #results-filters button:first-of-type):hover:not(:disabled) { background: #17768a; }
+  #case-panel > .toolbar, #results-filters {
+    padding: 1rem; border: 1px solid #30445a; border-radius: 12px;
+    background: #162334; color: #c5d5e8; margin-bottom: 1rem;
+  }
+  #case-panel > .toolbar label:first-child { flex: 1 1 15rem; min-width: 0; }
+  #case-pages:not([hidden]) { display: flex; gap: .9rem; align-items: center; justify-content: center; margin-top: 1rem; }
+  #case-pages, td { font-variant-numeric: tabular-nums; }
+  #case-rows td:first-child { font-weight: 600; overflow-wrap: anywhere; min-width: 10rem; }
+  #case-rows td:last-child, #case-rows td:nth-child(2) { white-space: nowrap; }
+  #case-rows td:last-child { width: 1%; }
+  #case-rows td:last-child > * + * { margin-left: .5rem; }
+  #case-rows tr:has(:checked) { background: #19394b; box-shadow: inset 3px 0 #72d2df; }
+  [data-state]::before { content: ""; display: inline-block; margin-right: .5rem; width: .55rem; height: .55rem; border-radius: 50%; background: #93c3ff; }
+  [data-state="calculado"]::before { background: #54d6b7; }
+  [data-state="incompleto"]::before { background: #f0bf74; }
+  #results-filters { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); align-items: center; }
+  #results-filters :is(label, select, input) { min-width: 0; max-width: 100%; }
+  #results-filters label:has(input[type=checkbox]) { grid-column: span 2; }
+  .results-scroll { border-radius: 10px; }
+  dialog::backdrop { background: #050d19bb; }
+  @media (max-width: 1150px) {
+    #results-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #results-filters label:has(input[type=checkbox]) { grid-column: span 3; }
+  }
+  @media (max-width: 680px) {
+    header nav { order: 3; width: 100%; gap: 0; justify-content: space-between; }
+    header nav a { padding-inline: .35rem; }
+    header button { margin-left: auto; }
+    #results-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #results-filters label:has(input[type=checkbox]) { grid-column: span 2; }
+    #case-panel > .toolbar button { flex: 1 1 auto; }
+  }
+  @media (max-width: 410px) {
+    #results-filters { display: flex; flex-direction: column; align-items: stretch; }
+  }
+}
+
+@media screen and (max-width: 680px) {
+  :is(#case-panel, #profiles-list) .results-scroll table { display: block; border: 0; background: transparent; }
+  :is(#case-panel, #profiles-list) .results-scroll thead {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  #case-rows, #profile-rows { display: grid; gap: .75rem; }
+  :is(#case-rows, #profile-rows) tr {
+    display: grid; background: #182637; border: 1px solid #30445a; padding: .8rem;
+    gap: .45rem; border-radius: 10px; min-width: 0;
+  }
+  :is(#case-rows, #profile-rows) tr td { padding: 0; border: 0; overflow-wrap: anywhere; min-width: 0; }
+  #profile-rows td:first-child { font-weight: 600; }
+  #profile-rows td:nth-child(2), #case-rows td:nth-child(2) { color: #b7cde5; }
+  :is(#case-rows, #profile-rows) tr td:last-child {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
+    white-space: normal; width: 100%; padding-top: .3rem;
+  }
+  #case-rows tr td:last-child > *, #profile-rows tr td:last-child > * { margin: 0; }
+}
+
+@media screen and (min-width: 950px) {
+  #profile-block-device[open]::details-content {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.5rem;
+  }
+  #profile-block-device > .profile-field input { max-width: 100%; }
+}

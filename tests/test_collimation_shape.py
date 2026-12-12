@@ -90,3 +90,11 @@ def test_enhanced_rdsr_field_outline_sets_shape(tmp_path):
     assert read[0].field_shape == "circular"
     if len(events) > 1:
         assert read[1].field_shape == "rectangular"
+
+
+def test_cache_distinguishes_square_and_circle_with_same_dimensions():
+    equipment = _equipment()
+    events = [_event(), _event(uid="E2", field_shape="circular")]
+    cached = calculate(events, equipment, "calibrated_air", detailed=False)
+    direct = calculate(events, equipment, "calibrated_air", cache_geometry=False, detailed=False)
+    np.testing.assert_array_equal(cached.total_gy, direct.total_gy)

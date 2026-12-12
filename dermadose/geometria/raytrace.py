@@ -59,7 +59,18 @@ def visible_faces(vertices, faces, face_normals, source_mm, target_faces, *,
     target_depth = centroid @ w
     if np.any(target_depth <= 0):
         return None
-    tri = np.flatnonzero(facing)
+    # All target rays lie between these four planes through the source.
+    # Only reject triangles whose three vertices violate the same plane.
+    tu = (centroid @ a)/target_depth
+    tv = (centroid @ b)/target_depth
+    outside = np.zeros(len(vertices), dtype=np.uint8)
+    tolerance = 1e-9 * np.max(np.abs(depth_v))
+    for direction, targets_uv, bit in ((a, tu, 1), (b, tv, 4)):
+        coordinate = relative @ direction
+        outside[coordinate < targets_uv.min()*depth_v - tolerance] |= bit
+        outside[coordinate > targets_uv.max()*depth_v + tolerance] |= bit << 1
+    excluded = outside[faces[:, 0]] & outside[faces[:, 1]] & outside[faces[:, 2]]
+    tri = np.flatnonzero(facing & (excluded == 0))
     # A triangle that lies entirely farther from the source than every target cannot
     # occlude any of them (an occluder is on the source-target segment). Dropping
     # those keeps far parts of a whole-body mesh (legs, arms) from straddling the
@@ -94,9 +105,7 @@ def visible_faces(vertices, faces, face_normals, source_mm, target_faces, *,
         keep_tri = np.ones(len(tri), dtype=bool); keep_tri[sel] = False
         tri, tri_depth, in_front = tri[keep_tri], tri_depth[keep_tri], in_front[keep_tri]
     tri = tri[in_front & (tri_depth.min(axis=1) < target_depth.max())]
-    # Central projection of vertices and targets onto the plane w = 1.
-    tu = (centroid @ a)/target_depth
-    tv = (centroid @ b)/target_depth
+    # Central projection of candidate vertices onto the plane w = 1.
     visible = np.ones(len(targets), dtype=bool)
     if not len(tri):
         return visible, stats

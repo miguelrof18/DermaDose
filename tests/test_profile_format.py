@@ -53,7 +53,11 @@ def test_bare_numbers_values_and_lists():
     assert "geometry.source_to_isocenter_mm" not in internal["_profile"]["assumed_fields"]
 
 
-def test_errors_are_explicit():
+def test_errors_are_explicit(monkeypatch, tmp_path):
+    import sys
+    from dermadose.haz import beam_characterization
+    monkeypatch.setitem(sys.modules, "spekpy", None)
+    monkeypatch.setattr(beam_characterization, "cache_root", lambda: tmp_path)
     with pytest.raises(InputError, match="bloques desconocidos"):
         to_internal({"tube": {}})
     with pytest.raises(InputError, match="campos desconocidos"):
@@ -122,8 +126,15 @@ def test_null_fields_and_notes_inside_blocks_are_ignored():
         to_internal({"geometry": {"collimaton": "circular"}})
 
 
-def test_example_case_profile_matches_the_azurion_profile():
-    example = ROOT/"examples"/"ejemplo"/"equipo_azurion.json"
+def test_assigned_case_profile_matches_the_azurion_profile(tmp_path):
+    from dermadose.app.servicios.casos import assign_profile, assigned_profile
+
+    folder = tmp_path / "caso"
+    folder.mkdir()
+    identifier = "distribuido/" + AZURION.name
+    assign_profile(folder, identifier, AZURION)
+    example, selected = assigned_profile(folder)
+    assert selected == identifier
     via_example = to_internal(json.loads(example.read_text(encoding="utf8")), example.parent)
     direct = to_internal(json.loads(AZURION.read_text(encoding="utf8")), AZURION.parent)
     assert via_example["geometry"] == direct["geometry"]
@@ -171,18 +182,14 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
 
 
 def test_distributed_profiles_are_standalone(tmp_path):
-    """Cada perfil de equipos/ y del ejemplo es completo: no hereda de otro, ni del genérico, y funciona copiado a cualquier carpeta."""
-    files = sorted((ROOT/"equipos").glob("azurion*.json")) + sorted((ROOT/"examples"/"ejemplo").glob("equipo*.json"))
-    assert len(files) == 4
+    """Los perfiles distribuidos funcionan al copiarlos fuera de la biblioteca."""
+    files = sorted((ROOT/"equipos").glob("azurion*.json"))
+    assert {AZURION.name, "azurion_hemodinamica_1_radimetrics.json"} <= {f.name for f in files}
     for f in files:
         data = json.loads(f.read_text(encoding="utf8"))
         assert "extends" not in data and "_instrucciones" not in data, f.name
         copy = tmp_path/f.name
         copy.write_text(f.read_text(encoding="utf8"), encoding="utf8")
         assert to_internal(json.loads(copy.read_text(encoding="utf8")), tmp_path)["validation_status"]
-    # Las copias del ejemplo son idénticas a las de equipos/.
-    for a, b in (("azurion_hemodinamica_1.json", "equipo_azurion.json"),
-                 ("azurion_hemodinamica_1_radimetrics.json", "equipo_azurion_radimetrics.json")):
-        assert (ROOT/"equipos"/a).read_text(encoding="utf8") == (ROOT/"examples"/"ejemplo"/b).read_text(encoding="utf8")
     with pytest.raises(InputError, match="completo e independiente"):
         to_internal({"extends": "no_existe.json"}, tmp_path)

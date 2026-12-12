@@ -70,7 +70,7 @@ def run(rdsr: Path, config: Path, stage: str, destination: Path, *, quiet: bool 
              "accumulated_kap_gy_m2": report.accumulated_kap_gy_m2,
              "rdsr_warnings": report.warnings, "runtime": runtime_provenance()}
     export_started = perf_counter()
-    outputs = save_results(calculation, destination, audit=audit, viewer=viewer, figures=not quick)
+    outputs = save_results(calculation, destination, audit=audit, viewer=viewer)
     if stage == "skin_dose":
         try:   # presupuesto de incertidumbre de la PSD, con lo que el perfil declara medido o supuesto
             from dermadose.calculo.incertidumbre import budget, surface_kind

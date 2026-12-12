@@ -27,7 +27,8 @@ def item(value_type: str, code: str, name: str, *, value=None, unit: str | None 
         ds.ContentSequence = Sequence([])
     elif value_type == "NUM":
         m = Dataset()
-        m.NumericValue = str(value)
+        from pydicom.valuerep import format_number_as_ds
+        m.NumericValue = format_number_as_ds(float(value))
         m.MeasurementUnitsCodeSequence = Sequence([coded(unit, unit, "UCUM")])
         ds.MeasuredValueSequence = Sequence([m])
     elif value_type == "CODE":

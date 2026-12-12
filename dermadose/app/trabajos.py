@@ -12,6 +12,8 @@ import sys
 from threading import RLock, Thread, Event
 from uuid import uuid4
 
+from .rutas import extended_path
+
 ACTIVE = {"en_cola", "ejecutando"}
 
 
@@ -52,7 +54,13 @@ class Job:
 
 
 def command(folder, output):
-    return [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--mesh", "auto", "--salida", str(output), "--sin-base"]
+    from .servicios.casos import assigned_profile
+
+    args = [sys.executable, "-u", "-m", "dermadose.caso", str(folder), "--mesh", "auto", "--salida", str(output), "--sin-base"]
+    profile, _ = assigned_profile(folder)
+    if profile is not None:
+        args.extend(("--config", str(profile)))
+    return args
 
 
 def characterization_command(source, stage):
@@ -112,8 +120,9 @@ class Jobs:
     def add_batch(self, cases, parallel):
         """Comprobar el lote completo antes de encolar cualquier cálculo."""
         with self.lock:
-            folders = [folder for folder, _ in cases]
-            if self.closed or len(set(folders)) != len(folders) or any(
+            cases = list(cases)
+            folders = {folder for folder, _ in cases}
+            if self.closed or len(folders) != len(cases) or any(
                     job.estado in ACTIVE and (job.folder in folders or job.tipo == "reconstruir_base")
                     for job in self.history.values()):
                 raise JobConflict("Hay casos del lote con un cálculo activo. No se ha encolado ningún caso.")
@@ -137,11 +146,14 @@ class Jobs:
 
     def _run(self, job):
         stage = job.folder / ("._dermadose_" + job.id)
+        stage = extended_path(stage)
+        stage_created = False
         try:
             if job.directory.resolve() != job.directory:
                 raise PermissionError("La carpeta de trabajos debe estar dentro de la carpeta de casos.")
             job.directory.mkdir(parents=True, exist_ok=True)
             stage.mkdir()
+            stage_created = True
             if job.tipo == "caracterizar":
                 args = characterization_command(job.options[0], stage)
             elif job.tipo in {"informe", "informe_posicion"}:
@@ -236,7 +248,7 @@ class Jobs:
                     job.estado, job.error = "error", str(exc)
         finally:
             # Preserve a backup if restoring it failed.
-            if not (stage / "anterior").exists() or job.estado == "terminado":
+            if stage_created and (not (stage / "anterior").exists() or job.estado == "terminado"):
                 shutil.rmtree(stage, ignore_errors=True)
             with self.lock:
                 if job.cancelled:

@@ -1108,10 +1108,26 @@ def _hoja_acumulada(pdf, caso, informe_id, centro):
                   "mapas no se pueden sumar punto a punto. La suma de las PSD es una cota superior conservadora de la "
                   "dosis acumulada; la figura muestra solo los procedimientos que comparten superficie.",
                   size=8, color=GRIS, interlinea=1.35)
-    imagen = Path(acu.get("carpeta", ""))/"mapa_acumulado.png"
-    if imagen.is_file():
+    from io import BytesIO
+    from dermadose.acumulado import _figura
+    carpeta = acu.get("carpeta")
+    mapa = Path(carpeta)/"mapa_dosis_acumulada.npz" if carpeta else None
+    img = None
+    if mapa and mapa.is_file():
         import matplotlib.image as mpimg
-        img = mpimg.imread(imagen)
+        with np.load(mapa, allow_pickle=False) as datos, BytesIO() as imagen:
+            if {"faces", "vertices_mm", "normals"} <= set(datos.files):
+                _figura(imagen, {"mapa": datos, "dosis": datos["dose_gy"]}, acu)
+                if imagen.tell():
+                    imagen.seek(0)
+                    img = mpimg.imread(imagen, format="png")
+    elif carpeta:
+        # Los acumulados de versiones anteriores pueden conservar solo la figura.
+        anterior = Path(carpeta)/"mapa_acumulado.png"
+        if anterior.is_file():
+            import matplotlib.image as mpimg
+            img = mpimg.imread(anterior)
+    if img is not None:
         alto_max = A4[1] - h.y - 1.55
         ancho = min(ANCHO, alto_max*img.shape[1]/img.shape[0])
         alto = ancho*img.shape[0]/img.shape[1]

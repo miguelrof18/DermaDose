@@ -24,15 +24,17 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             origin = f"http://127.0.0.1:{app.server_port}"
             page.on("request", lambda req: external.append(req.url) if req.url.startswith("http") and not req.url.startswith(origin + "/") else None)
             page.goto(origin + "/#/perfiles")
-            row = page.locator("#profile-rows tr").filter(has_text="azurion_hemodinamica_1.json")
-            row.get_by_role("button", name="Consultar", exact=True).click()
-            pw.expect(page.locator("#profile-mode")).to_contain_text("Solo lectura")
-            pw.expect(page.get_by_role("button", name="Guardar perfil", exact=True)).to_be_disabled()
-            pw.expect(page.get_by_label("Nombre de la sala", exact=True)).to_be_disabled()
+            row = page.locator('#profile-rows tr[data-profile-id="distribuido/azurion_hemodinamica_1.json"]')
+            row.get_by_role("button", name="Editar", exact=True).click()
+            pw.expect(page.locator("#profile-mode")).to_contain_text("Puedes editar")
+            page.get_by_label("Nombre de la sala", exact=True).fill("Sala de prueba")
             pw.expect(page.locator("#profile-block-device details")).to_have_count(0)
+            page.get_by_role("button", name="Guardar perfil", exact=True).click()
+            pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
+            assert page.url.endswith("distribuido%2Fazurion_hemodinamica_1.json")
             page.get_by_role("button", name="Crear copia editable", exact=True).click()
             page.get_by_label("Nombre del archivo", exact=True).fill("Sala prueba")
-            page.locator("#case-dialog").get_by_role("button", name="Crear", exact=True).click()
+            page.get_by_role("button", name="Crear", exact=True).click()
             pw.expect(page.locator("#profile-mode")).to_contain_text("Biblioteca del servicio")
             path = tmp_path / "_perfiles" / "Sala prueba.json"
             before = path.read_bytes()
@@ -60,16 +62,14 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             assert saved["table"]["tabletop"]["density_g_cm3"]["value"] == 1.8
             assert saved["calibration"]["_nota"] == json.loads(before)["calibration"]["_nota"]
             assert saved["table"]["tabletop"]["density_g_cm3"]["source"] == json.loads(before)["table"]["tabletop"]["density_g_cm3"]["source"]
-            page.get_by_label("Tipo de calibración", exact=True).select_option("table")
+            assert page.get_by_label("Tipo de calibración", exact=True).count() == 0
+            assert page.locator("#pf-geometry-collimation").count() == 0
             calibration = page.locator("#pf-calibration-cf")
-            calibration.get_by_label("Tensión (kV), fila 1", exact=True).fill("70")
-            calibration.get_by_label("Tensión (kV), fila 2", exact=True).fill("100")
-            calibration.get_by_label("Factor de calibración, fila 1", exact=True).fill("1,02")
-            calibration.get_by_label("Factor de calibración, fila 2", exact=True).fill("1,05")
+            calibration.get_by_label("Factor de calibración del kerma", exact=True).fill("1,02")
             pw.expect(page.get_by_role("button", name="Guardar perfil", exact=True)).to_be_enabled(timeout=10000)
             page.get_by_role("button", name="Guardar perfil", exact=True).click()
             pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
-            assert json.loads(path.read_text(encoding="utf-8"))["calibration"]["cf"] == [{"kvp": 70, "cf": 1.02}, {"kvp": 100, "cf": 1.05}]
+            assert json.loads(path.read_text(encoding="utf-8"))["calibration"]["cf"] == 1.02
             chr_panel = page.locator("#profile-chr")
             pw.expect(chr_panel.locator("summary").first).to_be_visible()
             pw.expect(chr_panel.locator("#pf-beam-hvl_measured")).to_be_hidden()
@@ -89,12 +89,12 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             pw.expect(page.get_by_label("Nombre de la sala", exact=True)).to_have_value("Cambio pendiente")
             page.once("dialog", lambda dialog: dialog.accept())
             page.get_by_role("button", name="Recargar del disco", exact=True).click()
-            pw.expect(page.get_by_label("Nombre de la sala", exact=True)).to_have_value("Azurion Hemodinámica 1")
+            pw.expect(page.get_by_label("Nombre de la sala", exact=True)).to_have_value("Sala de prueba")
             if os.getenv("DERMADOSE_CAPTURAS"):
                 capture = Path(os.environ["DERMADOSE_CAPTURAS"])
                 capture.mkdir(parents=True, exist_ok=True)
                 page.locator("#folder").evaluate("el => { el.textContent = 'Carpeta de casos sintéticos'; }")
-                page.locator("#profile-index").get_by_role("button", name="Calibración", exact=False).click()
+                page.locator("#profile-index").get_by_role("button", name="Dosimetría", exact=False).click()
                 page.screenshot(path=str(capture / "editor_perfiles.png"))
                 page.get_by_role("button", name="Volver a perfiles", exact=True).click()
                 pw.expect(page.locator("#profiles-list")).to_be_visible()
@@ -144,11 +144,11 @@ def test_template_import_rename_and_trash(app, tmp_path):
             pw.expect(page.locator("#profile-mode")).to_contain_text("Biblioteca del servicio")
             assert "extends" not in json.loads((tmp_path / "_perfiles" / "Importado.json").read_text(encoding="utf-8"))
             page.get_by_role("button", name="Volver a perfiles", exact=True).click()
-            row = page.locator("#profile-rows tr").filter(has_text="Importado.json")
+            row = page.locator('#profile-rows tr[data-profile-id="biblioteca/Importado.json"]')
             row.get_by_role("button", name="Renombrar", exact=True).click()
             page.get_by_label("Nombre del archivo", exact=True).fill("Renombrado")
             page.locator("#case-dialog").get_by_role("button", name="Renombrar", exact=True).click()
-            renamed = page.locator("#profile-rows tr").filter(has_text="Renombrado.json")
+            renamed = page.locator('#profile-rows tr[data-profile-id="biblioteca/Renombrado.json"]')
             pw.expect(renamed).to_have_count(1)
             renamed.get_by_role("button", name="Editar", exact=True).click()
             page.once("dialog", lambda dialog: dialog.accept())
@@ -160,7 +160,7 @@ def test_template_import_rename_and_trash(app, tmp_path):
             browser.close()
 
 @pytest.mark.interfaz
-def test_case_profile_visibility_and_comparison(app, tmp_path):
+def test_case_copy_is_not_listed_and_distributed_profile_can_be_hidden(app, tmp_path):
     source = perfiles.path_for(tmp_path, 'distribuido/azurion_hemodinamica_1.json')
     case = tmp_path / 'caso_sintetico'
     case.mkdir()
@@ -173,24 +173,15 @@ def test_case_profile_visibility_and_comparison(app, tmp_path):
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{app.server_port}/#/perfiles')
-            row = page.locator('#profile-rows tr').filter(has_text='Caso: caso_sintetico')
+            row = page.locator('#profile-rows tr[data-profile-id="distribuido/azurion_hemodinamica_1.json"]')
             pw.expect(row).to_have_count(1)
-            row.get_by_role('button', name='Consultar', exact=True).click()
-            pw.expect(page.get_by_role('button', name='Guardar perfil', exact=True)).to_be_disabled()
-            page.get_by_role('button', name='Volver a perfiles', exact=True).click()
-            row.get_by_role('button', name='Comparar', exact=True).click()
-            page.get_by_label('Comparar con', exact=True).select_option('distribuido/azurion_hemodinamica_1.json')
-            page.get_by_role('button', name='Mostrar diferencias', exact=True).click()
-            pw.expect(page.locator('#case-dialog')).to_contain_text('Los perfiles tienen los mismos valores')
-            page.get_by_label('Comparar con', exact=True).select_option('distribuido/azurion_hemodinamica_1_radimetrics.json')
-            page.get_by_role('button', name='Mostrar diferencias', exact=True).click()
-            pw.expect(page.locator('#case-dialog table')).to_be_visible()
-            pw.expect(page.locator('#case-dialog table')).to_contain_text('Origen:')
-
-            if os.getenv('DERMADOSE_CAPTURAS'):
-                capture = Path(os.environ['DERMADOSE_CAPTURAS']); capture.mkdir(parents=True, exist_ok=True)
-                page.locator('#folder').evaluate("el => { el.textContent = 'Carpeta de casos sintéticos'; }")
-                page.screenshot(path=str(capture / 'comparacion_perfiles.png'))
+            pw.expect(page.locator("#profile-rows tr").filter(has_text="caso_sintetico")).to_have_count(0)
+            assert row.get_by_role("button", name="Comparar", exact=True).count() == 0
+            assert row.get_by_role("link", name="Descargar", exact=True).count() == 0
+            page.once("dialog", lambda dialog: dialog.accept())
+            row.get_by_role("button", name="Eliminar", exact=True).click()
+            pw.expect(row).to_have_count(0)
+            pw.expect(page.get_by_role("button", name="Restaurar perfiles ocultos", exact=True)).to_have_count(0)
             assert not errors
             assert (case / 'equipo.json').read_bytes() == source.read_bytes()
         finally:

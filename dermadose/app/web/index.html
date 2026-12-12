@@ -32,7 +32,12 @@
         <button id="calculate-batch" type="button" disabled>Calcular seleccionados (0)</button>
         <button id="refresh-cases" type="button">Actualizar</button>
       </div>
-      <table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table>
+      <div class="results-scroll"><table><thead><tr><th>Caso</th><th>Fecha</th><th>Procedimiento</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="case-rows"></tbody></table></div>
+      <div id="case-pages" hidden>
+        <button id="case-prev" type="button">Anterior</button>
+        <span id="case-range" role="status"></span>
+        <button id="case-next" type="button">Siguiente</button>
+      </div>
       <p id="case-empty"></p>
       <section id="batch-panel" hidden aria-label="Cálculo en lote"><h2>Cálculo en lote</h2><p id="batch-status" role="status"></p><ul id="batch-jobs"></ul></section>
     </section>
@@ -77,17 +82,16 @@
     </section>
     <section id="profiles-panel" hidden aria-label="Perfiles de equipo">
       <div id="profiles-list">
-        <p>Los perfiles distribuidos y las copias de los casos son de solo lectura. Duplica uno en la biblioteca para editarlo.</p>
+        <p>Selecciona estos perfiles al configurar un caso o una sala.</p>
         <div class="toolbar"><button id="profile-new" type="button">Nuevo desde la plantilla</button>
           <button id="profile-import" type="button">Importar JSON</button><button id="profile-refresh" type="button">Actualizar</button></div>
-        <div class="results-scroll"><table><thead><tr><th>Sala y archivo</th><th>Fabricante y modelo</th><th>Ubicación</th><th>Modificado</th><th>Estado</th><th>Datos supuestos</th><th>Acciones</th></tr></thead><tbody id="profile-rows"></tbody></table></div>
+        <div class="results-scroll"><table><thead><tr><th>Sala</th><th>Fabricante y modelo</th><th>Acciones</th></tr></thead><tbody id="profile-rows"></tbody></table></div>
       </div>
       <div id="profile-editor" hidden>
         <div class="toolbar"><button id="profile-back" type="button">Volver a perfiles</button>
           <button id="profile-save" type="button" class="primary" disabled>Guardar perfil</button>
           <button id="profile-reload" type="button">Recargar del disco</button>
-          <button id="profile-duplicate" type="button">Crear copia</button>
-          <a id="profile-download">Descargar JSON</a></div>
+          <button id="profile-duplicate" type="button">Crear copia</button></div>
         <h2 id="profile-title"></h2><p id="profile-mode"></p>
         <p id="profile-validation-state" role="status"></p>
         <div id="profile-validation" aria-live="polite"></div>

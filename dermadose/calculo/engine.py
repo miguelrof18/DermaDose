@@ -477,7 +477,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         for piece in sliced:
             key = (piece.plane, piece.primary_deg, piece.secondary_deg, tuple(piece.table_mm),
                    piece.sid_mm, piece.sod_mm, piece.srp_mm, piece.field_width_mm, piece.field_height_mm,
-                   piece.field_reference)
+                   piece.field_reference, piece.field_shape)
             geo = cache.get(key) if cache_geometry else None
             if geo is None:
                 phase = time.perf_counter()

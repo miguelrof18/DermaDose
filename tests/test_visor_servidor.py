@@ -54,10 +54,15 @@ def test_variants_repeat_the_case_without_interactive_options():
 def test_quick_results_skip_figures(tmp_path):
     from dermadose.cli import main as cli_main
     assert cli_main(["demo", "--model", "mesh", "--out", str(tmp_path/"demo")]) == 0
-    import inspect
-    from dermadose.salida.reporting import save_results
     from dermadose.cli import run
-    assert "figures" in inspect.signature(save_results).parameters and "quick" in inspect.signature(run).parameters
+    demo = tmp_path / "demo"
+    quick = tmp_path / "quick"
+    run(demo / "rdsr_sintetico.dcm", demo / "equipo_sintetico.json", "skin_dose",
+        quick, quiet=True, quick=True)
+    for folder in (demo, quick):
+        assert (folder / "mapa_dosis.npz").is_file()
+        assert not list(folder.rglob("*.png"))
+    assert not list(quick.rglob("*.pdf"))
 
 
 class FakeSession:

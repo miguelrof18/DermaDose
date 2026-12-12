@@ -24,11 +24,21 @@ def test_schema_and_distributed_read_only(tmp_path):
     item = perfiles.read(tmp_path, SOURCE)
     assert item["solo_lectura"]
     assert not item["validacion"]["errores"]
-    for action in (lambda: perfiles.save(tmp_path, SOURCE, item["datos"], item["modificado"]),
-                   lambda: perfiles.trash(tmp_path, SOURCE, item["modificado"]),
+    for action in (lambda: perfiles.trash(tmp_path, SOURCE, item["modificado"]),
                    lambda: perfiles.rename(tmp_path, SOURCE, "otro", item["modificado"])):
         with pytest.raises(PermissionError):
             action()
+    from dermadose.app.servicios.casos import profile_source
+    original = perfiles.path_for(tmp_path, SOURCE)
+    before = original.read_bytes()
+    item["datos"]["device"]["name"] = "Prueba de edición"
+    saved = perfiles.save(tmp_path, SOURCE, item["datos"], item["modificado"])
+    assert saved["id"] == SOURCE
+    assert original.read_bytes() == before
+    assert perfiles.read(tmp_path, SOURCE)["datos"]["device"]["name"] == "Prueba de edición"
+    assert profile_source(original.name, tmp_path) == perfiles.path_for(tmp_path, SOURCE)
+    assert sum(row["id"] == SOURCE for row in perfiles.list_profiles(tmp_path)) == 1
+
 
 
 def test_no_change_is_byte_identical_and_notes_sources_survive(tmp_path):
@@ -147,7 +157,7 @@ def test_profile_api(app, tmp_path):
     assert send("POST", "/api/perfiles/validar", {"id": created["id"], "datos": item["datos"]})[0] == 200
     assert request(app, "GET", route + "/descargar")[0] == 200
 
-def test_case_profiles_are_listed_read_only_and_metadata_excluded(tmp_path):
+def test_case_profiles_stay_available_without_appearing_in_catalog(tmp_path):
     folder = tmp_path / 'caso01'
     folder.mkdir()
     raw = perfiles.path_for(tmp_path, SOURCE).read_bytes()
@@ -155,9 +165,8 @@ def test_case_profiles_are_listed_read_only_and_metadata_excluded(tmp_path):
     (folder / 'datos_informe.json').write_text('{"nombre": "no es un perfil"}')
     (folder / 'metadata.json').write_text('{}')
     rows = [row for row in perfiles.list_profiles(tmp_path) if row['ubicacion'] == 'caso']
-    assert len(rows) == 1
-    assert rows[0]['caso'] == 'caso01'
-    identifier = rows[0]['id']
+    assert not rows
+    identifier = 'caso/caso01/equipo.json'
     item = perfiles.read(tmp_path, identifier)
     assert item['solo_lectura']
     with pytest.raises(PermissionError):

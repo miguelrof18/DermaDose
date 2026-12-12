@@ -424,6 +424,7 @@ def test_report_generation_is_independent_of_quick_mode(case, tmp_path, monkeypa
         return pdf
     monkeypatch.setattr(informe_pdf, "generar_informe", generate)
     output = run(case[0], case[1], "skin_dose", tmp_path / "output", quick=quick, generate_report=report)
+    assert not list((tmp_path / "output").rglob("*.png"))
     assert bool(generated) is report
     assert ("informe_dosimetrico" in output["files"]) is report
 

@@ -222,15 +222,28 @@ class Rooms:
         return [dict(row) for row in con.execute(
             "SELECT * FROM versiones WHERE sala=? ORDER BY desde DESC", (identifier,))]
 
+    @staticmethod
+    def profile_name(root, version_id):
+        if not version_id:
+            return None
+        snapshot = room_area(root) / version_id / "equipo.json"
+        if snapshot.resolve() != snapshot:
+            return None
+        try:
+            profile = casos.read_object(snapshot)
+            return (profile.get("device") or {}).get("name") or profile.get("name")
+        except (OSError, ValueError, AttributeError):
+            return None
+
     def list(self, root):
         with self.lock, self.connect(root) as con:
-            rows = con.execute("""SELECT s.*, v.perfil, COUNT(p.id) AS procedimientos,
+            rows = con.execute("""SELECT s.*, v.perfil, v.id AS version_activa, COUNT(p.id) AS procedimientos,
                 COUNT(CASE WHEN p.estado='terminado' THEN 1 END) AS calculados
                 FROM salas s LEFT JOIN versiones v ON v.id=(SELECT id FROM versiones
                     WHERE sala=s.id AND desde<=? ORDER BY desde DESC LIMIT 1)
                 LEFT JOIN procedimientos p ON p.sala=s.id GROUP BY s.id ORDER BY s.archivada, s.nombre""",
                 (date.today().isoformat(),))
-            return [dict(r) for r in rows]
+            return [{**dict(row), "perfil_nombre": self.profile_name(root, row["version_activa"])} for row in rows]
 
     def detail(self, root, identifier, page=1, state="", since="", until=""):
         if since:
@@ -244,6 +257,7 @@ class Rooms:
             versions = self.versions(con, identifier)
             for version in versions:
                 version["opciones"] = json.loads(version["opciones"])
+                version["perfil_nombre"] = self.profile_name(root, version["id"])
             counts = {row[0]: row[1] for row in con.execute(
                 "SELECT estado, count(*) FROM procedimientos WHERE sala=? GROUP BY estado", (identifier,))}
             filtered = con.execute("""SELECT count(*) FROM procedimientos
@@ -554,7 +568,6 @@ class Rooms:
             shutil.copyfile(retained, rdsr)
             if file_hash(rdsr) != item["sha256"]:
                 raise ValueError("El archivo de la exportación cambió después de la vista previa.")
-            (stage / "equipo.json").write_bytes(casos.independent_profile(source, stage))
             casos.write_object(stage / MARKER, {"sala": item["sala"], "procedimiento": item["id"], "version": item["version"]})
             casos.write_object(stage / "_dermadose_app.json", json.loads(item["opciones"]))
             casos.write_object(stage / "datos_informe.json", {"sala": item["nombre"]})

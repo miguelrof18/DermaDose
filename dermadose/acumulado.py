@@ -19,8 +19,7 @@ Uso::
     python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --caso paciente01 [--hasta 2026-12-09]
     python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --paciente-id 12345678
 
-Escribe ``acumulados/<clave>_<fecha>/`` junto a la base: ``acumulado.json``, ``mapa_dosis_acumulada.npz``
-y ``mapa_acumulado.png``.
+Escribe ``acumulados/<clave>_<fecha>/`` junto a la base: ``acumulado.json``, ``mapa_dosis_acumulada.npz``.
 """
 from __future__ import annotations
 
@@ -70,14 +69,14 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
     for caso in casos:
         mapa = cargar_mapa(_resultados(caso["carpeta"]))
         dosis = np.asarray(mapa["dose_gy"], dtype=float).ravel()
-        caras = mapa.get("faces")
         clave_malla = caso["malla_sha256"] or f"sin-malla-{caso['caso_id']}"
-        grupo = grupos.setdefault(clave_malla, {"casos": [], "dosis": np.zeros_like(dosis), "mapa": mapa,
-                                                 "superficie": caso["superficie"]})
-        if grupo["dosis"].shape != dosis.shape:     # misma huella pero distinta malla: no se suma
+        grupo = grupos.get(clave_malla)
+        if grupo is not None and grupo["dosis"].shape != dosis.shape:
             clave_malla = f"{clave_malla}-{caso['caso_id']}"
-            grupo = grupos.setdefault(clave_malla, {"casos": [], "dosis": np.zeros_like(dosis), "mapa": mapa,
-                                                     "superficie": caso["superficie"]})
+            grupo = None
+        if grupo is None:
+            grupo = grupos[clave_malla] = {"casos": [], "dosis": np.zeros_like(dosis), "mapa": mapa,
+                                           "superficie": caso["superficie"]}
         grupo["dosis"] += dosis
         grupo["casos"].append(caso["caso_id"])
         caso["psd_gy"] = float(caso["psd_gy"]) if caso["psd_gy"] is not None else float(dosis.max())
@@ -111,14 +110,11 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
     (salida/"acumulado.json").write_text(json.dumps(resultado, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     grupo = grupos[principal["malla_sha256"]]
     datos = {"dose_gy": grupo["dosis"].astype(np.float32), "format": np.asarray("dermadose-map-2")}
-    for k in ("vertices_mm", "faces"):
+    for k in ("vertices_mm", "faces", "normals"):
         if k in grupo["mapa"]:
             datos[k] = grupo["mapa"][k]
     np.savez_compressed(salida/"mapa_dosis_acumulada.npz", **datos)
-    try:
-        _figura(salida/"mapa_acumulado.png", grupo, resultado)
-    except Exception as exc:  # noqa: BLE001 - la figura no detiene el resultado numérico
-        print(f"AVISO: no se pudo dibujar el mapa acumulado: {exc}", file=sys.stderr)
+    (salida/"mapa_acumulado.png").unlink(missing_ok=True)
     resultado["carpeta"] = str(salida)
     return resultado
 

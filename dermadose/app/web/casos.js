@@ -6,7 +6,7 @@ const reportFields = {
 };
 const calculationFields = {
   dispersion_fuera_campo: "Dispersión fuera del campo",
-  rapido: "Cálculo rápido sin figuras PNG", visor: "Generar visor 3D",
+  visor: "Generar visor 3D",
   informe: "Generar informe PDF"
 };
 const tableFields = {
@@ -148,9 +148,9 @@ async function newCase() {
   const name = field(inputs, "Nombre del caso", "nombre", "", {required: true});
   const file = field(inputs, "RDSR DICOM", "rdsr", "", {type: "file", required: true});
   file.accept = ".dcm,application/dicom";
-  const profiles = await request("/api/casos/perfiles");
+  const profiles = await request("/api/casos/perfiles?detalles=1");
   const profile = field(inputs, "Perfil de equipo", "perfil", "", {
-    required: true, choices: [["", "Seleccione un perfil"], ...profiles.map(item => [item, item])]
+    required: true, choices: [["", "Seleccione un perfil"], ...profiles.map(item => [item.id, item.nombre])]
   });
   const preview = document.createElement("p");
   const surface = document.createElement("p");
@@ -293,7 +293,7 @@ function tableForm(container, mesa) {
 async function openCase(id) {
   const url = "/api/casos/" + encodeURIComponent(id);
   const container = modal(id);
-  const [detail, profiles] = await Promise.all([request(url), request("/api/casos/perfiles")]);
+  const [detail, profiles] = await Promise.all([request(url), request("/api/casos/perfiles?detalles=1")]);
   const [body, table, factors] = caseTabs(container);
   const mesa = tableForm(table, detail.mesa);
   const files = group(body, "Ficheros y superficie");
@@ -311,13 +311,13 @@ async function openCase(id) {
     await refreshCases();
     await openCase(id);
   });
-  const profile = field(files, "Sustituir perfil", "perfil", "", {
-    choices: [["", "Seleccione un perfil"], ...profiles.map(item => [item, item])]
+  const profile = field(files, "Perfil asignado", "perfil", detail.perfil_asignado || "", {
+    choices: [["", "Seleccione un perfil"], ...profiles.map(item => [item.id, item.nombre])]
   });
   const replaceProfile = button("Guardar perfil");
   files.append(replaceProfile);
   replaceProfile.onclick = action(replaceProfile, async () => {
-    if (!window.confirm("Se copiará el perfil al caso. Será necesario recalcular sus resultados. ¿Continuar?")) return;
+    if (!window.confirm("Se asignará este perfil al caso. Si ya hay resultados, vuelve a calcular para aplicar el cambio. ¿Continuar?")) return;
     await jsonRequest(url + "/ficheros", "POST", {perfil: profile.value});
     await refreshCases();
     await openCase(id);

@@ -369,13 +369,7 @@ async function renderAccumulation(container, api, current) {
     wrapper.append(grid);
     container.append(label, wrapper);
   }
-  if (result.hay_mapa) {
-    const img = document.createElement("img");
-    img.src = api.replace("/api/resultados/", "/caso/") + "/acumulado.png?" + Date.now();
-    img.alt = "Mapa de dosis acumulada";
-    img.className = "result-image";
-    container.append(img);
-  }
+
 }
 
 async function openResult(id) {
@@ -544,6 +538,6 @@ byId("results-rebuild").onclick = async () => {
   } catch (error) { byId("results-message").textContent = error.message; }
 };
 window.addEventListener("dermadose:resultados", loadResults);
-byId("result-dialog").addEventListener("close", () => { detailVersion++; });
+byId("result-dialog").addEventListener("close", () => { detailVersion++; byId("result-content").replaceChildren(); });
 // La respuesta de /api/estado puede llegar antes de registrar este módulo.
 loadResults();

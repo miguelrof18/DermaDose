@@ -109,6 +109,17 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, status, code, message):
         self.send_json({"error": {"codigo": code, "mensaje": message}}, status)
 
+    def reject_request(self, code, message):
+        self.error(403, code, message)
+        # Windows puede descartar la respuesta si se cierra con datos pendientes.
+        length = self.headers.get("Content-Length", "")
+        if length.isascii() and length.isdecimal() and len(length) <= 5 and int(length) <= 65536:
+            self.connection.settimeout(0.5)
+            try:
+                self.rfile.read(int(length))
+            except OSError:
+                pass
+
     def read_json(self, limit=65536):
         if self.headers.get_content_type() != "application/json":
             raise ValueError("Envíe las preferencias en JSON.")
@@ -124,11 +135,11 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         if self.headers.get_all("Host", []) not in ([host] for host in hosts):
-            return self.error(403, "host_no_permitido", "La aplicación solo acepta conexiones locales.")
+            return self.reject_request("host_no_permitido", "La aplicación solo acepta conexiones locales.")
         if self.command != "GET":
             origin = self.headers.get("Origin")
             if self.headers.get("X-DermaDose") != "1" or (origin and origin not in {f"http://{h}" for h in hosts}):
-                return self.error(403, "peticion_no_permitida", "Petición de modificación sin autorización local.")
+                return self.reject_request("peticion_no_permitida", "Petición de modificación sin autorización local.")
         try:
             url = urlsplit(self.path)
             if self.command == "GET":
@@ -143,7 +154,21 @@ class Handler(BaseHTTPRequestHandler):
                         "trabajos_activos": [j for j in self.server.jobs.list() if j["estado"] in ACTIVE],
                     })
                 if url.path == "/api/casos/perfiles":
-                    return self.send_json(list(casos.offered_profiles(self.server.effective_preferences()["carpeta_casos"])))
+                    root = self.server.effective_preferences()["carpeta_casos"]
+                    offered = casos.offered_profiles(root)
+                    if parse_qs(url.query).get("detalles") == ["1"]:
+                        hidden = perfiles.read_hidden(root) if root else set()
+                        choices = []
+                        for key, path in offered.items():
+                            if "distribuido/" + key in hidden:
+                                continue
+                            try:
+                                name = casos.read_object(path).get("device", {}).get("name") or path.stem
+                            except (OSError, ValueError, AttributeError):
+                                name = path.stem
+                            choices.append({"id": key, "nombre": name})
+                        return self.send_json(choices)
+                    return self.send_json(list(offered))
                 if url.path == "/api/preferencias":
                     return self.send_json(self.server.effective_preferences())
                 if url.path == "/api/sistema/carpetas":
@@ -185,6 +210,16 @@ class Handler(BaseHTTPRequestHandler):
                         source, target = perfiles.characterization_request(root, identifier, self.read_json())
                         job = self.server.jobs.add(target.parent, self.server.effective_preferences()["paralelo"], kind="caracterizar", options=(str(source),), destination=target)
                         return self.send_json({"trabajo": job}, 202)
+                    if self.command == "POST" and segments[2:] == ["restaurar-ocultos"]:
+                        perfiles.restore_hidden(root)
+                        return self.send_json({})
+                    if self.command == "POST" and len(segments) == 4 and segments[3] == "ocultar":
+                        perfiles.hide(root, identifier, self.read_json().get("modificado_al_abrir"))
+                        return self.send_json({})
+                    if self.command == "POST" and len(segments) == 4 and segments[3] == "guardar-copia":
+                        data = self.read_json(1048576)
+                        return self.send_json(perfiles.save_distributed_copy(
+                            root, identifier, data.get("datos"), data.get("modificado_al_abrir"), data.get("nombre")), 201)
                     if len(segments) == 4 and segments[3] == "renombrar" and self.command == "POST":
                         data = self.read_json()
                         return self.send_json(perfiles.rename(root, identifier, data.get("nombre"), data.get("modificado_al_abrir")))

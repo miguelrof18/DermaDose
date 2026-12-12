@@ -434,7 +434,7 @@ def main(argv=None):
     parser.add_argument('--salida', type=Path,
                         help='Carpeta de resultados (por defecto, resultados/ dentro de la carpeta del caso)')
     parser.add_argument('--rapido', action='store_true',
-                        help='Sin figuras PNG ni informe PDF (posiciones de prueba del visor interactivo; '
+                        help='Omitir el informe PDF por defecto (posiciones de prueba del visor interactivo; '
                              'el informe se genera al pedirlo)')
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument('--informe', dest='generar_informe', action='store_true', default=None,

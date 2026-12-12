@@ -37,6 +37,13 @@ function renderPage() {
   byId("results-panel").hidden = !showResults;
   if (showResults) window.dispatchEvent(new Event("dermadose:resultados"));
   byId("job-panel").hidden = !(showCases || showProfiles) || !activeJob;
+  if (selectionFolder !== folder) {
+    ++caseRequest;
+    selectionFolder = folder;
+    selectedCases.clear();
+    cases = [];
+    resetCasePage();
+  }
   if (showCases) refreshCases();
   byId("page-message").textContent = showCases || showResults || showProfiles || showRooms ? "" : folder
     ? "La carpeta está lista. Esta pantalla se habilitará en una próxima entrega."
@@ -150,17 +157,30 @@ function updateBatchSelection() {
   button.disabled = batchRunning || !selectedCases.size || selectedCases.size > 50;
 }
 
+const casePageSize = 100;
+let casePage = 0;
+function caseSearchKey(value) {
+  return value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u0302\u0308]/g, "");
+}
+function resetCasePage() { casePage = 0; drawCases(); }
+byId("case-prev").onclick = () => { casePage--; drawCases(); };
+byId("case-next").onclick = () => { casePage++; drawCases(); };
+
 function drawCases() {
-  if (selectionFolder !== folder) { selectedCases.clear(); selectionFolder = folder; }
-  for (const id of selectedCases) if (!cases.some(row => row.id === id && row.estado !== "incompleto")) selectedCases.delete(id);
   updateBatchSelection();
-  const search = byId("case-search").value.toLocaleLowerCase("es");
+  const search = caseSearchKey(byId("case-search").value);
   const state = byId("case-status").value;
-  const rows = cases.filter(row => (!state || row.estado === state) &&
-    (row.id + " " + row.procedimiento).toLocaleLowerCase("es").includes(search));
-  byId("case-rows").replaceChildren();
+  const rows = cases.filter(row => (!state || row.estado === state) && row.searchKey.includes(search));
+  casePage = Math.max(0, Math.min(casePage, Math.ceil(rows.length / casePageSize) - 1));
+  const start = casePage * casePageSize;
+  const end = Math.min(start + casePageSize, rows.length);
+  byId("case-pages").hidden = rows.length <= casePageSize;
+  byId("case-range").textContent = rows.length ? (start + 1) + "–" + end + " de " + rows.length : "";
+  byId("case-prev").disabled = !start;
+  byId("case-next").disabled = end === rows.length;
+  const fragment = document.createDocumentFragment();
   byId("case-empty").textContent = rows.length ? "" : "No hay casos para mostrar.";
-  for (const row of rows) {
+  for (const row of rows.slice(start, end)) {
     const tr = document.createElement("tr");
     for (const value of [row.id, row.fecha.replace(/^(\d{4})(\d{2})(\d{2})$/, "$3/$2/$1") || "—",
                          row.procedimiento || "—", labels[row.estado]]) {
@@ -170,8 +190,19 @@ function drawCases() {
     const select = document.createElement("input"); select.type = "checkbox";
     select.setAttribute("aria-label", "Seleccionar " + row.id); select.disabled = row.estado === "incompleto";
     select.checked = selectedCases.has(row.id);
-    select.onchange = () => { if (select.checked) selectedCases.add(row.id); else selectedCases.delete(row.id); updateBatchSelection(); };
+    select.onchange = () => {
+      if (select.checked && selectedCases.size >= 50) {
+        select.checked = false;
+        byId("status").textContent = "Puedes seleccionar hasta 50 casos por lote.";
+        return;
+      }
+      if (select.checked) selectedCases.add(row.id);
+      else selectedCases.delete(row.id);
+      if (byId("status").textContent.startsWith("Puedes seleccionar")) byId("status").textContent = "";
+      updateBatchSelection();
+    };
     tr.cells[0].prepend(select);
+    tr.cells[3].dataset.state = row.estado;
     tr.cells[3].title = row.motivo;
     if (row.motivo) {
       const reason = document.createElement("small");
@@ -205,8 +236,9 @@ function drawCases() {
     if (row.tiene_informe) {
       actions.append(reportLink(row.id));
     }
-    byId("case-rows").append(tr);
+    fragment.append(tr);
   }
+  byId("case-rows").replaceChildren(fragment);
 }
 
 async function refreshCases() {
@@ -214,6 +246,12 @@ async function refreshCases() {
   try {
     const data = await request("/api/casos");
     if (id !== caseRequest) return;
+    const available = new Set();
+    for (const row of data) {
+      row.searchKey = caseSearchKey(row.id + " " + (row.procedimiento || ""));
+      if (row.estado !== "incompleto") available.add(row.id);
+    }
+    for (const key of selectedCases) if (!available.has(key)) selectedCases.delete(key);
     cases = data;
     drawCases();
   } catch (error) {
@@ -233,6 +271,7 @@ let batchEpoch = 0;
 function watchBatch(jobs) {
   const epoch = ++batchEpoch;
   byId("batch-panel").hidden = false;
+  let snapshot;
   const states = new Map(jobs.map(job => [job.id, job]));
   async function poll() {
     if (epoch !== batchEpoch) return;
@@ -241,6 +280,9 @@ function watchBatch(jobs) {
       const updates = await request("/api/trabajos");
       if (epoch !== batchEpoch) return;
       for (const job of updates) if (states.has(job.id)) states.set(job.id, job);
+      const next = JSON.stringify(Array.from(states.values(), j => [j.estado, j.error, j.fase]));
+      if (snapshot === next) { setTimeout(poll, 750); return; }
+      snapshot = next;
       byId("batch-jobs").replaceChildren();
       let complete = 0, errors = 0, cancelled = 0;
       for (const job of states.values()) {
@@ -259,7 +301,7 @@ function watchBatch(jobs) {
       }
       byId("batch-status").textContent = complete + " de " + states.size + " finalizados · " + errors + (errors === 1 ? " fallido" : " fallidos") + " · " + cancelled + (cancelled === 1 ? " cancelado" : " cancelados");
       if (complete === states.size) { batchRunning = false; updateBatchSelection(); refreshCases(); return; }
-    } catch (error) { failed = true; byId("batch-status").textContent = error.message + " Reintentando…"; }
+    } catch (error) { snapshot = undefined; failed = true; byId("batch-status").textContent = error.message + " Reintentando…"; }
     setTimeout(poll, failed ? 2500 : 750);
   }
   poll();
@@ -271,7 +313,11 @@ function relevantJobLine(line) {
     /^(?:maniquí elegido:|postura RDSR:|TC → tablero:|generando\s|guardando\s)/iu.test(message);
 }
 
+let jobEpoch = 0;
 function watchJob(job) {
+  // La dosis acumulada muestra su progreso en la ficha de Resultados.
+  if (job.tipo === "acumulado") return;
+  const epoch = ++jobEpoch;
   activeJob = job.id;
   byId("job-panel").hidden = location.hash === "#/resultados";
   byId("jobTitle").textContent = ({caracterizar: "Caracterización del haz", comprobar: "Comprobación", informe: "Informe", informe_posicion: "Informe de posición",
@@ -282,18 +328,22 @@ function watchJob(job) {
   byId("cancel-job").hidden = false;
   let start = 0;
   async function poll() {
-    if (activeJob !== job.id) return;
+    if (epoch !== jobEpoch) return;
     try {
-      const state = await request("/api/trabajos/" + job.id);
-      const log = await request("/api/trabajos/" + job.id + "/log?desde=" + start);
-      if (activeJob !== job.id) return;
+      const [state, log] = await Promise.all([
+        request("/api/trabajos/" + job.id),
+        request("/api/trabajos/" + job.id + "/log?desde=" + start),
+      ]);
+      if (epoch !== jobEpoch) return;
       byId("job-status").textContent = state.error || state.fase;
-      byId("job-log").textContent += log.lineas.filter(relevantJobLine).map(line => line + "\n").join("");
+      const lines = log.lineas.filter(relevantJobLine);
+      if (lines.length) byId("job-log").append(lines.join("\n") + "\n");
       start = log.siguiente;
       const active = ["en_cola", "ejecutando"].includes(state.estado);
       byId("cancel-job").hidden = !active;
       if (active || !log.terminado) setTimeout(poll, 750);
       else {
+        activeJob = null;
         refreshCases();
         if (state.estado === "terminado" && state.perfil_id) {
           const link = document.createElement("a"); link.href = "#/perfiles/" + encodeURIComponent(state.perfil_id); link.textContent = "Abrir perfil caracterizado";
@@ -306,13 +356,17 @@ function watchJob(job) {
         if (location.hash === "#/resultados") window.dispatchEvent(new Event("dermadose:resultados"));
       }
     } catch (error) {
-      if (activeJob === job.id) byId("job-status").textContent = error.message;
+      if (epoch !== jobEpoch) return;
+      const retry = !error.status || error.status >= 500;
+      byId("job-status").textContent = error.message + (retry ? " Reintentando…" : "");
+      if (retry) setTimeout(poll, 2500);
+      else { activeJob = null; byId("cancel-job").hidden = true; }
     }
   }
   poll();
 }
-byId("case-search").addEventListener("input", drawCases);
-byId("case-status").addEventListener("change", drawCases);
+byId("case-search").addEventListener("input", resetCasePage);
+byId("case-status").addEventListener("change", resetCasePage);
 byId("refresh-cases").addEventListener("click", refreshCases);
 byId("cancel-job").addEventListener("click", async () => {
   try {
@@ -335,6 +389,6 @@ request("/api/estado").then(data => {
   folder = data.carpeta_casos;
   renderPage();
   if (!folder && !dialog.open) openFolder();
-  if (data.trabajos_activos.length && !activeJob && (!location.hash || location.hash === "#/casos"))
-    watchJob(data.trabajos_activos[0]);
+  const visibleJob = data.trabajos_activos.find(job => job.tipo !== "acumulado");
+  if (visibleJob && !activeJob && (!location.hash || location.hash === "#/casos")) watchJob(visibleJob);
 }).catch(error => { byId("status").textContent = error.message; });

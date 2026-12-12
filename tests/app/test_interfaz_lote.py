@@ -46,3 +46,28 @@ def test_select_batch_progress_and_partial_failure(app, tmp_path):
             assert not errors
         finally:
             browser.close()
+
+
+@pytest.mark.interfaz
+def test_case_pages_keep_selection_and_search_accents(app, tmp_path):
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    rows = [dict(id=f"Caso {i}", fecha="20250101", estado="listo",
+                 procedimiento="Ablaci\u00f3n" if i == 100 else "Prueba")
+            for i in range(101)]
+    with pw.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, executable_path=os.getenv("DERMADOSE_TEST_CHROME"))
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 820})
+            page.route("**/api/casos", lambda route: route.fulfill(json=rows))
+            page.goto(f"http://127.0.0.1:{app.server_port}/#/casos")
+            page.get_by_label("Seleccionar Caso 0", exact=True).check()
+            page.locator("#case-next").click()
+            pw.expect(page.locator("#case-rows tr")).to_have_count(1)
+            page.locator("#case-search").fill("ablacion")
+            pw.expect(page.locator("#case-rows")).to_contain_text("Caso 100")
+            pw.expect(page.locator("#case-pages")).to_be_hidden()
+            page.locator("#case-search").fill("")
+            pw.expect(page.get_by_label("Seleccionar Caso 0", exact=True)).to_be_checked()
+            assert page.locator("#case-panel .results-scroll").evaluate("el => el.scrollWidth <= el.clientWidth")
+        finally:
+            browser.close()

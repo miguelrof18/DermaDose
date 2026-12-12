@@ -42,7 +42,7 @@ function roomToday() {
 }
 
 async function editRoom(room = null, changeConfig = true) {
-  const profiles = changeConfig ? await request("/api/casos/perfiles") : [];
+  const profiles = changeConfig ? await request("/api/casos/perfiles?detalles=1") : [];
   const body = modal(room ? changeConfig ? "Nueva configuración de sala" : "Editar nombre de sala" : "Nueva sala");
   const form = document.createElement("form");
   const fields = document.createElement("div");
@@ -59,13 +59,12 @@ async function editRoom(room = null, changeConfig = true) {
     form.append(config);
     roomField(config, "Perfil del equipo", "perfil", previous?.perfil, {
       required: true,
-      choices: [["", "Selecciona un perfil"], ...profiles.map(item => [item, item.replace(/^biblioteca\//, "")])]
+      choices: [["", "Selecciona un perfil"], ...profiles.map(item => [item.id, item.nombre])]
     });
     roomField(config, "Vigente desde", "desde", room ? roomToday() : "", {type: "date", required: true});
     roomField(config, "Número de serie del angiógrafo", "serie", previous?.serie);
-    roomField(config, "Nombre de estación DICOM", "estacion", previous?.estacion);
     const note = document.createElement("p");
-    note.textContent = "Indica la fecha a partir de la cual aplica el perfil. El número de serie o la estación permiten verificar la sala.";
+    note.textContent = "Indica la fecha a partir de la cual aplica el perfil. El número de serie permite verificar la sala.";
     config.append(note);
 
     const options = document.createElement("details");
@@ -79,22 +78,9 @@ async function editRoom(room = null, changeConfig = true) {
     config.append(options);
     const saved = previous?.opciones || {};
     const flags = {
-      informe: "Generar informe PDF", visor: "Generar visor 3D", rapido: "Cálculo rápido",
-      dispersion_fuera_campo: "Dispersión fuera del campo", permitir_estimaciones: "Permitir estimaciones",
-      sin_ajuste_apoyo: "Desactivar el ajuste de apoyo"
+      informe: "Generar informe PDF", visor: "Generar visor 3D"
     };
     for (const [key, label] of Object.entries(flags)) roomField(controls, label, key, saved[key] || false, {type: "checkbox"});
-    for (const [key, label] of [
-      ["espesor_colchoneta_mm", "Espesor de colchoneta (mm)"],
-      ["distancia_hombros_mm", "Distancia de hombros (mm)"],
-      ["distancia_cabeza_mm", "Distancia de cabeza (mm)"],
-      ["desplazamiento_lateral_mm", "Desplazamiento lateral (mm)"],
-      ["desplazamiento_longitudinal_mm", "Desplazamiento longitudinal (mm)"],
-      ["giro_deg", "Giro (°)"]
-    ]) roomField(controls, label, key, saved[key], {type: "number"});
-    roomField(controls, "Evento de referencia", "evento_referencia", saved.evento_referencia, {
-      choices: [["", "Según el cálculo"], ["kerma_weighted", "Ponderado por kerma"], ["first", "Primero"], ["max_kerma", "Mayor kerma"]]
-    });
   }
   const submit = button("Guardar sala", "submit");
   submit.className = "primary";
@@ -102,8 +88,8 @@ async function editRoom(room = null, changeConfig = true) {
   form.onsubmit = action(submit, async () => {
     const payload = {nombre: name.value};
     if (config) {
-      const {perfil, desde, serie, estacion, ...opciones} = formValues(config);
-      payload.configuracion = {perfil, desde, serie, estacion, opciones};
+      const {perfil, desde, serie, ...opciones} = formValues(config);
+      payload.configuracion = {perfil, desde, serie, opciones};
     }
     const result = await jsonRequest(room ? roomPath(room.id) : "/api/salas", room ? "PUT" : "POST", payload);
     byId("case-dialog").close();
@@ -237,7 +223,7 @@ function renderRoomList(container, rooms) {
   container.append(roomTable(["Sala", "Perfil activo", "Procedimientos", "Calculados", "Estado"], rooms.map(room => {
     const open = button(room.nombre);
     open.onclick = () => { location.hash = roomHash(room.id); };
-    return [open, room.perfil || "—", room.procedimientos, room.calculados, room.archivada ? "Archivada" : "Activa"];
+    return [open, room.perfil_nombre || "—", room.procedimientos, room.calculados, room.archivada ? "Archivada" : "Activa"];
   })));
 }
 
@@ -277,12 +263,12 @@ function renderRoom(container, room) {
   const current = room.versiones.find(version => version.desde <= roomToday());
   const config = document.createElement("p");
   config.textContent = (room.archivada ? "Sala archivada. " : room.pausada ? "Cola pausada. " : "") +
-    (current ? "Perfil activo: " + current.perfil + " · desde el " + roomDate(current.desde) : "Sin configuración vigente hoy.");
+    (current ? "Perfil activo: " + (current.perfil_nombre || "Nombre no disponible") + " · desde el " + roomDate(current.desde) : "Sin configuración vigente hoy.");
   const versions = document.createElement("details");
   const versionTitle = document.createElement("summary");
   versionTitle.textContent = "Versiones de la configuración";
   versions.append(versionTitle, roomTable(["Desde", "Perfil", "Número de serie", "Estación DICOM"], room.versiones.map(v =>
-    [roomDate(v.desde), v.perfil, v.serie || "—", v.estacion || "—"])));
+    [roomDate(v.desde), v.perfil_nombre || "—", v.serie || "—", v.estacion || "—"])));
   const summary = document.createElement("p");
   summary.textContent = Object.entries(roomStates).map(([key, label]) => label + ": " + (room.recuentos[key] || 0)).join(" · ");
   const filters = document.createElement("div");
@@ -346,7 +332,7 @@ async function loadRooms(activePoll = false) {
     const data = await request(id ? roomPath(id) + "?" + query : "/api/salas");
     if (!isCurrent()) return;
     const container = byId("rooms-content");
-    if (!activePoll) byId("rooms-message").textContent = "";
+    if (!activePoll || byId("rooms-message").textContent.endsWith("Reintentando…")) byId("rooms-message").textContent = "";
     if (!id) renderRoomList(container, data);
     else {
       const snapshot = JSON.stringify(data);
@@ -356,7 +342,10 @@ async function loadRooms(activePoll = false) {
         roomTimer = setTimeout(() => loadRooms(true), 2000);
     }
   } catch (error) {
-    if (isCurrent()) byId("rooms-message").textContent = error.message;
+    if (!isCurrent()) return;
+    const retry = activePoll && (!error.status || error.status >= 500);
+    byId("rooms-message").textContent = error.message + (retry ? " Reintentando…" : "");
+    if (retry) roomTimer = setTimeout(() => loadRooms(true), 4000);
   }
 }
 
