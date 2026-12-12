@@ -170,17 +170,14 @@ function renderProfileField(parent, descriptor) {
   const controls = document.createElement("div"); controls.className = "profile-controls";
   let omitted = value == null;
   if (optional && !descriptor.readonly && !["kernel", "rows"].includes(type)) {
-    const toggle = profileInput(row, type === "reference" ? "Referencia medida" : "No indicar", type === "reference" ? !omitted : omitted, {checkbox: true});
+    const toggle = profileInput(row, "No indicar", omitted, {checkbox: true});
     toggle.onchange = () => {
-      omitted = type === "reference" ? !toggle.checked : toggle.checked;
+      omitted = toggle.checked;
       if (omitted) {
         original = profileGet(profileData, path); value = profileValue(original);
         profileSet(path, null, true); profileErrors.delete(path); profileChange();
       }
-      else if (type === "reference") {
-        profileSet(path, {isocenter_on_table_mm: [0, 0, 0], readings_mm: [0, 0, 0], source: ""});
-        buildProfileForm(); profileChange(); return;
-      } else {
+      else {
         profileSet(path, original ?? "");
         if (value == null) profileErrors.set(path, "Completa el valor del campo.");
         else profileErrors.delete(path);
@@ -219,20 +216,12 @@ function renderProfileField(parent, descriptor) {
   } else if (type === "vector") {
     const inputs = profileGrid(controls, value, descriptor.labels.map(text => text + " (mm)"));
     readValue = () => inputs.map(input => profileNumber(input.value));
-    inputs.forEach(input => { input.oninput = () => profileEdit(path, () => write(readValue())); });
+    inputs.forEach((input,i) => { input.oninput = () => profileEdit(path, () => {
+      write(readValue());
+      if (path === "table.size_mm" && i === 1) byId("table-calibration")?.onresizeTable();
+    }); });
   } else if (type === "angles") {
     renderGeometryConventions(controls, value, next => profileEdit(path, () => write(next)));
-  } else if (type === "reference") {
-    const a = profileGrid(controls, profileValue(value?.isocenter_on_table_mm), ["Isocentro x (mm)", "Isocentro y (mm)", "Isocentro z (mm)"]);
-    const b = profileGrid(controls, profileValue(value?.readings_mm), ["Lectura longitudinal (mm)", "Lectura lateral (mm)", "Altura (mm)"]);
-    const origin = profileInput(controls, "Origen de la referencia medida", value?.source);
-    const flush = () => profileEdit(path, () => {
-      const next = {...(profileGet(profileData, path) || {}), isocenter_on_table_mm: a.map(i => profileNumber(i.value)),
-        readings_mm: b.map(i => profileNumber(i.value))};
-      if (origin.value.trim()) next.source = origin.value.trim(); else delete next.source;
-      write(next);
-    });
-    [...a, ...b, origin].forEach(input => { input.oninput = flush; });
   } else if (type === "rows") {
     const shared = path === "beam.hvl_measured" ? {
       path: "beam.al_with_cu_filter_mm", label: "Aluminio añadido (mm Al)",
@@ -307,14 +296,12 @@ function renderGeometryConventions(parent, signs, updateSigns) {
   panel.className = "geometry-conventions";
   const image = document.createElement("img");
   image.src = "/geometria-referencia.png";
-  image.alt = "Esquema de referencia de los ángulos del arco y los desplazamientos de mesa";
+  image.alt = "Tubo de rayos X bajo el tablero y detector sobre el paciente. Ejemplo de sentidos positivos. Detector: primario hacia la izquierda del paciente y secundario craneal. Mesa: lateral craneal, longitudinal hacia la izquierda del paciente y altura hacia abajo.";
   const figure = document.createElement("figure");
   const caption = document.createElement("figcaption");
-  caption.textContent = "Esquema de referencia. Los sentidos efectivos son los seleccionados debajo.";
+  caption.textContent = "Ejemplo basado en el convenio de Bayer Radimetrics. La derecha y la izquierda son las del paciente.";
   figure.append(image, caption);
   parent.append(figure, panel);
-  profileInput(panel, "El ángulo primario representa", "transverse",
-    {choices: {transverse: "Derecha / izquierda"}, readonly: true});
   const primary = profileInput(panel, "Un ángulo primario positivo mueve el detector hacia", signs?.[0] ?? 1,
     {choices: {"1": "Izquierda", "-1": "Derecha"}});
   const secondary = profileInput(panel, "Un ángulo secundario positivo mueve el detector hacia", signs?.[1] ?? 1,
@@ -372,6 +359,7 @@ function renderGeometryConventions(parent, signs, updateSigns) {
       }
       profileSet(matrixPath, {value: matrix, source: "Sentidos seleccionados en el editor de geometría"});
       pendingColumns.clear();
+      byId("table-calibration")?.onaxes();
     });
   }
   lateralAxis.onchange = () => {
@@ -380,6 +368,202 @@ function renderGeometryConventions(parent, signs, updateSigns) {
   };
   directionFields[0].onchange = directionFields[1].onchange = () => saveTableDirections([0, 1]);
   directionFields[2].onchange = () => saveTableDirections([2]);
+}
+
+// The ruler gives a point in tabletop coordinates. The motion matrix applies
+// signs and gains to subsequent reading differences, never to this point.
+function rulerField(x, y, horizontal) {
+  return `<g transform="translate(${x} ${y})">
+    <rect x="-43" y="-43" width="86" height="86" fill="#326b60" fill-opacity=".09" stroke="#21594f" stroke-width="3"/>
+    <g transform="rotate(${horizontal ? 90 : 0})">
+      <path d="M-43 0H43" stroke="#fffaf4" stroke-width="6"/>
+      <path d="M-43 0H43" stroke="#ac321e" stroke-width="3"/>
+      <path d="M-25 -6L-12 0L-25 6Z M25 -6L12 0L25 6Z" fill="#ac321e"/>
+    </g>
+  </g>`;
+}
+
+function rulerGuide(axis) {
+  if (axis === 0) return `<svg viewBox="0 0 440 165" role="img" aria-label="Regla desde el borde de cabecera hacia los pies">
+    <rect width="440" height="165" rx="12" fill="#faf6ee"/>
+    <rect x="168" y="12" width="104" height="143" rx="9" fill="#cdc5b9"/>
+    <path d="M170 82H270" stroke="#766f67" stroke-dasharray="5 5"/>
+    <rect x="208" y="12" width="24" height="128" fill="#ebc88e" stroke="#865f32"/>
+    <path d="M208 12V140" stroke="#614d33" stroke-width="16" stroke-dasharray="1 6" transform="translate(8 0)"/>
+    ${rulerField(220,82,false)}
+    <path d="M265 82H278" stroke="#964224" stroke-width="2"/>
+    <g font-family="Segoe UI" font-size="16" font-weight="600" fill="#283f43">
+      <path d="M208 12H232" stroke="#614d33" stroke-width="2"/>
+      <rect x="209" y="15" width="22" height="16" fill="#ebc88e"/>
+      <text x="220" y="28" text-anchor="middle" fill="#503c27" font-size="16" font-weight="600">0</text>
+      <text x="24" y="51">Cabecera</text><text x="102" y="151">Pies</text>
+      <text x="284" y="87" fill="#904222">Lee aquí</text>
+    </g></svg>`;
+  const horizontal = axis === 1;
+  const labels = ["Cabecera", "Derecha del paciente", "Cara superior"][axis];
+  const end = ["Pies", "Izquierda del paciente", "Isocentro"][axis];
+  const ticks = Array.from({length: 21}, (_, i) =>
+    '<path d="M' + i*10 + ' 0v' + (i%5 ? 7 : 14) + '"/>').join("");
+  const drawing = horizontal
+    ? '<rect x="36" y="46" width="368" height="74" rx="9" fill="#cdc5b9"/><path d="M36 83H404" stroke="#766f67" stroke-dasharray="5 5"/><g transform="translate(36 73)">'
+    : '<rect x="42" y="130" width="356" height="12" rx="3" fill="#afa79c"/><path d="M56 50H380" stroke="#516c82" stroke-dasharray="5 4"/><g transform="translate(220 130) rotate(-90) scale(.5 1)">';
+  const [x,y] = horizontal ? [196,83] : [230,50];
+  return `<svg viewBox="0 0 440 165" role="img" aria-label="Regla desde ${labels} hacia ${end}">
+    <rect width="440" height="165" rx="12" fill="#faf6ee"/>
+    ${drawing}<rect width="200" height="20" fill="#ebc88e" stroke="#865f32"/>
+    <g stroke="#614d33" stroke-width="1.5">${ticks}</g></g>
+    ${rulerField(x,y,horizontal)}
+    <path d="${horizontal ? 'M196 128V136' : 'M275 50L287 67'}" stroke="#964224" stroke-width="2" fill="none"/>
+    <g fill="#283f43" font-family="Segoe UI" font-size="16" font-weight="600">
+      <g transform="${horizontal ? 'translate(36 83)' : 'translate(230 130) rotate(-90)'}">
+        <rect x="1" y="-10" width="18" height="20" fill="#ebc88e"/>
+        <path d="M0 -10V10" stroke="#614d33" stroke-width="2"/>
+        <text transform="translate(10 0) rotate(${horizontal ? 0 : 90})" text-anchor="middle" y="5.5" fill="#503c27" font-size="16" font-weight="600">0</text>
+      </g>
+      <text x="20" y="${horizontal?30:108}">${labels}</text>
+      <text x="418" y="30" text-anchor="end">${end}</text>
+      <text x="${horizontal?196:323}" y="${horizontal?149:78}" text-anchor="middle" fill="#904222">Lee aquí</text>
+    </g></svg>`;
+}
+
+function renderTableCalibration(block) {
+  const path = "table.reference";
+  const get = key => profileValue(profileGet(profileData, "table." + key));
+  const panel = profileDisclosure("Calibraci\u00f3n geom\u00e9trica de la mesa");
+  panel.id = "table-calibration";
+  panel.open = true;
+  block.append(panel);
+  const note = document.createElement("p");
+  note.textContent = "Usa im\u00e1genes de calibraci\u00f3n sin paciente, con el tablero nivelado y el arco en la misma posici\u00f3n de traslaci\u00f3n. Los dibujos son orientativos.";
+  const grid = document.createElement("div"); grid.className = "ruler-grid";
+  const error = document.createElement("p"); error.className = "profile-error"; error.role = "alert";
+  profileFields.set(path, {row:panel, error});
+  const summary = document.createElement("p");
+  summary.role = "status";
+  const instruction = document.createElement("p");
+  instruction.className = "ruler-instruction";
+  instruction.textContent = "¿Qué valor anotar? Con la regla centrada, anota la marca de la regla que coincide con el centro de la imagen adquirida sin recortar (línea roja del dibujo). Escribe esa distancia desde el cero en mm, sin restar la lectura del RDSR. Si la regla está en cm, multiplica por 10.";
+  const legend = document.createElement("div");
+  legend.className = "ruler-legend";
+  for (const text of ["Imagen adquirida", "Línea central · lee la marca donde cruza la regla"]) {
+    const item = document.createElement("span");
+    item.textContent = text;
+    legend.append(item);
+  }
+  panel.append(note, instruction, legend, grid);
+  const ref = get("reference");
+  const point = profileValue(ref?.isocenter_on_table_mm);
+  const readings = profileValue(ref?.readings_mm);
+  const format = n => !Number.isFinite(n) ? "—" : n.toLocaleString("es-ES", {maximumFractionDigits: 6});
+  const matrix = () => get("readings_to_motion");
+  function axes() {
+    const m = matrix();
+    if (!Array.isArray(m) || m.length !== 3 || !m.every(r => Array.isArray(r) && r.length === 3)) return null;
+    const order = [2,0,1].map(r => m?.[r]?.findIndex(v => Number.isFinite(v) && v !== 0));
+    if (new Set(order).size !== 3 || order[2] !== 2 ||
+        order.some((c,i) => !(c >= 0) || m[[2,0,1][i]].some((v,j) => j !== c && v !== 0))) return null;
+    return order;
+  }
+  const names = ["Longitudinal \u00b7 113751", "Lateral \u00b7 113752", "Altura \u00b7 113753"];
+  const width = get("size_mm")?.[1];
+  const initial = point && [ -point[2], point[0] + width/2, -point[1] ];
+  const cards = ["Cabeza a pies", "Derecha a izquierda", "Altura"].map((title,i) => {
+    const card = document.createElement("div"); grid.append(card);
+    const h = document.createElement("h4"); h.textContent = (i+1) + ". " + title;
+    const guide = document.createElement("div"); guide.innerHTML = rulerGuide(i);
+    const text = document.createElement("p");
+    text.textContent = [
+      "Arco a 0\u00b0/0\u00b0. Coloca el cero en el borde de cabecera y aumenta hacia los pies.",
+      "Arco a 0\u00b0/0\u00b0. Coloca el cero en el borde derecho del paciente en dec\u00fabito supino y mide hacia su izquierda.",
+      "Proyecci\u00f3n lateral a 90\u00b0, secundario a 0\u00b0. Mide en vertical desde la cara superior del tablero, sin colchoneta, hacia arriba."
+    ][i];
+    card.append(h, guide, text);
+    const ruler = profileInput(card, "Regla (mm) \u00b7 " + title, initial?.[i], {numeric:true});
+    const label = document.createElement("small"); card.append(label);
+    const image = profileInput(card, "RDSR (mm) \u00b7 " + title, readings?.[axes()?.[i]], {numeric:true});
+    return {ruler, image, label, h, title};
+  });
+  const beam = profileInput(panel, "Philips \u00b7 Longitudinal Beam Position (mm, opcional)", ref?.beam_reference_mm, {numeric:true});
+  const warning = document.createElement("p");
+  warning.textContent = "La posici\u00f3n del haz se guarda para cotejo. El c\u00e1lculo presupone que permanece fija. Si el arco se traslada, esta calibraci\u00f3n por s\u00ed sola no basta.";
+  const apply = button("Aplicar calibraci\u00f3n");
+  const clear = button("Quitar referencia");
+  const actions = document.createElement("div"); actions.className = "toolbar"; actions.append(apply,clear);
+  panel.append(warning, actions, summary, error);
+  const display = () => {
+    const r = get("reference");
+    clear.hidden = !r;
+    summary.textContent = r ? "Isocentro en el tablero (x, y, z) en mm \u00b7 " +
+      (Array.isArray(profileValue(r.isocenter_on_table_mm)) ? profileValue(r.isocenter_on_table_mm) : []).map(format).join(" / ") : "Sin referencia medida.";
+    const b = r?.beam_reference_mm;
+    if (Number.isFinite(b) && axes()?.[0] === 1 && Array.isArray(profileValue(r.isocenter_on_table_mm)) && Array.isArray(profileValue(r.readings_mm))) {
+      const [x,y,z] = profileValue(r.isocenter_on_table_mm);
+      const [l,t,h] = profileValue(r.readings_mm);
+      summary.textContent += "\nCotejo Philips, f\u00f3rmulas estimadas en mm \u00b7 Lateral " + format(b-t-z) +
+        " \u00b7 Longitudinal " + format(x+get("size_mm")[1]/2-l) + " \u00b7 Altura " + format(h+y) + ".";
+    }
+  };
+  function pending() {
+    clear.hidden = false;
+    summary.textContent = "";
+    profileErrors.set(path, "Aplica la calibraci\u00f3n antes de guardar o recarga el perfil para descartar los cambios.");
+    profileChange();
+  }
+  function refreshAxes() {
+    const order = axes();
+    cards.forEach((card,i) => {
+      const axisName = order ? ["Longitudinal", "Lateral", "Altura"][order[i]] : "";
+      const direction = i === 2 || !axisName ? card.title : axisName + " · " + card.title;
+      card.h.textContent = (i+1) + ". " + direction;
+      card.image.parentElement.firstChild.textContent = "RDSR (mm) · " + (axisName || card.title);
+      card.image.setAttribute("aria-label", "RDSR (mm) · " + (axisName || card.title));
+      card.label.textContent = order ? names[order[i]] : "Comprueba los ejes de mesa en Geometr\u00eda.";
+    });
+    apply.disabled = !order || profileReadOnly(profileRecord);
+    beam.parentElement.hidden = order?.[0] !== 1;
+  }
+  panel.oninput = pending;
+  let previous = axes()?.[0];
+  panel.onaxes = () => {
+    refreshAxes();
+    if (previous !== axes()?.[0]) {
+      previous = axes()?.[0];
+      cards.slice(0,2).forEach(c => { c.image.value = ""; });
+      beam.value = "";
+      if (get("reference") || profileErrors.has(path)) pending();
+    }
+  };
+  panel.onresizeTable = () => {
+    if (get("reference") && !profileErrors.has(path)) pending();
+  };
+  apply.onclick = () => {
+    profileEdit(path, () => {
+      const order = axes();
+      if (!order) throw new Error("Revisa los sentidos de la mesa.");
+      const [length,w] = get("size_mm");
+      const [head,right,up] = cards.map(c => profileNumber(c.ruler.value));
+      if (!(length > 0 && w > 0 && head >= 0 && head <= length && right >= 0 && right <= w && up >= 0))
+        throw new Error("Comprueba las medidas de la regla y las dimensiones del tablero en mm.");
+      const raw = [];
+      cards.forEach((c,i) => { raw[order[i]] = profileNumber(c.image.value); });
+      const next = {...get("reference"), isocenter_on_table_mm:[right-w/2,-up,-head], readings_mm:raw,
+        source:"Regla en mm desde cabecera, borde derecho del paciente y superficie del tablero. Haz fijo."};
+      if (order[0] === 1 && beam.value.trim()) next.beam_reference_mm = profileNumber(beam.value);
+      else delete next.beam_reference_mm;
+      profileSet(path,next);
+      display();
+      summary.textContent += "\nPulsa Guardar perfil para conservar la referencia.";
+    });
+    error.textContent = profileErrors.get(path) || "";
+  };
+  clear.onclick = () => {
+    if (!confirm("\u00bfQuitar la referencia medida de este perfil?")) return;
+    profileEdit(path, () => profileSet(path,null,true));
+    for (const input of panel.querySelectorAll("input")) input.value = "";
+    display();
+  };
+  panel.onstored = display;
+  refreshAxes(); display();
 }
 
 const advancedProfileFields = new Set([
@@ -406,6 +590,7 @@ function revealProfileField(row) {
 }
 
 function profileSectionFor(field) {
+  if (field === "table.reference") return "geometry";
   if (field === "patient.shoulders_from_head_edge_mm") return "table";
   if (field === "table.transmission.model") return "beam";
   return field.startsWith("calibration.") ? "dosimetry" : field.split(".")[0];
@@ -441,6 +626,7 @@ function buildProfileForm() {
         block.append(measurements);
       } else {
         renderProfileField(block, descriptor);
+        if (descriptor.path === "geometry.angle_signs") renderTableCalibration(block);
       }
     }
 
@@ -504,6 +690,7 @@ function showProfileValidation(report) {
   }
   for (const item of byId("profile-index").children) {
     const key = item.dataset.section;
+    if (!key) continue;
     const section = profileSchema.sections.find(s => s.key === key);
     item.textContent = section.label + (errorBlocks.has(key) ? " · Errores" : assumedBlocks.has(key) ? " · Supuestos" : "");
   }
@@ -669,6 +856,7 @@ byId("profile-save").onclick = async () => {
     profileBaseline = JSON.stringify(profileData);
     profileDirty = false;
     if (inputsChanged) buildProfileForm();
+    byId("table-calibration")?.onstored();
     byId("profile-title").textContent = profileData.device?.name || record.id;
     showProfileValidation(record.validacion); byId("profile-validation-state").textContent = "Perfil guardado.";
   } catch (error) {

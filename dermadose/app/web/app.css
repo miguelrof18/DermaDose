@@ -206,7 +206,7 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
 .room-directories button { text-align: left; }
 
 #profile-form figure { margin: .5rem 0 1rem; }
-#profile-form figure img { display: block; width: min(100%, 38rem); border-radius: 8px; }
+#profile-form figure img { display: block; width: min(100%, 54rem); height: auto; border-radius: 8px; }
 #profile-form figcaption { margin-top: .5rem; color: #a9b9cd; }
 .geometry-conventions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .geometry-conventions select { width: 100%; }
@@ -282,3 +282,23 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
   }
   #profile-block-device > .profile-field input { max-width: 100%; }
 }
+
+#table-calibration > summary { font-size: 1.1rem; font-weight: 600; }
+.ruler-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 19rem),1fr)); gap: .8rem; }
+.ruler-grid > div { background:#132132; padding: .8rem; border: 1px solid #34485e; border-radius: 10px; display:flex; flex-direction:column; }
+.ruler-grid h4 { margin: 0 0 .7rem; }
+.ruler-grid svg { display:block; width:100%; }
+.ruler-grid p { flex:1; line-height:1.45; }
+.ruler-grid small { margin-top:.7rem; color:#94d4ca; }
+#table-calibration label { display:grid; gap:.3rem; margin-top:.5rem; }
+#table-calibration label[hidden] { display:none; }
+#table-calibration input { width:100%; max-width:26rem; }
+#table-calibration .profile-error:empty {display:none;}
+#table-calibration [role=status] { white-space: pre-line; color:#b9e3da; line-height:1.65; }
+
+#table-calibration .ruler-instruction { padding:.8rem 1rem; color:#f3e5ce; background:#302a25; border-left:3px solid #d4a675; border-radius:5px; line-height:1.55; }
+
+.ruler-legend { display:flex; flex-wrap:wrap; gap:.6rem 1.5rem; margin-bottom:.8rem; }
+.ruler-legend span { display:flex; gap:.55rem; align-items:center; }
+.ruler-legend span::before { content:""; flex:none; width:.9rem; height:.9rem; border:2px solid #8cc9b9; background:#326b6033; }
+.ruler-legend span:last-child::before { width:1.6rem; height:3px; border:0; background:#fa927d; }

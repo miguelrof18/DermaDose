@@ -84,7 +84,9 @@ def test_duplicate_validate_edit_and_preserve_profile(app, tmp_path):
             # Confirmar la protección frente a cambios sin guardar.
             page.get_by_label("Nombre de la sala", exact=True).fill("Cambio pendiente")
             page.once("dialog", lambda dialog: dialog.dismiss())
-            page.locator("header").get_by_role("link", name="Resultados", exact=True).click()
+            # Wait for the hashchange confirmation before installing the next dialog handler.
+            with page.expect_event("dialog"):
+                page.locator("header").get_by_role("link", name="Resultados", exact=True).click()
             pw.expect(page.locator("#profile-editor")).to_be_visible()
             pw.expect(page.get_by_label("Nombre de la sala", exact=True)).to_have_value("Cambio pendiente")
             page.once("dialog", lambda dialog: dialog.accept())
@@ -184,5 +186,42 @@ def test_case_copy_is_not_listed_and_distributed_profile_can_be_hidden(app, tmp_
             pw.expect(page.get_by_role("button", name="Restaurar perfiles ocultos", exact=True)).to_have_count(0)
             assert not errors
             assert (case / 'equipo.json').read_bytes() == source.read_bytes()
+        finally:
+            browser.close()
+
+
+@pytest.mark.interfaz
+def test_ruler_calibration_and_profile_reload(app, tmp_path):
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    with pw.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, executable_path=os.getenv("DERMADOSE_TEST_CHROME"))
+        try:
+            page = browser.new_page()
+            page.goto(f"http://127.0.0.1:{app.server_port}/#/perfiles/distribuido%2Fazurion_hemodinamica_1.json")
+            panel = page.locator("#profile-block-geometry #table-calibration")
+            pw.expect(page.locator("#profile-block-table #table-calibration")).to_have_count(0)
+            pw.expect(panel.locator("svg").first).to_be_visible()
+            pw.expect(panel.locator("svg")).to_have_count(3)
+            fields = panel.locator("input")
+            values = ["202,5", "694", "17,5", "88", "155", "887", "1000"]
+            for i, value in enumerate(values):
+                fields.nth(i).fill(value)
+            apply = panel.get_by_role("button", name="Aplicar calibración")
+            fields.nth(2).fill("501")
+            apply.click()
+            pw.expect(page.locator("#profile-save")).to_be_disabled()
+            fields.nth(2).fill(values[2])
+            apply.click()
+            pw.expect(panel).to_contain_text("Lateral 508,5")
+            page.locator("#profile-save").click()
+            pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
+            record = perfiles.read(tmp_path, "distribuido/azurion_hemodinamica_1.json")
+            ref = record["datos"]["table"]["reference"]
+            assert ref["readings_mm"] == [88, 694, 887]
+            assert ref["isocenter_on_table_mm"] == [-232.5, -155, -202.5]
+            assert ref["beam_reference_mm"] == 1000
+            page.reload()
+            pw.expect(panel.locator("svg").first).to_be_visible()
+            assert fields.evaluate_all("els => els.map(e => e.value)") == values
         finally:
             browser.close()
