@@ -1,7 +1,7 @@
 "use strict";
 
 const roomStates = {
-  pendiente: "Pendiente", calculando: "Calculando", terminado: "Calculado",
+  importado: "Sin calcular", pendiente: "En cola", calculando: "Calculando", terminado: "Calculado",
   revisar: "Para revisar", error: "Fallido", interrumpido: "Interrumpido", cancelado: "Cancelado", resuelto: "Incidencia resuelta"
 };
 const roomPath = id => "/api/salas/" + encodeURIComponent(id);
@@ -14,6 +14,8 @@ let roomFilter = "";
 let roomSince = "";
 let roomUntil = "";
 let roomSnapshot;
+const selectedRoomProcedures = new Set();
+let selectedRoomId;
 
 function roomButton(label, callback) {
   const control = button(label);
@@ -129,11 +131,23 @@ function roomImport(room) {
     } catch (error) { byId("case-dialog-error").textContent = error.message; }
   }
   browseButton.onclick = () => explore(path.value.trim().replace(/^"|"$/g, ""));
-  form.append(browseButton, directories);
-  const trusted = roomField(form, "Confirmo que la exportación pertenece a esta sala aunque el RDSR no identifique el equipo", "confirmar_procedencia",
-    false, {type: "checkbox"});
+  const native = button("Seleccionar carpeta en Windows");
+  native.className = "primary";
+  native.onclick = async () => {
+    native.disabled = true;
+    try {
+      const data = await nativeFolderPicker(path.value);
+      if (data.ruta) {
+        path.value = data.ruta;
+        directories.hidden = true;
+        form.requestSubmit(preview);
+      }
+    } catch(error) {byId("case-dialog-error").textContent = error.message;}
+    finally {native.disabled = false;}
+  };
+  form.append(native, browseButton, directories);
   const preview = button("Revisar carpeta", "submit");
-  const enqueue = button("Importar y calcular");
+  const enqueue = button("Importar procedimientos");
   enqueue.className = "primary";
   enqueue.hidden = true;
   const report = document.createElement("div");
@@ -147,7 +161,7 @@ function roomImport(room) {
     enqueue.hidden = true;
     report.replaceChildren();
   }
-  path.oninput = trusted.onchange = invalidate;
+  path.oninput = invalidate;
   form.onsubmit = action(preview, async () => {
     invalidate();
     const version = revision;
@@ -155,7 +169,7 @@ function roomImport(room) {
     let result;
     try {
       result = await jsonRequest(roomPath(room.id) + "/vista-previa", "POST", {
-        ruta: path.value.trim().replace(/^"|"$/g, ""), confirmar_procedencia: trusted.checked
+        ruta: path.value.trim().replace(/^"|"$/g, "")
       });
     } catch (error) {
       if (version === revision) report.textContent = "";
@@ -172,15 +186,20 @@ function roomImport(room) {
       report.append(list);
     }
     enqueue.hidden = !(counts.pendiente || counts.revisar);
+    if (enqueue.hidden) {
+      report.append(document.createElement("br"),
+        counts.duplicado ? "Los informes detectados ya están registrados. Consulta la lista de la sala."
+                         : "No se encontraron informes de dosis DICOM para importar. Si elegiste un ZIP, descomprímelo primero.");
+    }
     if (!counts.pendiente && counts.revisar) enqueue.textContent = "Registrar incidencias";
-    else enqueue.textContent = "Importar y calcular";
+    else enqueue.textContent = "Importar procedimientos";
   });
   enqueue.onclick = action(enqueue, async () => {
     if (!snapshot) return;
-    const result = await jsonRequest(roomPath(room.id) + "/importar", "POST", {token: snapshot.token});
+    const result = await jsonRequest(roomPath(room.id) + "/importar", "POST", {token: snapshot.token, calcular: false});
     byId("case-dialog").close();
     await loadRooms();
-    byId("rooms-message").textContent = (result.pendiente || 0) + " en cola y " + (result.revisar || 0) + " para revisar.";
+    byId("rooms-message").textContent = (result.importado || 0) + " importados sin calcular y " + (result.revisar || 0) + " para revisar.";
   });
 }
 
@@ -237,8 +256,15 @@ function renderRoom(container, room) {
   toolbar.append(back);
   const title = document.createElement("h2");
   title.textContent = room.nombre;
+  const identity = document.createElement("div");
+  identity.className = "room-identity";
+  identity.append(title);
+  toolbar.replaceChildren(identity);
+  back.className = "room-back";
   const settings = document.createElement("div");
-  settings.className = "toolbar";
+  settings.className = "room-actions";
+  const queue = document.createElement("div");
+  queue.className = "room-queue";
   const oper = async action => {
     await jsonRequest(roomPath(room.id) + "/" + action, "POST", {});
     await loadRooms();
@@ -248,14 +274,26 @@ function renderRoom(container, room) {
   } else {
     const importButton = roomButton("Importar RDSR", () => roomImport(room));
     importButton.className = "primary";
-    settings.append(importButton, roomButton("Editar sala", () => editRoom(room, false)),
-      roomButton("Nueva configuración", () => editRoom(room)),
+    settings.append(importButton, roomButton("Calcular todos", async () => {
+      const result = await jsonRequest(roomPath(room.id) + "/calcular-todos", "POST", {});
+      await loadRooms();
+      byId("rooms-message").textContent = result.encolados + " procedimientos nuevos enviados a la cola." +
+        (room.pausada ? " La cola está pausada. Pulsa Reanudar cola para iniciarla." : "");
+    }));
+    toolbar.classList.add("room-admin");
+    toolbar.append(roomButton("Nueva configuración", () => editRoom(room)));
+    settings.append(queue);
+    const queueState = document.createElement("strong");
+    queueState.className = room.pausada ? "paused" : "";
+    queueState.textContent = room.pausada ? "Cola pausada" : room.recuentos.calculando ? "Cola en curso" : "";
+    if (queueState.textContent) queue.append(queueState);
+    queue.append(
       roomButton(room.pausada ? "Reanudar cola" : "Pausar cola", () => oper(room.pausada ? "reanudar" : "pausar")));
-    if (room.recuentos.pendiente) settings.append(roomButton("Cancelar pendientes", () => {
+    if (room.recuentos.pendiente) queue.append(roomButton("Cancelar pendientes", () => {
       if (window.confirm("¿Cancelar los procedimientos pendientes de esta sala?")) return oper("cancelar-pendientes");
     }));
     const hasCases = Object.values(room.recuentos).some(Boolean);
-    settings.append(roomButton(hasCases ? "Archivar sala" : "Eliminar sala", async () => {
+    toolbar.append(roomButton(hasCases ? "Archivar sala" : "Eliminar sala", async () => {
       if (!window.confirm(hasCases ? "¿Archivar la sala y conservar su historial?" : "¿Eliminar esta sala vacía?")) return;
       await jsonRequest(roomPath(room.id), "DELETE", {});
       location.hash = "#/salas";
@@ -263,17 +301,29 @@ function renderRoom(container, room) {
   }
   const current = room.versiones.find(version => version.desde <= roomToday());
   const config = document.createElement("p");
-  config.textContent = (room.archivada ? "Sala archivada. " : room.pausada ? "Cola pausada. " : "") +
+  config.textContent = (room.archivada ? "Sala archivada. " : "") +
     (current ? "Perfil activo: " + (current.perfil_nombre || "Nombre no disponible") + " · desde el " + roomDate(current.desde) : "Sin configuración vigente hoy.");
   const versions = document.createElement("details");
   const versionTitle = document.createElement("summary");
   versionTitle.textContent = "Versiones de la configuración";
   versions.append(versionTitle, roomTable(["Desde", "Perfil", "Número de serie", "Estación DICOM"], room.versiones.map(v =>
     [roomDate(v.desde), v.perfil_nombre || "—", v.serie || "—", v.estacion || "—"])));
-  const summary = document.createElement("p");
-  summary.textContent = Object.entries(roomStates).map(([key, label]) => label + ": " + (room.recuentos[key] || 0)).join(" · ");
+  identity.append(config);
+  const summary = document.createElement("div");
+  summary.className = "room-counts";
+  const totalCount = Object.values(room.recuentos).reduce((sum, n) => sum + n, 0);
+  const countTitle = document.createElement("strong");
+  countTitle.textContent = totalCount + (totalCount === 1 ? " procedimiento" : " procedimientos");
+  summary.append(countTitle);
+  for (const [key,label] of Object.entries(roomStates)) {
+    if (!room.recuentos[key]) continue;
+    const count = document.createElement("span");
+    count.dataset.state = key;
+    count.textContent = label + " (" + room.recuentos[key] + ")";
+    summary.append(count);
+  }
   const filters = document.createElement("div");
-  filters.className = "toolbar";
+  filters.className = "toolbar room-filters";
   const filter = roomField(filters, "Estado", "", roomFilter, {choices: [["", "Todos"], ...Object.entries(roomStates)]});
   const since = roomField(filters, "Desde", "", roomSince, {type: "date"});
   const until = roomField(filters, "Hasta", "", roomUntil, {type: "date"});
@@ -309,8 +359,36 @@ function renderRoom(container, room) {
   prev.disabled = roomPage <= 1;
   next.disabled = roomPage * 50 >= total;
   pager.append(prev, document.createTextNode("Página " + roomPage), next);
-  const table = roomTable(["Fecha", "Procedimiento", "Configuración", "Estado", "Acciones"], room.procedimientos.map(item => {
+  if (selectedRoomId !== room.id) { selectedRoomProcedures.clear(); selectedRoomId = room.id; }
+  const removeSelected = roomButton("Eliminar seleccionados", async () => {
+    const ids = [...selectedRoomProcedures];
+    if (!ids.length || !confirm("¿Eliminar " + ids.length + " procedimientos con sus informes importados y todos sus resultados? Esta acción no se puede deshacer. Los archivos de la carpeta de origen se conservan.")) return;
+    await jsonRequest(roomPath(room.id) + "/eliminar-procedimientos", "POST", {ids});
+    selectedRoomProcedures.clear();
+    await loadRooms();
+  });
+  const selectedCount = document.createElement("span");
+  const selection = document.createElement("div");
+  selection.className = "room-selection";
+  selection.append(selectedCount, removeSelected);
+  filters.append(selection);
+  function updateSelected() {
+    selection.hidden = !selectedRoomProcedures.size;
+    selectedCount.textContent = selectedRoomProcedures.size === 1 ? "1 seleccionado" : selectedRoomProcedures.size + " seleccionados";
+    removeSelected.disabled = !selectedRoomProcedures.size;
+  }
+  updateSelected();
+
+  let drag;
+  const table = roomTable(["Seleccionar", "Fecha", "Procedimiento", "Configuración", "Estado", "Acciones"], room.procedimientos.map(item => {
     const actions = document.createElement("div");
+    if (!room.archivada && item.estado === "importado" && item.intento === 0) {
+      actions.append(roomButton("Calcular", async () => {
+        await jsonRequest(roomPath(room.id) + "/" + item.id + "/calcular", "POST", {});
+        await loadRooms();
+        if (room.pausada) byId("rooms-message").textContent = "Procedimiento en cola. Pulsa Reanudar cola para iniciarlo.";
+      }));
+    }
     if (item.estado === "terminado") actions.append(roomButton("Ver resultado", () => openResult("sala-" + item.id)));
     if (!room.archivada && ["error", "interrumpido", "cancelado"].includes(item.estado)) {
       actions.append(roomButton("Reintentar", async () => {
@@ -324,17 +402,49 @@ function renderRoom(container, room) {
     }));
     const description = item.descripcion || item.archivo || item.id.slice(0, 8);
     const progress = document.createElement("div");
-    progress.textContent = roomStates[item.estado];
+    const status = document.createElement("span");
+    status.dataset.state = item.estado;
+    status.textContent = roomStates[item.estado];
+    progress.append(status);
     if (item.mensaje && item.estado !== "terminado") {
       const message = progress.appendChild(document.createElement("small"));
       message.textContent = item.mensaje;
     }
-    return [roomDate(item.fecha), description, item.perfil ? item.perfil + " · " + roomDate(item.desde) : "—",
+    const select = document.createElement("input"); select.type = "checkbox";
+    select.setAttribute("aria-label", "Seleccionar " + description);
+    select.disabled = ["calculando", "pendiente"].includes(item.estado);
+    if (select.disabled) selectedRoomProcedures.delete(item.id);
+    select.checked = selectedRoomProcedures.has(item.id);
+    function setSelection(checked) {
+      select.checked = checked;
+      if (checked) selectedRoomProcedures.add(item.id); else selectedRoomProcedures.delete(item.id);
+      updateSelected();
+    }
+    select.onchange = () => setSelection(select.checked);
+    select.onpointerdown = event => {
+      if (event.button === 0 && event.pointerType === "mouse" && !select.disabled) {
+        drag = { checked: !select.checked, first: setSelection };
+      }
+    };
+    select.onpointerenter = event => {
+      if (!drag || event.buttons !== 1 || select.disabled) return;
+      drag.first(drag.checked);
+      setSelection(drag.checked);
+    };
+    const version = room.versiones.find(v => v.desde === item.desde);
+    const profileName = version?.perfil_nombre || item.perfil?.replace(/\.json$/i, "");
+    return [select, roomDate(item.fecha), description, profileName ? profileName + " · " + roomDate(item.desde) : "—",
       progress, actions];
   }));
+  table.onpointerup = table.onpointercancel = () => { drag = undefined; };
+  table.onpointerleave = () => { drag = undefined; };
+  table.onselectstart = event => { if (drag) event.preventDefault(); };
+  updateSelected();
   const shownVersions = container.querySelector("details")?.open;
   versions.open = Boolean(shownVersions);
-  container.replaceChildren(toolbar, title, settings, config, versions, summary, filters, table, pager);
+  table.classList.add("room-procedures");
+  pager.classList.add("room-pager");
+  container.replaceChildren(back, toolbar, versions, settings, summary, filters, table, pager);
 }
 
 async function loadRooms(activePoll = false) {

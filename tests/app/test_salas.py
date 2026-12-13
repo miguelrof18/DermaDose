@@ -101,7 +101,7 @@ def test_rooms_import_version_errors_and_restart(app, tmp_path):
     preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
     assert preview["recuentos"] == {"pendiente": 3, "revisar": 2}
     assert preview["omitidos"] == 1
-    api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
+    api(app, "POST", route + "/importar", {"token": preview["token"], "calcular": True}, 202)
     api(app, "PUT", route, {"nombre": "Hemodinámica principal", "configuracion": {
         "perfil": PROFILE, "desde": "2026-11-01", "serie": "SALA-1", "opciones": {"informe": True}
     }})
@@ -152,14 +152,57 @@ def test_overlapping_reports_and_missing_identity(app, tmp_path):
     report(incoming / "dos.dcm", "dos", event=event)
     report(incoming / "tres.dcm", "tres", serial="")
     preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
-    assert preview["recuentos"] == {"revisar": 3}
-    preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming), "confirmar_procedencia": True})
     assert preview["recuentos"] == {"revisar": 2, "pendiente": 1}
     api(app, "POST", route + "/pausar", {})
-    api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
+    api(app, "POST", route + "/importar", {"token": preview["token"], "calcular": True}, 202)
     api(app, "DELETE", route, status=409)
     api(app, "POST", route + "/cancelar-pendientes", {})
     assert api(app, "DELETE", route)["archivada"]
     empty = "/api/salas/" + setup_room(app, "Arritmias 1")
     assert api(app, "DELETE", empty) == {"archivada": False}
     api(app, "GET", empty, status=404)
+
+def test_import_without_running_calculate_only_new_and_remove(app, tmp_path):
+    root, incoming = setup_workspace(app, tmp_path)
+    identifier = setup_room(app)
+    route = "/api/salas/" + identifier
+    api(app, "POST", route + "/pausar", {})
+    report(incoming / "nuevo.dcm", "nuevo")
+    preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
+    result = api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
+    assert result["importado"] == 1
+    detail = api(app, "GET", route)
+    case_id = detail["procedimientos"][0]["id"]
+    assert detail["procedimientos"][0]["intento"] == 0
+    assert api(app, "POST", route + "/calcular-todos", {}, 202)["encolados"] == 1
+    assert api(app, "POST", route + "/calcular-todos", {}, 202)["encolados"] == 0
+    api(app, "POST", route + "/eliminar-procedimientos", {"ids": [case_id]}, 409)
+    api(app, "POST", route + "/" + case_id + "/cancelar", {})
+    assert api(app, "POST", route + "/calcular-todos", {}, 202)["encolados"] == 0
+    target = root / ("sala-" + case_id)
+    target.mkdir()
+    (target / "_dermadose_sala.json").write_text(json.dumps({"sala": identifier, "procedimiento": case_id}))
+    (target / "informe.pdf").write_bytes(b"synthetic report")
+    retained = root / "_salas" / "entradas" / (case_id + ".dcm")
+    assert retained.is_file()
+    assert api(app, "POST", route + "/eliminar-procedimientos", {"ids": [case_id]})["eliminados"] == 1
+    assert not target.exists()
+    assert not retained.exists()
+    assert (incoming / "nuevo.dcm").is_file()
+    assert api(app, "GET", route)["total_filtrado"] == 0
+
+
+def test_individual_calculation_is_queued_only_once(app, tmp_path):
+    root, incoming = setup_workspace(app, tmp_path)
+    route = "/api/salas/" + setup_room(app)
+    api(app, "POST", route + "/pausar", {})
+    report(incoming / "individual.dcm", "individual")
+    report(incoming / "otro.dcm", "otro")
+    preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
+    api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
+    detail = api(app, "GET", route)
+    case_id = detail["procedimientos"][0]["id"]
+    assert api(app, "POST", route + "/" + case_id + "/calcular", {}, 202)["encolados"] == 1
+    api(app, "POST", route + "/" + case_id + "/calcular", {}, 409)
+    counts = api(app, "GET", route)["recuentos"]
+    assert counts["pendiente"] == 1 and counts["importado"] == 1

@@ -143,6 +143,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reject_request("peticion_no_permitida", "Petición de modificación sin autorización local.")
         try:
             url = urlsplit(self.path)
+            if self.command == "POST" and url.path == "/api/sistema/seleccionar-carpeta":
+                from .selector_nativo import choose_folder
+                return self.send_json(choose_folder(self.read_json().get("ruta", "")))
             if self.command == "GET":
                 if url.path == "/favicon.ico":
                     return self.send_payload(b"", "image/x-icon", status=204)
@@ -348,13 +351,23 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send_json(rooms.set_state(root, identifier, "eliminar"))
                     if self.command == "POST" and len(segments) == 4:
                         action = segments[3]
+                        if action == "calcular-todos":
+                            return self.send_json(rooms.calculate_new(root, identifier), 202)
+                        if action == "eliminar-procedimientos":
+                            return self.send_json(rooms.remove_procedures(root, identifier, self.read_json().get("ids")))
                         if action == "vista-previa":
                             return self.send_json(rooms.preview(root, identifier, self.read_json()))
                         if action == "importar":
-                            return self.send_json(rooms.enqueue(root, identifier, self.read_json().get("token")), 202)
+                            data = self.read_json()
+                            calculate = data.get("calcular", False)
+                            if type(calculate) is not bool:
+                                raise ValueError("La opción calcular debe ser una casilla.")
+                            return self.send_json(rooms.enqueue(root, identifier, data.get("token"), calculate=calculate), 202)
                         if action in {"pausar", "reanudar", "reactivar", "cancelar-pendientes"}:
                             return self.send_json(rooms.set_state(root, identifier, action))
                     if self.command == "POST" and len(segments) == 5:
+                        if segments[4] == "calcular":
+                            return self.send_json(rooms.calculate_one(root, identifier, segments[3]), 202)
                         if segments[4] == "reintentar":
                             rooms.retry(root, identifier, segments[3])
                             return self.send_json({}, 202)

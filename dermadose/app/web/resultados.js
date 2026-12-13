@@ -423,7 +423,8 @@ async function openResult(id) {
   const container = byId("result-content");
   const tabs = byId("result-tabs");
   const requestId = ++detailVersion;
-  byId("result-title").textContent = id;
+  const title = byId("result-title");
+  title.textContent = "Resultado del procedimiento";
   tabs.replaceChildren();
   container.textContent = "Cargando ficha…";
   if (!dialog.open) dialog.showModal();
@@ -433,22 +434,35 @@ async function openResult(id) {
   try {
     const result = await request(api);
     if (requestId !== detailVersion) return;
+    const {procedimiento, fecha_procedimiento, superficie, sala} = result.caso;
+    title.textContent = procedimiento || "Resultado del procedimiento";
+    const context = document.createElement("small");
+    context.textContent = [fecha_procedimiento, sala, superficie, id].filter(Boolean).join(" · ");
+    title.append(context);
     const sections = {
       Resumen() {
-        const metrics = document.createElement("dl");
-        metrics.className = "result-metrics";
-        const keys = ["procedimiento", "fecha_procedimiento", "superficie", "psd_gy", "psd_1cm2_gy",
-          "ka_r_gy", "pka_gy_cm2", "escopia_min", "area_3gy_cm2", "n_eventos"];
-        resultMetrics(metrics, keys.map(key => [resultLabels[key], result.caso[key]]));
-        container.append(metrics);
+        for (const keys of [
+          ["psd_gy", "psd_1cm2_gy", "ka_r_gy", "pka_gy_cm2"],
+          ["area_3gy_cm2", "escopia_min", "n_eventos"]
+        ]) {
+          const metrics = document.createElement("dl");
+          metrics.className = "result-metrics procedure-metrics";
+          resultMetrics(metrics, keys.map(key => [
+            key === "psd_gy" ? "Dosis máxima en piel · PSD (Gy)" : resultLabels[key], result.caso[key]
+          ]));
+          container.append(metrics);
+        }
       },
       Informe() {
-        if (result.ficheros.includes("informe.pdf")) {
-          resultLink(container, "Abrir informe PDF", filesRoot + "/informe.pdf");
+        const controls = document.createElement("div");
+        controls.className = "viewer-controls";
+        container.append(controls);
+        const available = result.ficheros.includes("informe.pdf");
+        if (available) {
+          resultLink(controls, "Abrir informe PDF", filesRoot + "/informe.pdf");
           resultFrame(container, filesRoot + "/informe.pdf", "Informe dosimétrico · " + id);
-        }
-        else container.append("No hay un informe PDF generado. ");
-        const generate = button("Regenerar informe");
+        } else controls.append("No hay un informe PDF generado.");
+        const generate = button(available ? "Regenerar informe" : "Generar informe");
         generate.onclick = async () => {
           try {
             const {trabajo} = await request(api + "/informe", {method: "POST", headers: {"X-DermaDose": "1"}});
@@ -456,7 +470,7 @@ async function openResult(id) {
             watchJob(trabajo);
           } catch (error) { container.append(error.message); }
         };
-        container.append(generate);
+        controls.append(generate);
       },
       "Mapa 3D"(current) {
         if (result.ficheros.includes("visor")) {

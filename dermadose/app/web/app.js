@@ -414,3 +414,19 @@ request("/api/estado").then(data => {
   const visibleJob = data.trabajos_activos.find(job => job.tipo !== "acumulado");
   if (visibleJob && !activeJob && (!location.hash || location.hash === "#/casos")) watchJob(visibleJob);
 }).catch(error => { byId("status").textContent = error.message; });
+
+async function nativeFolderPicker(initial) {
+  return request("/api/sistema/seleccionar-carpeta", {
+    method:"POST", headers:{"X-DermaDose":"1", "Content-Type":"application/json"},
+    body:JSON.stringify({ruta:initial || ""})
+  });
+}
+byId("native-folder").onclick = async () => {
+  const button = byId("native-folder");
+  button.disabled = true;
+  try {
+    const data = await nativeFolderPicker(pathInput.value);
+    if (data.ruta) await selectCaseFolder(data.ruta,button);
+  } catch(error) { byId("error").textContent = error.message; }
+  finally {button.disabled = false;}
+};

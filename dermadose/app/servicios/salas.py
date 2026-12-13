@@ -123,7 +123,7 @@ def read_report(path):
     }
 
 
-def identify(report, versions, confirmed):
+def identify(report, versions):
     if not report["uid"]:
         return None, "El informe no trae un identificador de documento DICOM."
     if not report["fecha"]:
@@ -135,15 +135,11 @@ def identify(report, versions, confirmed):
         return version["id"], "El informe no contiene eventos de irradiación."
     if len(report["series"]) > 1 or len(report["estaciones"]) > 1 or len(report["dispositivos"]) > 1:
         return version["id"], "El informe identifica varios equipos o estaciones."
-    matched = False
     for field, values in (("serie", report["series"]), ("estacion", report["estaciones"])):
         expected = version[field].casefold()
         if expected and values:
             if expected not in {value.casefold() for value in values}:
                 return version["id"], "La identificación del equipo no coincide con la configuración de sala."
-            matched = True
-    if not matched and not confirmed:
-        return version["id"], "No se pudo verificar el equipo. Confirma la procedencia de la exportación para importarlo."
     return version["id"], ""
 
 
@@ -376,9 +372,6 @@ class Rooms:
 
     def preview(self, root, identifier, data):
         directory = absolute_folder(data.get("ruta"))
-        confirmed = data.get("confirmar_procedencia", False)
-        if type(confirmed) is not bool:
-            raise ValueError("La confirmación de procedencia debe ser una casilla.")
         with self.lock, self.connect(root) as con:
             if self.room(con, identifier)["archivada"]:
                 raise JobConflict("Reactiva la sala antes de importar.")
@@ -406,7 +399,7 @@ class Rooms:
             except (OSError, ValueError, TypeError, EOFError):
                 report, digest = None, None
             if report:
-                version, message = identify(report, versions, confirmed)
+                version, message = identify(report, versions)
                 entry = {**report, "version": version, "mensaje": message}
             else:
                 entry = {"uid": None, "estudio": None, "fecha": None, "descripcion": "", "eventos": [],
@@ -463,7 +456,7 @@ class Rooms:
             raise PermissionError("La entrada del procedimiento no es segura.")
         return path
 
-    def enqueue(self, root, identifier, token):
+    def enqueue(self, root, identifier, token, *, calculate=True):
         if not isinstance(token, str):
             raise ValueError("Prepara una vista previa antes de importar.")
         counts = Counter()
@@ -511,10 +504,80 @@ class Rooms:
                                     mensaje='Se importó el informe tras revisar la exportación.'
                                     WHERE sala=? AND ruta=? AND estado='revisar'""", (identifier, item["ruta"]))
                         con.executemany("INSERT INTO eventos VALUES (?,?)", [(event, case_id) for event in item["eventos"]])
+                    if state == "pendiente" and not calculate:
+                        con.execute("UPDATE procedimientos SET estado='importado' WHERE id=?", (case_id,))
+                        state = "importado"
                     counts[state] += 1
             self.previews.pop(token, None)
         self.wake.set()
         return dict(counts)
+
+    def calculate_new(self, root, identifier):
+        with self.lock, self.connect(root) as con:
+            room = self.room(con, identifier)
+            if room["archivada"]:
+                raise JobConflict("Reactiva la sala antes de calcular.")
+            count = con.execute("""UPDATE procedimientos SET estado='pendiente',mensaje=''
+                WHERE sala=? AND estado='importado' AND intento=0""", (identifier,)).rowcount
+        self.wake.set()
+        return {"encolados": count}
+
+    def calculate_one(self, root, identifier, case_id):
+        with self.lock, self.connect(root) as con:
+            if self.room(con, identifier)["archivada"]:
+                raise JobConflict("Reactiva la sala antes de calcular.")
+            changed = con.execute("""UPDATE procedimientos SET estado='pendiente',mensaje=''
+                WHERE sala=? AND id=? AND estado='importado' AND intento=0""",
+                (identifier, case_id)).rowcount
+            if not changed:
+                raise JobConflict("El procedimiento ya está en cola o ya se ha intentado calcular.")
+        self.wake.set()
+        return {"encolados": 1}
+
+    def remove_procedures(self, root, identifier, ids):
+        if not isinstance(ids, list) or not ids or len(ids) > 500 or any(not isinstance(i,str) for i in ids) or len(set(ids)) != len(ids):
+            raise ValueError("Selecciona entre 1 y 500 procedimientos distintos.")
+        with self.lock, self.connect(root) as con:
+            self.room(con, identifier)
+            for case_id in ids:
+                row = con.execute("SELECT estado FROM procedimientos WHERE sala=? AND id=?",
+                                  (identifier,case_id)).fetchone()
+                if not row:
+                    raise ValueError("Algún procedimiento ya no está en esta sala.")
+                if row[0] in {"calculando", "pendiente"}:
+                    raise JobConflict("Cancela los procedimientos en cola o en cálculo antes de eliminarlos.")
+            from .resultados import database_path
+            root = Path(root).resolve()
+            targets = []
+            for case_id in ids:
+                if len(case_id) != 32 or any(c not in "0123456789abcdef" for c in case_id):
+                    raise ValueError("Identificador de procedimiento inválido.")
+                target = root / ("sala-" + case_id)
+                if target.resolve() != target or target.is_symlink() or (os.name == "nt" and bool(target.stat(follow_symlinks=False).st_file_attributes & 1024) if target.exists() else False):
+                    raise PermissionError("La carpeta del procedimiento no es segura.")
+                if target.exists():
+                    marker = casos.read_object(casos.case_file(target, MARKER))
+                    if marker.get("procedimiento") != case_id or marker.get("sala") != identifier:
+                        raise JobConflict("La carpeta no pertenece al procedimiento seleccionado.")
+                    if any(p.is_symlink() or (os.name == "nt" and bool(p.stat(follow_symlinks=False).st_file_attributes & 1024)) for p in target.rglob("*")):
+                        raise PermissionError("El procedimiento contiene enlaces externos.")
+                targets.append((case_id,target,self._incoming_path(root,case_id)))
+            db = database_path(root)
+            if db.is_file():
+                with sqlite3.connect(db) as results:
+                    results.execute("PRAGMA foreign_keys=ON")
+                    if results.execute("SELECT 1 FROM sqlite_master WHERE name='casos'").fetchone():
+                        for case_id,_,_ in targets:
+                            results.execute("DELETE FROM casos WHERE caso_id=?", ("sala-" + case_id,))
+            for _,target,retained in targets:
+                if target.exists():
+                    shutil.rmtree(target)
+                retained.unlink(missing_ok=True)
+            for case_id in ids:
+                con.execute("DELETE FROM eventos WHERE procedimiento=?", (case_id,))
+                con.execute("DELETE FROM intentos WHERE procedimiento=?", (case_id,))
+                con.execute("DELETE FROM procedimientos WHERE id=? AND sala=?", (case_id,identifier))
+        return {"eliminados":len(ids)}
 
     def retry(self, root, identifier, case_id):
         with self.lock, self.connect(root) as con:

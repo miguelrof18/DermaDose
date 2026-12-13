@@ -193,7 +193,7 @@ function renderProfileField(parent, descriptor) {
   function write(next) {
     if (source) {
       const current = profileGet(profileData, path);
-      const origin = sourceInput?.value.trim() || "";
+      const origin = sourceInput ? sourceInput.value.trim() : (typeof current?.source === "string" ? current.source : "");
       const extra = current && typeof current === "object" && !Array.isArray(current) && "value" in current ? {...current} : {};
       delete extra.value; delete extra.source;
       next = origin || Object.keys(extra).length ? {...extra, value: next, ...(origin ? {source: origin} : {})} : next;
@@ -252,15 +252,15 @@ function renderProfileField(parent, descriptor) {
     const flush = () => profileEdit(path, () => write(readValue()));
     if (type === "select") input.onchange = flush; else input.oninput = flush;
   }
-  if (source) {
-    const origin = profileDisclosure("Origen del dato");
+  if (source && path.startsWith("beam.")) {
+    const origin = profileDisclosure("Referencia de las medidas");
     controls.append(origin);
     sourceInput = profileInput(origin, "Origen: " + descriptor.label, original?.source || "");
     sourceInput.oninput = () => {
       if (profileErrors.has(path)) { write(profileValue(profileGet(profileData, path))); profileChange(); }
       else profileEdit(path, () => write(profileValue(profileGet(profileData, path))));
     };
-    const note = document.createElement("small"); note.textContent = "Si no indicas el origen, se considera supuesto."; origin.append(note);
+
   }
 }
 
@@ -386,7 +386,7 @@ function rulerField(x, y, horizontal) {
 function rulerGuide(axis) {
   if (axis === 0) return `<svg viewBox="0 0 440 165" role="img" aria-label="Regla desde el borde de cabecera hacia los pies">
     <rect width="440" height="165" rx="12" fill="#faf6ee"/>
-    <rect x="168" y="12" width="104" height="143" rx="9" fill="#cdc5b9"/>
+    <path d="M168 165V24Q168 12 180 12H260Q272 12 272 24V165" fill="#cdc5b9" stroke="#a49b8e" stroke-width="2"/><path d="M168 157l8 -4 9 4 9 -4 9 4M237 157l8 -4 9 4 9 -4 9 4" stroke="#a49b8e" fill="none" stroke-width="1.5"/>
     <path d="M170 82H270" stroke="#766f67" stroke-dasharray="5 5"/>
     <rect x="208" y="12" width="24" height="128" fill="#ebc88e" stroke="#865f32"/>
     <path d="M208 12V140" stroke="#614d33" stroke-width="16" stroke-dasharray="1 6" transform="translate(8 0)"/>
@@ -405,7 +405,7 @@ function rulerGuide(axis) {
   const ticks = Array.from({length: 21}, (_, i) =>
     '<path d="M' + i*10 + ' 0v' + (i%5 ? 7 : 14) + '"/>').join("");
   const drawing = horizontal
-    ? '<rect x="36" y="46" width="368" height="74" rx="9" fill="#cdc5b9"/><path d="M36 83H404" stroke="#766f67" stroke-dasharray="5 5"/><g transform="translate(36 73)">'
+    ? '<path d="M36 163V58Q36 46 48 46H392Q404 46 404 58V163" fill="#cdc5b9" stroke="#a49b8e" stroke-width="2"/><path d="M220 130V163" stroke="#766f67" stroke-dasharray="5 5"/><path d="M36 157l9 -4 9 4 9 -4 9 4M368 157l9 -4 9 4 9 -4 9 4" stroke="#a49b8e" fill="none" stroke-width="1.5"/><g transform="translate(36 73)">'
     : '<rect x="42" y="130" width="356" height="12" rx="3" fill="#afa79c"/><path d="M56 50H380" stroke="#516c82" stroke-dasharray="5 4"/><g transform="translate(220 130) rotate(-90) scale(.5 1)">';
   const [x,y] = horizontal ? [196,83] : [230,50];
   return `<svg viewBox="0 0 440 165" role="img" aria-label="Regla desde ${labels} hacia ${end}">
@@ -464,7 +464,7 @@ function renderTableCalibration(block) {
         order.some((c,i) => !(c >= 0) || m[[2,0,1][i]].some((v,j) => j !== c && v !== 0))) return null;
     return order;
   }
-  const names = ["Longitudinal \u00b7 113751", "Lateral \u00b7 113752", "Altura \u00b7 113753"];
+  const names = ["Table Longitudinal Position · DCM 113751", "Table Lateral Position · DCM 113752", "Table Height Position · DCM 113753"];
   const width = get("size_mm")?.[1];
   const initial = point && [ -point[2], point[0] + width/2, -point[1] ];
   const cards = ["Cabeza a pies", "Derecha a izquierda", "Altura"].map((title,i) => {
@@ -483,7 +483,7 @@ function renderTableCalibration(block) {
     const image = profileInput(card, "RDSR (mm) \u00b7 " + title, readings?.[axes()?.[i]], {numeric:true});
     return {ruler, image, label, h, title};
   });
-  const beam = profileInput(panel, "Philips \u00b7 Longitudinal Beam Position (mm, opcional)", ref?.beam_reference_mm, {numeric:true});
+  const beam = profileInput(panel, "Longitudinal Beam Position · 99PHI-IXR-XPER 015 (mm, opcional)", ref?.beam_reference_mm, {numeric:true});
   const warning = document.createElement("p");
   warning.textContent = "La posici\u00f3n del haz se guarda para cotejo. El c\u00e1lculo presupone que permanece fija. Si el arco se traslada, esta calibraci\u00f3n por s\u00ed sola no basta.";
   const apply = button("Aplicar calibraci\u00f3n");
@@ -641,7 +641,7 @@ function showProfileValidation(report) {
   const container = byId("profile-validation"); container.replaceChildren();
   for (const {row, error} of profileFields.values()) { row.classList.remove("invalid", "assumed"); error.textContent = ""; }
   const errors = [...report.errores, ...[...profileErrors].map(([campo, mensaje]) => ({campo, mensaje}))];
-  const errorBlocks = new Set(), assumedBlocks = new Set();
+  const errorBlocks = new Set();
   for (const entry of errors) {
     const field = profileFields.get(entry.campo);
     if (field) { field.error.textContent = entry.mensaje; field.row.classList.add("invalid"); errorBlocks.add(profileSectionFor(entry.campo)); }
@@ -656,20 +656,13 @@ function showProfileValidation(report) {
     remove.onclick = () => { delete profileData.extends; profileChange(); };
     container.append(remove);
   }
-  for (const assumed of report.supuestos) {
-    const path = assumed.split(" ")[0];
-    const field = profileFields.get(path);
-    if (field) { field.row.classList.add("assumed"); assumedBlocks.add(profileSectionFor(path)); }
+  if (report.avisos.length) {
+    const details = profileDisclosure(report.avisos.length + " avisos");
+    for (const message of report.avisos) {
+      const p = document.createElement("p"); p.textContent = message; details.append(p);
+    }
+    container.append(details);
   }
-  const details = document.createElement("details"), heading = document.createElement("summary");
-  heading.textContent = `${report.avisos.length} avisos y ${report.supuestos.length} datos supuestos`;
-  details.append(heading);
-  for (const message of report.avisos) { const p = document.createElement("p"); p.textContent = message; details.append(p); }
-  for (const path of report.supuestos) {
-    const item = button("Supuesto: " + (profileSchema.sections.flatMap(s => s.fields).find(f => f.path === path)?.label || path));
-    item.onclick = () => { const field = profileFields.get(path.split(" ")[0]); if (field) revealProfileField(field.row); }; details.append(item);
-  }
-  container.append(details);
   byId("profile-chr-check")?.remove();
   if (report.chr.length) {
     const table = document.createElement("table"), header = table.createTHead().insertRow();
@@ -692,7 +685,7 @@ function showProfileValidation(report) {
     const key = item.dataset.section;
     if (!key) continue;
     const section = profileSchema.sections.find(s => s.key === key);
-    item.textContent = section.label + (errorBlocks.has(key) ? " · Errores" : assumedBlocks.has(key) ? " · Supuestos" : "");
+    item.textContent = section.label + (errorBlocks.has(key) ? " · Errores" : "");
   }
   byId("profile-save").disabled = profileReadOnly(profileRecord) || errors.length > 0;
   byId("profile-validation-state").textContent = errors.length ? `${errors.length} errores: revisa los campos indicados.` : (profileReadOnly(profileRecord) ? "Perfil de solo lectura." : "Perfil válido para guardar.");
