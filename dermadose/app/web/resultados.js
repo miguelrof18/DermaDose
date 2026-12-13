@@ -357,10 +357,26 @@ async function renderAccumulation(container, api, current) {
   resultTable(groups, result.grupos_por_superficie, ["superficie", "psd_acumulada_gy", "area_2gy_cm2", "area_3gy_cm2", "area_5gy_cm2"]);
   const title = document.createElement("h3");
   title.textContent = "Informe de dosis acumulada";
-  const print = button("Imprimir o guardar como PDF");
-  print.className = "accumulation-print";
-  print.onclick = () => window.print();
-  container.append(title, print, note, metrics);
+  const show = button("Mostrar informe dosis acumulada");
+  const report = document.createElement("section");
+  report.hidden = true;
+  show.setAttribute("aria-expanded", "false");
+  show.onclick = () => {
+    report.hidden = !report.hidden;
+    show.setAttribute("aria-expanded", String(!report.hidden));
+    show.textContent = report.hidden ? "Mostrar informe dosis acumulada" : "Ocultar informe";
+    if (report.childElementCount) return;
+    const url = api.replace("/api/resultados/", "/caso/") + "/informe-acumulado.html";
+    const save = button("Imprimir o guardar como PDF");
+    save.disabled = true;
+    report.append(save, " ");
+    resultLink(report, "Abrir en otra pestaña", url);
+    resultFrame(report, url, title.textContent);
+    const frame = report.querySelector("iframe");
+    frame.onload = () => { save.disabled = false; };
+    save.onclick = () => frame.contentWindow.print();
+  };
+  container.append(title, show, report, note, metrics);
   for (const [heading, grid] of [["Historial incluido", table], ["Dosis por superficie compatible", groups]]) {
     const label = document.createElement("h4");
     label.textContent = heading;

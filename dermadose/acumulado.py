@@ -45,7 +45,8 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
     con = sqlite3.connect(base)
     con.row_factory = sqlite3.Row
     filas = [dict(f) for f in con.execute(
-        "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie "
+        "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie, "
+        "sala, ka_r_gy, pka_gy_cm2, escopia_min, n_eventos, psd_1cm2_gy, area_3gy_cm2 "
         "FROM casos WHERE paciente_clave = ? "
         "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
     con.close()
@@ -96,7 +97,8 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
         "paciente_clave": clave, "ventana_dias": dias, "desde": next((c["fecha_procedimiento"] for c in casos if c["fecha_procedimiento"]), None),
         "hasta": casos[-1]["fecha_procedimiento"] if not hasta else hasta, "n_procedimientos": len(casos),
         "procedimientos": [{k: c[k] for k in ("caso_id", "fecha_procedimiento", "hora_inicio", "procedimiento",
-                                              "superficie", "psd_gy")} for c in casos],
+                                              "superficie", "psd_gy", "sala", "ka_r_gy", "pka_gy_cm2",
+                                              "escopia_min", "n_eventos", "psd_1cm2_gy", "area_3gy_cm2")} for c in casos],
         "mapas_sumados_cara_a_cara": sumable,
         "psd_acumulada_gy": principal["psd_acumulada_gy"] if sumable else None,
         "suma_psd_gy": float(sum(c["psd_gy"] for c in casos)),

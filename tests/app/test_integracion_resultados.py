@@ -85,6 +85,13 @@ def test_accumulation_uses_process_and_preserves_patient_privacy(app, tmp_path, 
     assert "paciente_clave" not in summary and "carpeta" not in summary
     assert summary["mapas_sumados_cara_a_cara"] is same_mesh
     assert summary["psd_acumulada_gy"] == (3 if same_mesh else None)
+    status, content = request(app, "GET", "/caso/a/informe-acumulado.html")
+    assert status == 200
+    report = content.decode("utf8")
+    assert "Caso a" in report and "Caso b" in report
+    assert "seudonimo" not in report and str(tmp_path) not in report
+    assert ("cota superior" in report) is not same_mesh
+    assert "Escopia (min)" in report and "PKA" in report
     assert summary["suma_psd_gy"] == 3
     assert (tmp_path / "dermadose.sqlite").read_bytes() == before
 

@@ -248,6 +248,11 @@ class Handler(BaseHTTPRequestHandler):
                                 len(segments) == 4 and segments[2] == "figuras" and name.endswith(".png")):
                             path, mime = resultados.artifact(root, unquote(segments[1]), name)
                             return self.send_payload(path.read_bytes(), mime, viewer=name == "visor", embedded=True)
+                        if len(segments) == 3 and name == "informe-acumulado.html":
+                            from .servicios.informe_acumulado import render
+                            case_id = unquote(segments[1])
+                            data = resultados.accumulation(root, case_id)
+                            return self.send_payload(render(data, case_id), "text/html; charset=utf-8", embedded=True)
                         if len(segments) == 3 and name == "acumulado.png":
                             path = resultados.accumulation_file(root, unquote(segments[1]), "mapa_acumulado.png")
                             return self.send_payload(path.read_bytes(), "image/png")
