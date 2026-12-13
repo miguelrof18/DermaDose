@@ -354,23 +354,53 @@ def test_reopen_same_server_and_favicon(app, capsys):
     assert "otra versión" in capsys.readouterr().err
 
 
-def test_wait_for_old_version_then_start(monkeypatch):
-    from io import BytesIO
-    from types import SimpleNamespace
-    from unittest.mock import MagicMock
-    from dermadose.app import __main__ as launch
-    import errno
+def test_relevo_servidor_real(tmp_path, monkeypatch):
+    from dermadose.app import __main__ as launch, relevo
+    from unittest.mock import Mock
 
-    server = MagicMock(rooms_busy=False, server_port=8765)
-    create = MagicMock(side_effect=[OSError(errno.EADDRINUSE, "busy"), server])
-    monkeypatch.setattr(launch, "AppServer", create)
-    monkeypatch.setattr(launch.sys, "stdin", SimpleNamespace(isatty=lambda: True))
-    monkeypatch.setattr(launch, "build_opener", lambda *_: SimpleNamespace(
-        open=lambda *a, **k: BytesIO(b'{"aplicacion":"dermadose-app","trabajos_activos":[]}')))
-    monkeypatch.setattr(launch.time, "sleep", lambda _: None)
-    browser = MagicMock()
+    monkeypatch.setattr(relevo, "config_path", lambda: tmp_path / "app.json")
+    monkeypatch.setattr(launch.webbrowser, "open", Mock())
+    prefs = Preferences(tmp_path / "preferencias.json")
+    first = AppServer(0, prefs)
+    port = first.server_port
+    first.revision = "anterior"
+    watch = relevo.Handover(first)
+
+    def serve():
+        with first:
+            watch.start()
+            try:
+                first.serve_forever(poll_interval=.05)
+            finally:
+                watch.close()
+
+    thread = Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        assert request(first, "GET", "/api/estado")[0] == 200
+        assert not relevo.request_handover(port, "otro", launch.revision())
+        assert relevo.request_handover(port, "anterior", launch.revision())
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+        with AppServer(port, prefs) as second:
+            assert not second.rooms_busy
+    finally:
+        if thread.is_alive():
+            first.shutdown()
+            thread.join(timeout=3)
+
+
+def test_no_interrumpe_trabajos(app, monkeypatch):
+    from dermadose.app import relevo
+    monkeypatch.setattr(app.jobs, "list", lambda: [{"estado": "ejecutando"}])
+    assert not relevo._idle(app)
+    assert not app.jobs.closed and not app.rooms.stopping.is_set()
+
+
+def test_version_antigua_sin_relevo_no_espera(app, monkeypatch):
+    from dermadose.app import __main__ as launch
+    from unittest.mock import Mock
+    browser = Mock()
     monkeypatch.setattr(launch.webbrowser, "open", browser)
-    assert launch.main([]) == 0
-    assert create.call_count == 2
-    server.serve_forever.assert_called_once()
-    browser.assert_called_once_with("http://127.0.0.1:8765/")
+    assert launch.main(["--puerto", str(app.server_port)]) == 0
+    browser.assert_called_once_with(f"http://127.0.0.1:{app.server_port}/")
