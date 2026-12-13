@@ -338,3 +338,17 @@ def test_batch_route_preflight_and_saved_options(app, tmp_path, monkeypatch):
     assert '--informe' in captured[1][1] and '--rapido' not in captured[1][1]
     for ids in ([], ['uno','uno'], ['..'], [4]):
         assert request(app, 'POST', '/api/casos/calcular-lote', json.dumps({'ids':ids}), headers)[0] in (400,403)
+
+
+def test_reopen_same_server_and_favicon(app, capsys):
+    from dermadose.app.__main__ import main, revision
+
+    app.revision = revision()
+    args = ["--sin-navegador", "--puerto", str(app.server_port)]
+    assert main(args) == 0
+    assert "ya está en marcha" in capsys.readouterr().out
+    assert request(app, "GET", "/favicon.ico") == (204, b"")
+    app.revision = "anterior"
+    with pytest.raises(SystemExit):
+        main(args)
+    assert "otra versión" in capsys.readouterr().err

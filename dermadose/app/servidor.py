@@ -35,6 +35,7 @@ class AppServer(ThreadingHTTPServer):
     def __init__(self, port=8765, preferences=None, folder=None, parallel=None):
         self.jobs = Jobs()
         self.sessions = Sessions()
+        self.rooms_busy = False
         self.rooms = None
         self.preferences = preferences or Preferences()
         self.overrides = {}
@@ -51,7 +52,7 @@ class AppServer(ThreadingHTTPServer):
             if root and (salas.room_area(root) / "salas.sqlite").is_file():
                 self.rooms.activate(root)
         except JobConflict:
-            LOG.warning("Otra instancia está gestionando la cola de salas.")
+            self.rooms_busy = True
         except (OSError, sqlite3.Error):
             LOG.exception("No se pudo recuperar el registro de salas.")
 
@@ -143,12 +144,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = urlsplit(self.path)
             if self.command == "GET":
+                if url.path == "/favicon.ico":
+                    return self.send_payload(b"", "image/x-icon", status=204)
                 if url.path in ASSETS:
                     name, mime = ASSETS[url.path]
                     return self.send_payload(files("dermadose.app").joinpath("web", name).read_bytes(), mime)
                 if url.path == "/api/estado":
                     return self.send_json({
                         "aplicacion": "dermadose-app", "version": __version__,
+                        "revision": getattr(self.server, "revision", None),
                         "carpeta_casos": self.server.effective_preferences()["carpeta_casos"],
                         "spekpy": find_spec("spekpy") is not None,
                         "trabajos_activos": [j for j in self.server.jobs.list() if j["estado"] in ACTIVE],

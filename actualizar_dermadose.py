@@ -19,12 +19,11 @@ def actualizar():
         if git("branch", "--show-current") != "main":
             print("Rama distinta de main. Se conserva la versión local.")
             return
-        if git("status", "--porcelain", "--untracked-files=no"):
-            print("Hay cambios locales. Se inicia sin actualizar para conservarlos.")
-            return
         print("Comprobando actualizaciones de DermaDose...", flush=True)
         git("fetch", "--no-tags", "origin", "refs/heads/main:refs/remotes/origin/main")
-        git("merge", "--ff-only", "origin/main")
+        # Git conserva los cambios independientes y rechaza los que se pisarían.
+        if git("rev-parse", "HEAD") != git("rev-parse", "origin/main"):
+            git("-c", "merge.autoStash=false", "merge", "--ff-only", "origin/main")
         print("DermaDose", git("rev-parse", "--short", "HEAD"))
     except (OSError, subprocess.SubprocessError) as error:
         print(f"No se pudo actualizar. Se inicia la versión local. {error}")

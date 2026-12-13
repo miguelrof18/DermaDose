@@ -16,7 +16,7 @@ set PYTHONUTF8=1
 "%PY%" actualizar_dermadose.py || goto error
 "%PY%" -m pip show dermadose >nul 2>&1
 if errorlevel 1 "%PY%" -m pip install -e . || goto install_error
-"%PY%" -m dermadose.app --puerto 0 || goto error
+"%PY%" -m dermadose.app || goto error
 exit /b 0
 
 :python_missing
