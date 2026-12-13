@@ -57,3 +57,31 @@ def test_filter_before_pagination(app, tmp_path):
     match = api(app, "POST", route, {"buscar": "P-00089"})
     assert match["total_filtrado"] == 1
     assert match["procedimientos"][0]["descripcion"] == "Primer caso"
+
+
+def test_busqueda_resultados_y_csv(app, tmp_path):
+    from contextlib import closing
+    from dermadose.salida.base_datos import _conectar
+    from test_servidor import request
+    from test_salas import HEADERS
+
+    root, _ = setup_workspace(app, tmp_path)
+    patient = "00123-Ab"
+    key = clave_paciente(patient)
+    with closing(_conectar(root / "dermadose.sqlite")) as db, db:
+        db.executemany("INSERT INTO casos(caso_id,procedimiento,paciente_clave,sala,psd_gy,fecha_procedimiento)"
+                       " VALUES(?,?,?,?,?,?)", [
+                           ("uno", "ICP", key, "A", 1.1, "2026-01-01"),
+                           ("dos", "ICP", key, "B", 2.2, "2026-02-01"),
+                           ("tres", "TAVI", clave_paciente(patient + "0"), "A", 3.3, "2026-03-01")])
+    for term in (patient, key.upper(), "icp"):
+        result = api(app, "POST", "/api/resultados", {"buscar": term})
+        assert result["total"] == 2 and result["resumen"]["max_psd"] == 2.2
+        assert sum(count for _, count in result["meses"]) == 2
+        assert key not in json.dumps(result) and patient not in json.dumps(result)
+        status, content = request(app, "POST", "/api/resultados.csv?sala=A",
+                                  json.dumps({"buscar": term}), HEADERS)
+        assert status == 200 and b"uno;" in content and len(content.splitlines()) == 2
+        assert key.encode() not in content and patient.encode() not in content
+    assert api(app, "POST", "/api/resultados", {"buscar": "trES"})["total"] == 1
+    assert api(app, "GET", "/api/resultados")["total"] == 3

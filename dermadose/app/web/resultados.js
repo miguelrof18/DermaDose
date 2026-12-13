@@ -23,6 +23,13 @@ let resultQuery = {pagina: 1, orden: "fecha_procedimiento", dir: "desc"};
 let requestVersion = 0;
 let detailVersion = 0;
 let resultFolder;
+let resultSearch = "";
+let resultSearchTimer;
+
+function fetchResults(query) {
+  const url = "/api/resultados?" + query;
+  return resultSearch ? jsonRequest(url, "POST", {buscar: resultSearch}) : request(url);
+}
 
 
 
@@ -117,7 +124,7 @@ async function loadProcedureSummary(data, query, version) {
     if (version !== requestVersion) return null;
     const next = new URLSearchParams(query);
     next.set("pagina", page);
-    const result = await request("/api/resultados?" + next);
+    const result = await fetchResults(next);
     rows.push(...result.filas);
   }
   return summarizeProcedureRows(rows);
@@ -272,12 +279,15 @@ async function loadResults() {
   const version = ++requestVersion;
   if (resultFolder !== folder) {
     resultFolder = folder;
+    resultSearch = byId("results-search").value = "";
+    clearTimeout(resultSearchTimer);
     resultQuery.pagina = 1;
   }
+  byId("results-export").disabled = true;
   byId("results-message").textContent = "Cargando resultados…";
   const query = new URLSearchParams(resultQuery);
   try {
-    const data = await request("/api/resultados?" + query);
+    const data = await fetchResults(query);
     const preferences = resultColumns === null ? await request("/api/preferencias") : null;
     if (version !== requestVersion) return;
     if (resultColumns === null) {
@@ -294,7 +304,6 @@ async function loadResults() {
       : data.total ? "" : "No hay resultados que coincidan con los filtros.";
     byId("results-goto-cases").hidden = data.hay_base;
     syncChoices("sala", data.opciones.sala);
-    syncChoices("superficie", data.opciones.superficie);
     resultMetrics(byId("results-summary"), [
       ["Casos", data.total], ["Con seguimiento", data.resumen.seguimiento],
       ["Mediana de PSD (Gy)", data.resumen.mediana_psd], ["PSD máxima (Gy)", data.resumen.max_psd]
@@ -305,7 +314,28 @@ async function loadResults() {
     byId("results-prev").disabled = data.pagina <= 1;
     byId("results-next").disabled = data.pagina >= lastPage;
     query.delete("pagina");
-    byId("results-export").href = "/api/resultados.csv?" + query;
+    const download = byId("results-export");
+    download.disabled = !data.total;
+    const search = resultSearch;
+    download.onclick = async () => {
+      download.disabled = true;
+      try {
+        const response = await fetch("/api/resultados.csv?" + query, {
+          method: "POST", headers: {"X-DermaDose": "1", "Content-Type": "application/json"},
+          body: JSON.stringify({buscar: search})
+        });
+        if (!response.ok) throw new Error("No se pudieron exportar los resultados.");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(await response.blob());
+        link.download = "dermadose_casos.csv";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      } catch (error) {
+        if (version === requestVersion) byId("results-message").textContent = error.message;
+      } finally {
+        if (version === requestVersion) download.disabled = false;
+      }
+    };
     localChart(byId("results-months"), data.meses, "Mes");
   } catch (error) {
     if (version === requestVersion) {
@@ -536,11 +566,24 @@ async function openResult(id) {
 
 byId("results-filters").addEventListener("submit", event => {
   event.preventDefault();
+  clearTimeout(resultSearchTimer);
+  resultSearch = byId("results-search").value.trim();
   const data = Object.fromEntries(new FormData(event.currentTarget));
   resultQuery = {...data, orden: resultQuery.orden, dir: resultQuery.dir, pagina: 1};
   loadResults();
 });
+configurePatientSearch(byId("results-search"));
+byId("results-search").addEventListener("input", event => {
+  clearTimeout(resultSearchTimer);
+  ++requestVersion;
+  byId("results-export").disabled = true;
+  resultSearch = event.target.value.trim();
+  resultQuery.pagina = 1;
+  resultSearchTimer = setTimeout(loadResults, 280);
+});
 byId("results-filters").addEventListener("reset", () => {
+  clearTimeout(resultSearchTimer);
+  resultSearch = "";
   resultQuery = {orden: resultQuery.orden, dir: resultQuery.dir, pagina: 1};
   loadResults();
 });

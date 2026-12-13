@@ -49,11 +49,11 @@
       <p id="results-message" role="status"></p>
       <a id="results-goto-cases" href="#/casos" hidden>Ir a Casos</a>
       <form id="results-filters" class="results-filters">
+        <label>Buscar <input id="results-search" type="search" autocomplete="off" maxlength="256" placeholder="PatientID, clave, caso o procedimiento"></label>
         <label>Desde <input name="desde" type="date"></label>
         <label>Hasta <input name="hasta" type="date"></label>
         <label>Procedimiento <input name="procedimiento" type="search"></label>
         <label>Sala <select name="sala"><option value="">Todas</option></select></label>
-        <label>Superficie <select name="superficie"><option value="">Todas</option></select></label>
         <label>PSD mínima (Gy) <input name="psd_min" type="number" min="0" step="any"></label>
         <label><input name="seguimiento" type="checkbox" value="1"> Solo seguimiento</label>
         <label><input name="varios" type="checkbox" value="1"> Pacientes con varios procedimientos</label>
@@ -61,7 +61,7 @@
       </form>
       <dl id="results-summary" class="result-metrics"></dl>
       <div class="toolbar results-toolbar">
-        <a id="results-export" href="/api/resultados.csv">Exportar resultados filtrados</a>
+        <button type="button" id="results-export" disabled>Exportar resultados filtrados</button>
         <details><summary>Exportar tablas completas</summary>
           <a href="/api/resultados.csv?tabla=casos">Casos</a>
           <a href="/api/resultados.csv?tabla=eventos">Eventos</a>

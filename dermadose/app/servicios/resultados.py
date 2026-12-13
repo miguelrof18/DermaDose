@@ -15,6 +15,7 @@ import unicodedata
 from dermadose.salida.archivos import AUDITORIA, FIGURAS, leer_resultados, ruta_auditoria
 from dermadose.salida.base_datos import COLUMNAS_CASO, NOMBRE_BASE, _conectar
 from .casos import resolve_case
+from .busqueda import terms
 
 COLUMNS = tuple(key for key in COLUMNAS_CASO if key not in {
     "carpeta", "paciente_clave", "rdsr_sha256", "malla_sha256", "perfil_sha256"
@@ -118,6 +119,12 @@ def filters(query):
             day = date.fromisoformat(query[key]).isoformat()
             clauses.append(f"substr(replace(fecha_procedimiento, '-', ''),1,8) {op} ?")
             values.append(day.replace("-", ""))
+    search = query.get("buscar", "")
+    keys = terms(search)
+    if keys:
+        clauses.append("(paciente_clave IN (?, ?) OR instr(lower(caso_id), lower(?)) > 0 "
+                       "OR instr(lower(procedimiento), lower(?)) > 0)")
+        values.extend([*keys, search.strip(), search.strip()])
     if query.get("procedimiento"):
         clauses.append("instr(lower(procedimiento), lower(?)) > 0")
         values.append(query["procedimiento"])

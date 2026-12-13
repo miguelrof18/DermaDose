@@ -239,6 +239,12 @@ class Handler(BaseHTTPRequestHandler):
                 if root is None:
                     raise ValueError("Seleccione primero una carpeta de casos.")
                 query = {key: values[0] for key, values in parse_qs(url.query).items()}
+                if self.command == "POST" and url.path in {"/api/resultados", "/api/resultados.csv"}:
+                    query["buscar"] = self.read_json().get("buscar", "")
+                    if url.path == "/api/resultados":
+                        return self.send_json(resultados.list_results(root, query))
+                    return self.send_payload(resultados.export_csv(root, query), "text/csv",
+                                             attachment="dermadose_casos.csv")
                 if self.command == "GET":
                     if url.path == "/api/resultados":
                         return self.send_json(resultados.list_results(root, query))
