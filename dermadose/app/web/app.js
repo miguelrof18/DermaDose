@@ -39,6 +39,8 @@ function renderPage() {
   byId("job-panel").hidden = !(showCases || showProfiles) || !activeJob;
   if (selectionFolder !== folder) {
     ++caseRequest;
+    clearTimeout(caseSearchTimer);
+    byId("case-search").value = "";
     selectionFolder = folder;
     selectedCases.clear();
     cases = [];
@@ -159,6 +161,17 @@ function updateBatchSelection() {
 
 const casePageSize = 100;
 let casePage = 0;
+let caseSearchTimer;
+let patientQuery = "";
+const patientSearchHint = "PatientID, clave, caso o procedimiento";
+function configurePatientSearch(input) {
+  input.placeholder = patientSearchHint;
+  input.title = "PatientID o clave de paciente completos. Caso o procedimiento por texto parcial.";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.maxLength = 256;
+  input.style.width = "min(32ch, 78vw)";
+}
 function caseSearchKey(value) {
   return value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u0302\u0308]/g, "");
 }
@@ -170,7 +183,8 @@ function drawCases() {
   updateBatchSelection();
   const search = caseSearchKey(byId("case-search").value);
   const state = byId("case-status").value;
-  const rows = cases.filter(row => (!state || row.estado === state) && row.searchKey.includes(search));
+  const rows = cases.filter(row => (!state || row.estado === state) &&
+    (row.searchKey.includes(search) || (row.coincidencia_paciente && patientQuery === byId("case-search").value.trim())));
   casePage = Math.max(0, Math.min(casePage, Math.ceil(rows.length / casePageSize) - 1));
   const start = casePage * casePageSize;
   const end = Math.min(start + casePageSize, rows.length);
@@ -244,8 +258,10 @@ function drawCases() {
 async function refreshCases() {
   const id = ++caseRequest;
   try {
-    const data = await request("/api/casos");
+    const query = byId("case-search").value.trim();
+    const data = query ? await jsonRequest("/api/casos/buscar", "POST", {buscar: query}) : await request("/api/casos");
     if (id !== caseRequest) return;
+    patientQuery = query;
     const available = new Set();
     for (const row of data) {
       row.searchKey = caseSearchKey(row.id + " " + (row.procedimiento || ""));
@@ -365,7 +381,13 @@ function watchJob(job) {
   }
   poll();
 }
-byId("case-search").addEventListener("input", resetCasePage);
+configurePatientSearch(byId("case-search"));
+byId("case-search").addEventListener("input", () => {
+  clearTimeout(caseSearchTimer);
+  ++caseRequest;
+  resetCasePage();
+  caseSearchTimer = setTimeout(refreshCases, 280);
+});
 byId("case-status").addEventListener("change", resetCasePage);
 byId("refresh-cases").addEventListener("click", refreshCases);
 byId("cancel-job").addEventListener("click", async () => {

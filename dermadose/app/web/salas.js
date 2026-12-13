@@ -8,6 +8,7 @@ const roomPath = id => "/api/salas/" + encodeURIComponent(id);
 const roomHash = id => "#/salas/" + encodeURIComponent(id);
 let roomView = 0;
 let roomTimer;
+let roomSearch = "";
 let roomPage = 1;
 let roomFilter = "";
 let roomSince = "";
@@ -276,6 +277,17 @@ function renderRoom(container, room) {
   const filter = roomField(filters, "Estado", "", roomFilter, {choices: [["", "Todos"], ...Object.entries(roomStates)]});
   const since = roomField(filters, "Desde", "", roomSince, {type: "date"});
   const until = roomField(filters, "Hasta", "", roomUntil, {type: "date"});
+  const search = roomField(filters, "Buscar", "", roomSearch, {type: "search"});
+  search.id = "room-search";
+  configurePatientSearch(search);
+  search.oninput = () => {
+    clearTimeout(roomTimer);
+    ++roomView;
+    roomSearch = search.value;
+    roomPage = 1;
+    roomTimer = setTimeout(() => loadRooms(), 280);
+  };
+  filters.prepend(search.parentElement);
   since.onchange = until.onchange = () => {
     roomSince = since.value;
     roomUntil = until.value;
@@ -286,6 +298,12 @@ function renderRoom(container, room) {
   const pager = document.createElement("div");
   pager.className = "toolbar";
   const total = room.total_filtrado;
+  if (roomSearch.trim()) {
+    const matches = document.createElement("span");
+    matches.setAttribute("role", "status");
+    matches.textContent = total === 1 ? "1 coincidencia" : total + " coincidencias";
+    filters.append(matches);
+  }
   const prev = roomButton("Anterior", () => { roomPage--; return loadRooms(); });
   const next = roomButton("Siguiente", () => { roomPage++; return loadRooms(); });
   prev.disabled = roomPage <= 1;
@@ -329,14 +347,25 @@ async function loadRooms(activePoll = false) {
   const isCurrent = () => roomView === version && folder === root && location.hash === hash;
   try {
     const query = new URLSearchParams({pagina: roomPage, estado: roomFilter, desde: roomSince, hasta: roomUntil});
-    const data = await request(id ? roomPath(id) + "?" + query : "/api/salas");
+    const url = id ? roomPath(id) + "?" + query : "/api/salas";
+    const data = id && roomSearch.trim()
+      ? await jsonRequest(url, "POST", {buscar: roomSearch.trim()}) : await request(url);
     if (!isCurrent()) return;
     const container = byId("rooms-content");
     if (!activePoll || byId("rooms-message").textContent.endsWith("Reintentando…")) byId("rooms-message").textContent = "";
     if (!id) renderRoomList(container, data);
     else {
       const snapshot = JSON.stringify(data);
-      if (!activePoll || snapshot !== roomSnapshot) renderRoom(container, data);
+      if (!activePoll || snapshot !== roomSnapshot) {
+        const input = document.activeElement;
+        const keepFocus = input?.id === "room-search";
+        renderRoom(container, data);
+        if (keepFocus) {
+          const field = byId("room-search");
+          field.focus({preventScroll: true});
+          field.setSelectionRange(input.selectionStart, input.selectionEnd);
+        }
+      }
       roomSnapshot = snapshot;
       if (data.recuentos.calculando || (data.recuentos.pendiente && !data.pausada))
         roomTimer = setTimeout(() => loadRooms(true), 2000);
@@ -351,7 +380,7 @@ async function loadRooms(activePoll = false) {
 
 window.addEventListener("dermadose:salas", () => {
   roomPage = 1;
-  roomFilter = roomSince = roomUntil = "";
+  roomSearch = roomFilter = roomSince = roomUntil = "";
   roomSnapshot = undefined;
   byId("rooms-content").replaceChildren();
   loadRooms();

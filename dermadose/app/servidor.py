@@ -328,13 +328,14 @@ class Handler(BaseHTTPRequestHandler):
                 if len(segments) >= 3:
                     identifier = segments[2]
                     if len(segments) == 3:
-                        if self.command == "GET":
+                        if self.command in {"GET", "POST"}:
+                            search = self.read_json().get("buscar", "") if self.command == "POST" else ""
                             query = parse_qs(url.query)
                             page = int(query.get("pagina", ["1"])[0])
                             if not 1 <= page <= 1_000_000:
                                 raise ValueError("Página fuera de rango.")
                             return self.send_json(rooms.detail(root, identifier, page, query.get("estado", [""])[0],
-                                                               query.get("desde", [""])[0], query.get("hasta", [""])[0]))
+                                                               query.get("desde", [""])[0], query.get("hasta", [""])[0], search))
                         if self.command == "PUT":
                             return self.send_json(rooms.save(root, self.read_json(), identifier))
                         if self.command == "DELETE":
@@ -359,6 +360,8 @@ class Handler(BaseHTTPRequestHandler):
                 root = preferences["carpeta_casos"]
                 if root is None:
                     raise ValueError("Seleccione primero una carpeta de casos.")
+                if self.command == "POST" and segments == ["api", "casos", "buscar"]:
+                    return self.send_json(casos.list_cases(root, self.read_json().get("buscar", "")))
                 if len(segments) == 2:
                     if self.command == "GET":
                         return self.send_json(casos.list_cases(root))

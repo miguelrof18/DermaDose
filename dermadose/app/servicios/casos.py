@@ -9,6 +9,7 @@ from pydicom.uid import XRayRadiationDoseSRStorage
 
 from dermadose.entrada.profile import GENERIC, is_simple_profile, to_internal
 from dermadose.salida.archivos import AUDITORIA
+from . import busqueda
 
 
 def resolve_case(root, case_id):
@@ -25,12 +26,13 @@ def resolve_case(root, case_id):
 
 @lru_cache(maxsize=2048)
 def header(path, modified, size):
-    tags = ["SOPClassUID", "StudyDate", "ContentDate", "StudyDescription", "ProtocolName"]
+    tags = ["PatientID", "SOPClassUID", "StudyDate", "ContentDate", "StudyDescription", "ProtocolName"]
     data = dcmread(path, stop_before_pixels=True, specific_tags=tags)
     if data.get("SOPClassUID") != XRayRadiationDoseSRStorage:
         raise ValueError(f"{path.name} no es un informe estructurado de dosis de rayos X.")
     return (str(data.get("StudyDate") or data.get("ContentDate") or ""),
-            str(data.get("StudyDescription") or data.get("ProtocolName") or ""))
+            str(data.get("StudyDescription") or data.get("ProtocolName") or ""),
+            busqueda.clave_paciente(data.get("PatientID")))
 
 
 @lru_cache(maxsize=2048)
@@ -49,9 +51,11 @@ def cached(function, path):
     return function(path, stat.st_mtime_ns, stat.st_size)
 
 
-def inspect_case(folder):
+def inspect_case(folder, matches=(), stored=None):
     row = {"id": folder.name, "estado": "incompleto", "motivo": "", "fecha": "", "procedimiento": "",
            "tiene_informe": has_report(folder)}
+    if matches:
+        row["coincidencia_paciente"] = stored in matches
     try:
         entries = [p for p in folder.iterdir() if p.is_file()]
         reports = [p for p in entries if p.suffix.lower() == ".dcm"]
@@ -59,7 +63,13 @@ def inspect_case(folder):
             raise ValueError("Se necesita un único fichero RDSR .dcm.")
         if any(path.resolve().parent != folder for path in entries):
             raise PermissionError("Los ficheros de entrada deben estar dentro del caso.")
-        row["fecha"], row["procedimiento"] = cached(header, reports[0])
+        row["fecha"], row["procedimiento"], key = cached(header, reports[0])
+        if matches:
+            try:
+                manual = read_object(case_file(folder, "datos_informe.json")).get("paciente")
+            except (OSError, ValueError):
+                manual = None
+            row["coincidencia_paciente"] = (busqueda.clave_paciente(manual) or key or stored) in matches
         profiles = profile_candidates(folder)
         if not profiles:
             raise ValueError("Abre el caso y selecciona un perfil de equipo.")
@@ -83,7 +93,9 @@ def has_report(folder):
     return True
 
 
-def list_cases(root):
+def list_cases(root, search=""):
+    matches = busqueda.terms(search)
+    stored = busqueda.registered(root) if matches else {}
     root = Path(root).resolve()
     rows = []
     for path in root.iterdir():
@@ -91,7 +103,7 @@ def list_cases(root):
             continue
         if path.is_dir() and not path.is_symlink() and path.resolve().parent == root:
             if not (path / "_dermadose_sala.json").is_file():
-                rows.append(inspect_case(path))
+                rows.append(inspect_case(path, matches, stored.get(path.name)) if matches else inspect_case(path))
     return sorted(rows, key=lambda row: (row["fecha"], row["id"].casefold()), reverse=True)
 
 

@@ -22,6 +22,7 @@ from pydicom.uid import XRayRadiationDoseSRStorage
 from dermadose.entrada.rdsr import concept, descendants
 from ..config_app import absolute_folder
 from ..trabajos import JobConflict
+from . import busqueda
 from . import casos
 
 
@@ -112,6 +113,7 @@ def read_report(path):
         day = None
     events = {str(item.get("UID", "")) for item in codes.get("113769", []) if item.get("UID")}
     return {
+        "clave_busqueda": busqueda.clave_paciente(data.get("PatientID")),
         "uid": str(data.get("SOPInstanceUID") or "") or None,
         "estudio": str(data.get("StudyInstanceUID") or "") or None,
         "fecha": day, "descripcion": str(data.get("StudyDescription") or data.get("ProtocolName") or ""),
@@ -245,7 +247,7 @@ class Rooms:
                 (date.today().isoformat(),))
             return [{**dict(row), "perfil_nombre": self.profile_name(root, row["version_activa"])} for row in rows]
 
-    def detail(self, root, identifier, page=1, state="", since="", until=""):
+    def detail(self, root, identifier, page=1, state="", since="", until="", search=""):
         if since:
             since = date.fromisoformat(since).isoformat()
         if until:
@@ -260,14 +262,19 @@ class Rooms:
                 version["perfil_nombre"] = self.profile_name(root, version["id"])
             counts = {row[0]: row[1] for row in con.execute(
                 "SELECT estado, count(*) FROM procedimientos WHERE sala=? GROUP BY estado", (identifier,))}
-            filtered = con.execute("""SELECT count(*) FROM procedimientos
-                WHERE sala=? AND (?='' OR estado=?) AND (?='' OR fecha>=?) AND (?='' OR fecha<=?)""",
-                (identifier, state, state, since, since, until, until)).fetchone()[0]
+            where = """p.sala=? AND (?='' OR p.estado=?) AND (?='' OR p.fecha>=?) AND (?='' OR p.fecha<=?)"""
+            params = [identifier, state, state, since, since, until, until]
+            keys = busqueda.terms(search)
+            if keys:
+                busqueda.index_room_history(con, root, identifier, self._incoming_path)
+                where += """ AND (instr(lower(p.descripcion),lower(?)) OR instr('sala-'||p.id,lower(?))
+                    OR EXISTS (SELECT 1 FROM claves_busqueda c WHERE c.procedimiento=p.id AND c.clave IN (?,?)))"""
+                params.extend([search.strip(), search.strip(), *keys])
+            filtered = con.execute("SELECT count(*) FROM procedimientos p WHERE " + where, params).fetchone()[0]
             rows = con.execute("""SELECT p.id, p.estado, p.mensaje, p.fecha, p.descripcion, p.intento,
                 v.perfil, v.desde, p.ruta FROM procedimientos p LEFT JOIN versiones v ON p.version=v.id
-                WHERE p.sala=? AND (?='' OR p.estado=?) AND (?='' OR p.fecha>=?) AND (?='' OR p.fecha<=?)
-                ORDER BY p.fecha DESC, p.rowid DESC LIMIT 50 OFFSET ?""",
-                (identifier, state, state, since, since, until, until, (page - 1) * 50))
+                WHERE """ + where + " ORDER BY p.fecha DESC, p.rowid DESC LIMIT 50 OFFSET ?",
+                (*params, (page - 1) * 50))
             procedures = []
             for row in rows:
                 item = dict(row)
@@ -469,6 +476,7 @@ class Rooms:
                     raise ValueError("La vista previa ha caducado. Vuelve a revisar la carpeta.")
                 if preview[3] != [v["id"] for v in self.versions(con, identifier)]:
                     raise JobConflict("La configuración de sala cambió. Vuelve a revisar la carpeta.")
+                busqueda.room_index(con)
                 for item in preview[4]:
                     state, message = self.duplicate(con, item)
                     state, message = state or item["estado"], message or item["mensaje"]
@@ -497,6 +505,7 @@ class Rooms:
                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (case_id, identifier, item["version"], state, message, item["ruta"], item["sha256"], item["uid"],
                          item["estudio"], item["fecha"], item["descripcion"], item["n_eventos"]))
+                    con.execute("INSERT INTO claves_busqueda VALUES (?,?)", (case_id, item.get("clave_busqueda")))
                     if state == "pendiente":
                         con.execute("""UPDATE procedimientos SET estado='resuelto',
                                     mensaje='Se importó el informe tras revisar la exportación.'
