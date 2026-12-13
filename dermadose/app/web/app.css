@@ -237,19 +237,28 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
   [data-state="calculando"]::before { background: #62cbea; }
   #results-filters { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); align-items: center; }
   #results-filters :is(label, select, input) { min-width: 0; max-width: 100%; }
-  #results-filters label:has(input[type=checkbox]) { grid-column: span 2; }
+  #results-filters { grid-template-columns: 2.2fr 1fr 1fr 1.4fr 1.3fr 1fr; align-items: end; }
+  #results-filters label { grid-template-columns: minmax(0, 1fr); }
+  #results-filters :is(select, input:not([type=checkbox])) { width: 100%; box-sizing: border-box; }
+  #results-filters label:has(input[type=checkbox]) {
+    display: flex; align-items: center; gap: .45rem; align-self: center; grid-column: span 2;
+  }
+  #results-filters input[type=checkbox] { flex: none; margin: 0; }
   .results-scroll { border-radius: 10px; }
   dialog::backdrop { background: #050d19bb; }
-  @media (max-width: 1150px) {
-    #results-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
-    #results-filters label:has(input[type=checkbox]) { grid-column: span 3; }
+  @media (max-width: 1280px) {
+    #results-filters { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    #results-filters label:has(#results-search, [name=procedimiento]) { grid-column: span 2; }
+    #results-filters button { grid-column: span 2; }
+  }
+  @media (max-width: 800px) {
+    #results-filters button { grid-column: auto; }
+    #results-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
   }
   @media (max-width: 680px) {
     header nav { order: 3; width: 100%; gap: 0; justify-content: space-between; }
     header nav a { padding-inline: .35rem; }
     header button { margin-left: auto; }
-    #results-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    #results-filters label:has(input[type=checkbox]) { grid-column: span 2; }
     #case-panel > .toolbar button { flex: 1 1 auto; }
   }
   @media (max-width: 410px) {
