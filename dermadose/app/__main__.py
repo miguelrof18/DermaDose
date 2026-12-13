@@ -4,6 +4,8 @@ import argparse
 import errno
 import hashlib
 import json
+import sys
+import time
 from pathlib import Path
 from urllib.request import build_opener, ProxyHandler
 import webbrowser
@@ -34,35 +36,56 @@ def main(argv=None):
     url = f"http://127.0.0.1:{args.puerto}/"
     current = revision()
     settings = dict(folder=str(args.carpeta.resolve()) if args.carpeta else None, parallel=args.paralelo)
-    try:
-        server = AppServer(args.puerto, **settings)
-    except ValueError as exc:
-        parser.error(str(exc))
-    except OSError as exc:
-        if exc.errno not in (errno.EADDRINUSE, 10048) and getattr(exc, "winerror", None) != 10013:
+    interactive = not args.sin_navegador and sys.stdin is not None and sys.stdin.isatty()
+    waiting = None
+    while True:
+        try:
+            server = AppServer(args.puerto, **settings)
+        except ValueError as exc:
             parser.error(str(exc))
-        if args.carpeta is None and args.paralelo is None:
+        except OSError as exc:
+            if exc.errno not in (errno.EADDRINUSE, 10048) and getattr(exc, "winerror", None) != 10013:
+                parser.error(str(exc))
             try:
-                with build_opener(ProxyHandler({})).open(url + "api/estado", timeout=1) as response:
+                with build_opener(ProxyHandler({})).open(url + "api/estado", timeout=2) as response:
                     state = json.load(response)
-                    existing = state.get("aplicacion") == "dermadose-app"
-            except (OSError, ValueError, AttributeError):
-                existing = False
-            if existing:
-                if state.get("revision") != current:
-                    parser.error(f"Hay otra versión abierta en {url} Espere a que terminen los trabajos, "
-                                 "cierre su consola y vuelva a abrir DermaDose.")
+            except (OSError, ValueError):
+                state = {}
+            if not isinstance(state, dict) or state.get("aplicacion") != "dermadose-app":
+                # Durante el cierre el servidor puede dejar de responder antes de liberar el puerto.
+                if waiting == "version":
+                    time.sleep(1)
+                    continue
+                parser.error(f"El puerto {args.puerto} está ocupado. Compruebe la instancia abierta o indique --puerto.")
+            if args.carpeta is not None or args.paralelo is not None:
+                parser.error("El puerto ya está en uso. Cierre la instancia anterior para cambiar sus opciones.")
+            if state.get("revision") == current:
                 print(f"DermaDose ya está en marcha en {url}", flush=True)
                 if not args.sin_navegador:
                     webbrowser.open(url)
                 return 0
-        parser.error(f"El puerto {args.puerto} está ocupado. Compruebe la instancia abierta o indique --puerto.")
+            message = (f"Hay otra versión abierta en {url} Cuando terminen los trabajos, cierre la consola "
+                       f"anterior del puerto {args.puerto}, no esta ventana.")
+            if not interactive:
+                parser.error(message)
+            if waiting != "version":
+                print(message, "Esta ventana continuará automáticamente.", flush=True)
+                waiting = "version"
+            time.sleep(2)
+            continue
+        if not server.rooms_busy:
+            break
+        server.server_close()
+        message = ("Otra ventana de DermaDose usa las mismas salas. Cuando terminen los trabajos, "
+                   "cierre las consolas anteriores de DermaDose.")
+        if not interactive:
+            parser.error(message)
+        print(message, flush=True)
+        input("Pulse Intro en esta ventana para reintentar. ")
+        waiting = None
 
     with server:
         server.revision = current
-        if server.rooms_busy:
-            parser.error("Otra ventana de DermaDose usa las mismas salas. Espere a que terminen los trabajos "
-                         "y cierre la consola anterior antes de volver a abrir el programa.")
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"DermaDose está en marcha en {url}. Cierre esta ventana para salir.", flush=True)
         if not args.sin_navegador:
@@ -75,4 +98,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(0)

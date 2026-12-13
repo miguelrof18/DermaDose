@@ -352,3 +352,25 @@ def test_reopen_same_server_and_favicon(app, capsys):
     with pytest.raises(SystemExit):
         main(args)
     assert "otra versión" in capsys.readouterr().err
+
+
+def test_wait_for_old_version_then_start(monkeypatch):
+    from io import BytesIO
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from dermadose.app import __main__ as launch
+    import errno
+
+    server = MagicMock(rooms_busy=False, server_port=8765)
+    create = MagicMock(side_effect=[OSError(errno.EADDRINUSE, "busy"), server])
+    monkeypatch.setattr(launch, "AppServer", create)
+    monkeypatch.setattr(launch.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(launch, "build_opener", lambda *_: SimpleNamespace(
+        open=lambda *a, **k: BytesIO(b'{"aplicacion":"dermadose-app","trabajos_activos":[]}')))
+    monkeypatch.setattr(launch.time, "sleep", lambda _: None)
+    browser = MagicMock()
+    monkeypatch.setattr(launch.webbrowser, "open", browser)
+    assert launch.main([]) == 0
+    assert create.call_count == 2
+    server.serve_forever.assert_called_once()
+    browser.assert_called_once_with("http://127.0.0.1:8765/")
