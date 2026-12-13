@@ -46,7 +46,9 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
     con.row_factory = sqlite3.Row
     filas = [dict(f) for f in con.execute(
         "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie, "
-        "sala, ka_r_gy, pka_gy_cm2, escopia_min, n_eventos, psd_1cm2_gy, area_3gy_cm2 "
+        "sala, ka_r_gy, pka_gy_cm2, escopia_min, n_eventos, psd_1cm2_gy, area_3gy_cm2, "
+        "region, fabricante, modelo, n_series, n_imagenes, psd_localizacion, area_irradiada_cm2, "
+        "area_2gy_cm2, area_5gy_cm2, dosis_media_gy, psd_ic95_inf_gy, psd_ic95_sup_gy "
         "FROM casos WHERE paciente_clave = ? "
         "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
     con.close()
@@ -60,7 +62,8 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
     return [f for f in filas if inicio <= date.fromisoformat(f["fecha_procedimiento"]) <= fin]
 
 
-def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None = None, salida: Path | None = None) -> dict:
+def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None = None, salida: Path | None = None,
+             *, generar_figura: bool = False) -> dict:
     """Suma los mapas de los procedimientos del paciente en la ventana y escribe el resultado."""
     from dermadose.salida.archivos import cargar_mapa
     casos = procedimientos(base, clave, dias, hasta)
@@ -81,12 +84,25 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
         grupo["dosis"] += dosis
         grupo["casos"].append(caso["caso_id"])
         caso["psd_gy"] = float(caso["psd_gy"]) if caso["psd_gy"] is not None else float(dosis.max())
+    por_id = {c["caso_id"]: c for c in casos}
     resumen_grupos = []
     for clave_malla, grupo in grupos.items():
         dosis, mapa = grupo["dosis"], grupo["mapa"]
         area_cm2 = np.asarray(mapa["area_mm2"], dtype=float).ravel()/100.
         indice = int(np.argmax(dosis))
+        # Recuperar solo el vector de dosis, sin conservar todas las mallas en memoria.
+        for identificador in grupo["casos"]:
+            caso = por_id[identificador]
+            if len(grupo["casos"]) == 1:
+                aporte = dosis[indice]
+            else:
+                with np.load(_resultados(caso["carpeta"])/"mapa_dosis.npz", allow_pickle=False) as archivo:
+                    aporte = archivo["dose_gy"].ravel()[indice]
+            caso["aporte_maximo_gy"] = float(aporte)
+        area = float(area_cm2[dosis > 0].sum())
         resumen_grupos.append({
+            "area_irradiada_cm2": area,
+            "dosis_media_gy": float(np.dot(dosis, area_cm2)/area) if area else None,
             "superficie": grupo["superficie"], "malla_sha256": clave_malla, "casos": grupo["casos"],
             "psd_acumulada_gy": float(dosis[indice]),
             "psd_punto_mm": np.round(np.asarray(mapa["patient_points_mm"])[indice], 1).tolist(),
@@ -98,7 +114,11 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
         "hasta": casos[-1]["fecha_procedimiento"] if not hasta else hasta, "n_procedimientos": len(casos),
         "procedimientos": [{k: c[k] for k in ("caso_id", "fecha_procedimiento", "hora_inicio", "procedimiento",
                                               "superficie", "psd_gy", "sala", "ka_r_gy", "pka_gy_cm2",
-                                              "escopia_min", "n_eventos", "psd_1cm2_gy", "area_3gy_cm2")} for c in casos],
+                                              "escopia_min", "n_eventos", "psd_1cm2_gy", "area_3gy_cm2",
+                                              "region", "fabricante", "modelo", "n_series", "n_imagenes",
+                                              "psd_localizacion", "area_irradiada_cm2", "area_2gy_cm2",
+                                              "area_5gy_cm2", "dosis_media_gy", "psd_ic95_inf_gy",
+                                              "psd_ic95_sup_gy", "aporte_maximo_gy")} for c in casos],
         "mapas_sumados_cara_a_cara": sumable,
         "psd_acumulada_gy": principal["psd_acumulada_gy"] if sumable else None,
         "suma_psd_gy": float(sum(c["psd_gy"] for c in casos)),
@@ -117,6 +137,12 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
             datos[k] = grupo["mapa"][k]
     np.savez_compressed(salida/"mapa_dosis_acumulada.npz", **datos)
     (salida/"mapa_acumulado.png").unlink(missing_ok=True)
+    if sumable and np.size(datos.get("faces", [])) and "normals" in datos and generar_figura:
+        try:
+            _figura(salida/"mapa_acumulado.png", grupo, resultado)
+        except (ImportError, ValueError, RuntimeError, OSError) as exc:
+            (salida/"mapa_acumulado.png").unlink(missing_ok=True)
+            print(f"No se pudo representar el mapa acumulado: {exc}", file=sys.stderr)
     resultado["carpeta"] = str(salida)
     return resultado
 
@@ -176,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from dermadose.salida.base_datos import clave_paciente
         clave = args.clave or (clave_paciente(args.paciente_id) if args.paciente_id else clave_de_caso(args.base, args.caso))
-        r = acumular(args.base, clave, args.dias, args.hasta, args.salida)
+        r = acumular(args.base, clave, args.dias, args.hasta, args.salida, generar_figura=True)
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"ERROR CONTROLADO: {exc}", file=sys.stderr)
         return 2

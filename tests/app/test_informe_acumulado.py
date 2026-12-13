@@ -10,9 +10,9 @@ def test_report_legacy_snapshot():
                                 dict(caso_id="b", psd_gy=1.)])
     html = render(data, "<test>").decode()
     assert "23/01/2025" in html and "1,2000" in html
-    assert "width:50.000%" in html and "width:100.000%" in html
+    assert "PSD individual" in html and "Aporte al máximo" in html
     assert "&lt;b&gt;ICP" in html and "<test>" not in html
-    assert "Escopia (min)" not in html and "vuelve a calcular" in html
+    assert "repetir el cálculo" in html and "0,5000" in html
 
 
 def test_report_multiple_surfaces():
@@ -24,4 +24,4 @@ def test_report_multiple_surfaces():
     html = render(data, "a").decode()
     assert "cota superior" in html and "2,3000" in html and "<img" not in html
     assert "G1" in html and "G2" in html
-    assert "<dd>0</dd>" in html and "<dd>—</dd>" in html
+    assert "<dd>0,00</dd>" in html and "<dd>—</dd>" in html

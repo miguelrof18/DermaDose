@@ -83,3 +83,16 @@ def test_incertidumbre_perfil_sala():
     sin = budget({"_profile": {"assumed_fields": ["calibration.cf"]}}, "maniqui", 0.453)
     assert not sin["calibracion_medida"] and sin["u_pct"] > r["u_pct"]
     assert surface_kind({"mesh_choice": "patient_stl"}) == "tc" and surface_kind({}) == "maniqui"
+
+
+def test_aportes_corresponden_al_mismo_punto(tmp_path):
+    a = _caso(tmp_path, "a", [1., .5])
+    b = _caso(tmp_path, "b", [.2, 1.5])
+    base = _base(tmp_path, [("a", "2026-01-01", "m", a, 1.), ("b", "2026-01-02", "m", b, 1.5)])
+    result = acumular(base, clave_paciente("P1"), salida=tmp_path/"out")
+    assert result["psd_acumulada_gy"] == pytest.approx(2.)
+    assert result["suma_psd_gy"] == pytest.approx(2.5)
+    assert [r["aporte_maximo_gy"] for r in result["procedimientos"]] == pytest.approx([.5, 1.5])
+    group, = result["grupos_por_superficie"]
+    assert group["area_irradiada_cm2"] == pytest.approx(1.)
+    assert group["dosis_media_gy"] == pytest.approx(1.6)
