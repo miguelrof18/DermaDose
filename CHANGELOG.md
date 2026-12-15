@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: importar es un solo paso (se elige la carpeta y se importa, sin «Revisar carpeta»). Más rápido: cada archivo de la exportación se descarta mirando solo su cabecera DICOM si no es un informe de dosis, en vez de leerlo entero.
 - Salas: los repetidos se buscan solo en la misma sala. Importar en una sala un procedimiento que ya está en ella avisa en la vista previa; importarlo en otra sala no da error (si su identificador ya existe en otra sala, su carpeta se llama «<identificador> (<sala>)»). El registro pasa a la versión 3 (eventos por procedimiento).
 - Salas: «Eliminar sala» borra la sala por completo (procedimientos, RDSR importados, resultados, configuraciones y su carpeta), tras escribir su nombre. «Archivar sala» sigue disponible.
 - Salas: al abrir la aplicación se crean las carpetas de las salas existentes y se llevan a ellas los procedimientos importados antes; `_salas` (registro interno) queda oculta en Windows.

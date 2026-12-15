@@ -17,6 +17,7 @@ from time import monotonic
 from uuid import uuid4
 
 from pydicom import dcmread
+from pydicom.filereader import read_file_meta_info
 from pydicom.errors import InvalidDicomError
 from pydicom.uid import XRayRadiationDoseSRStorage
 
@@ -134,8 +135,21 @@ def sha256_stream(stream):
     return digest.hexdigest()
 
 
+def _not_a_dose_report(path):
+    """Mirar solo la cabecera del archivo (unos cientos de bytes): las imágenes y vídeos de la exportación se
+    descartan sin leerlos enteros, que es lo que hacía lenta la importación."""
+    try:
+        meta = read_file_meta_info(path)
+    except (InvalidDicomError, OSError, ValueError, TypeError, EOFError, AttributeError, KeyError):
+        return False  # sin cabecera estándar: se lee entero, como antes
+    kind = meta.get("MediaStorageSOPClassUID")
+    return kind is not None and kind != XRayRadiationDoseSRStorage
+
+
 def read_report(path):
     """Leer la identidad y los eventos sin cargar imágenes ni exponer datos del paciente."""
+    if _not_a_dose_report(path):
+        return None
     data = dcmread(path, stop_before_pixels=True)
     if data.get("SOPClassUID") != XRayRadiationDoseSRStorage:
         return None
