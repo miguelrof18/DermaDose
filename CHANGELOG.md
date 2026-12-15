@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: los repetidos se buscan solo en la misma sala. Importar en una sala un procedimiento que ya está en ella avisa en la vista previa; importarlo en otra sala no da error (si su identificador ya existe en otra sala, su carpeta se llama «<identificador> (<sala>)»). El registro pasa a la versión 3 (eventos por procedimiento).
 - Salas: «Eliminar sala» borra la sala por completo (procedimientos, RDSR importados, resultados, configuraciones y su carpeta), tras escribir su nombre. «Archivar sala» sigue disponible.
 - Salas: al abrir la aplicación se crean las carpetas de las salas existentes y se llevan a ellas los procedimientos importados antes; `_salas` (registro interno) queda oculta en Windows.
 - Salas: carpeta fija `DermaDose/salas` (junto al programa, ignorada por Git), independiente de la carpeta de casos. Dentro, una carpeta por sala con su nombre y una por procedimiento con su identificador, más el registro `_salas` y su `dermadose.sqlite`. Resultados y la dosis acumulada juntan la base de la carpeta de casos y la de las salas. Las salas creadas antes dentro de una carpeta de casos no se trasladan.
