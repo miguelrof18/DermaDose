@@ -54,7 +54,8 @@ CREATE INDEX IF NOT EXISTS procedimientos_sala ON procedimientos(sala, estado);
 CREATE INDEX IF NOT EXISTS procedimientos_uid ON procedimientos(uid);
 CREATE INDEX IF NOT EXISTS procedimientos_estudio ON procedimientos(estudio);
 CREATE TABLE IF NOT EXISTS eventos (
-    uid TEXT PRIMARY KEY, procedimiento TEXT NOT NULL REFERENCES procedimientos(id)
+    uid TEXT NOT NULL, procedimiento TEXT NOT NULL REFERENCES procedimientos(id),
+    PRIMARY KEY(uid, procedimiento)
 );
 CREATE TABLE IF NOT EXISTS intentos (
     procedimiento TEXT NOT NULL REFERENCES procedimientos(id),
@@ -226,6 +227,16 @@ class Rooms:
                     con.execute("ALTER TABLE procedimientos ADD COLUMN carpeta TEXT")
                 con.execute("CREATE INDEX IF NOT EXISTS procedimientos_carpeta ON procedimientos(carpeta)")
                 con.execute("PRAGMA user_version=2")
+            if con.execute("PRAGMA user_version").fetchone()[0] < 3:
+                # v3: los repetidos se buscan solo en la misma sala, así que un evento puede estar en varias salas.
+                pk = [r[1] for r in con.execute("PRAGMA table_info(eventos)") if r[5]]
+                if pk == ["uid"]:
+                    con.executescript("""BEGIN;
+                        CREATE TABLE eventos_v3 (uid TEXT NOT NULL, procedimiento TEXT NOT NULL REFERENCES procedimientos(id),
+                                                 PRIMARY KEY(uid, procedimiento));
+                        INSERT INTO eventos_v3 SELECT uid, procedimiento FROM eventos;
+                        DROP TABLE eventos; ALTER TABLE eventos_v3 RENAME TO eventos; COMMIT;""")
+                con.execute("PRAGMA user_version=3")
             with con:
                 yield con
         finally:
@@ -482,19 +493,21 @@ class Rooms:
             return {"eliminada": True, "carpeta_conservada": str(folder) if kept else None}
 
     @staticmethod
-    def duplicate(con, report):
+    def duplicate(con, report, room):
+        """Repetidos dentro de la misma sala. El mismo procedimiento en otra sala no es un error."""
         if report["uid"]:
-            existing = con.execute("""SELECT sha256 FROM procedimientos WHERE uid=?
-                AND estado NOT IN ('revisar','resuelto') LIMIT 1""", (report["uid"],)).fetchone()
+            existing = con.execute("""SELECT sha256 FROM procedimientos WHERE uid=? AND sala=?
+                AND estado NOT IN ('revisar','resuelto') LIMIT 1""", (report["uid"], room)).fetchone()
             if existing:
-                return ("duplicado", "Ese informe ya está registrado.") if existing[0] == report["sha256"] else (
+                return ("duplicado", "Este procedimiento ya está importado en esta sala.") if existing[0] == report["sha256"] else (
                     "revisar", "Hay otro informe con el mismo UID y contenido distinto.")
         for event in report["eventos"]:
-            if con.execute("SELECT 1 FROM eventos WHERE uid=?", (event,)).fetchone():
+            if con.execute("""SELECT 1 FROM eventos e JOIN procedimientos p ON p.id=e.procedimiento
+                              WHERE e.uid=? AND p.sala=?""", (event, room)).fetchone():
                 return "revisar", "El informe comparte eventos con un procedimiento ya registrado."
-        if report["estudio"] and con.execute("""SELECT 1 FROM procedimientos p WHERE estudio=?
+        if report["estudio"] and con.execute("""SELECT 1 FROM procedimientos p WHERE estudio=? AND sala=?
                 AND estado NOT IN ('revisar','resuelto') AND (?=0 OR p.n_eventos<>(SELECT count(*) FROM eventos WHERE procedimiento=p.id))
-                LIMIT 1""", (report["estudio"], int(len(report["eventos"]) == report["n_eventos"]))).fetchone():
+                LIMIT 1""", (report["estudio"], room, int(len(report["eventos"]) == report["n_eventos"]))).fetchone():
             return "revisar", "Hay otro informe del mismo estudio. Comprueba si es una revisión o un procedimiento distinto."
         return None, ""
 
@@ -546,7 +559,7 @@ class Rooms:
                     event_groups.setdefault(event, set()).add(item["uid"])
             same_export = set()
             for item in records:
-                status, message = self.duplicate(con, item)
+                status, message = self.duplicate(con, item, identifier)
                 if status is None and item["uid"]:
                     peers = uid_groups[item["uid"]]
                     study = study_groups.get(item["estudio"], [])
@@ -561,13 +574,13 @@ class Rooms:
                     if not item["mensaje"]:
                         same_export.add(item["uid"])
                 if status is None and not item["mensaje"]:
-                    repeated = self._repeated_folder(con, root, item["carpeta"], records, item)
+                    repeated = self._repeated_folder(con, root, item["carpeta"], identifier, records, item)
                     if repeated:
                         status, message = "revisar", repeated
                 item["estado"] = status or ("revisar" if item["mensaje"] else "pendiente")
                 item["mensaje"] = message or item["mensaje"]
                 counts[item["estado"]] += 1
-                if item["estado"] == "revisar" and len(issue_rows) < 10:
+                if item["estado"] in {"revisar", "duplicado"} and len(issue_rows) < 10:
                     issue_rows.append({"archivo": item["carpeta"] + "/" + Path(item["ruta"]).name, "mensaje": item["mensaje"]})
             now = monotonic()
             self.previews = {key: value for key, value in self.previews.items() if now - value[0] < 1800}
@@ -578,21 +591,39 @@ class Rooms:
             return {"token": token, "recuentos": dict(counts), "omitidos": skipped, "incidencias": issue_rows}
 
     @staticmethod
-    def _repeated_folder(con, root, folder, records=(), item=None):
-        """Aviso si el identificador (nombre de carpeta) ya lo usa otro procedimiento o carpeta."""
+    def _repeated_folder(con, root, folder, room, records=(), item=None):
+        """Aviso si el identificador (nombre de carpeta) ya lo usa otro procedimiento de la misma sala."""
         others = [r for r in records if r is not item and r.get("carpeta", "").casefold() == folder.casefold()
                   and not r.get("mensaje")]
         if others:
             return f"El identificador «{folder}» está repetido en la exportación: renombra una de las carpetas."
-        used = con.execute("SELECT 1 FROM procedimientos WHERE lower(carpeta)=lower(?) AND estado NOT IN ('duplicado','resuelto')",
-                           (folder,)).fetchone()
-        try:
-            exists = casos.resolve_case(root, folder).is_dir()
-        except (FileNotFoundError, PermissionError):
-            exists = (Path(root) / folder).exists()
-        if used or exists:
-            return f"Ya existe un procedimiento con el identificador «{folder}»: renómbralo en la exportación."
+        used = con.execute("""SELECT 1 FROM procedimientos WHERE sala=? AND lower(carpeta)=lower(?)
+                              AND estado NOT IN ('duplicado','resuelto')""", (room, folder)).fetchone()
+        name = con.execute("SELECT nombre FROM salas WHERE id=?", (room,)).fetchone()[0]
+        if used or (room_dir(root, name) / folder).exists():
+            return f"Ya existe en esta sala un procedimiento con el identificador «{folder}»: renómbralo en la exportación."
         return ""
+
+    @staticmethod
+    def _free_folder(con, root, folder, room):
+        """Nombre de carpeta libre en todas las salas. Si otra sala ya usa el identificador, se le añade el nombre
+        de esta sala, porque los resultados se guardan por nombre de carpeta."""
+        name = room_dir(root, con.execute("SELECT nombre FROM salas WHERE id=?", (room,)).fetchone()[0]).name
+        def taken(candidate):
+            if con.execute("""SELECT 1 FROM procedimientos WHERE lower(carpeta)=lower(?)
+                              AND estado NOT IN ('duplicado','resuelto')""", (candidate,)).fetchone():
+                return True
+            try:
+                return casos.resolve_case(root, candidate).is_dir()
+            except (FileNotFoundError, PermissionError):
+                return False
+        if not taken(folder):
+            return folder
+        base = f"{folder} ({name})"
+        candidate, n = base, 2
+        while taken(candidate):
+            candidate, n = f"{base} {n}", n + 1
+        return candidate
 
     @staticmethod
     def _incoming_path(root, case_id):
@@ -621,7 +652,7 @@ class Rooms:
                     raise JobConflict("La configuración de sala cambió. Vuelve a revisar la carpeta.")
                 busqueda.room_index(con)
                 for item in preview[4]:
-                    state, message = self.duplicate(con, item)
+                    state, message = self.duplicate(con, item, identifier)
                     state, message = state or item["estado"], message or item["mensaje"]
                     if state == "duplicado":
                         counts[state] += 1
@@ -634,9 +665,11 @@ class Rooms:
                         continue
                     case_id = uuid4().hex
                     if state == "pendiente":
-                        repeated = self._repeated_folder(con, root, item["carpeta"])
+                        repeated = self._repeated_folder(con, root, item["carpeta"], identifier)
                         if repeated:
                             state, message = "revisar", repeated
+                        else:
+                            item = dict(item, carpeta=self._free_folder(con, root, item["carpeta"], identifier))
                     if state == "pendiente":
                         source = self._incoming_path(root, case_id)
                         try:

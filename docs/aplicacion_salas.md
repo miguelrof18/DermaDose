@@ -24,3 +24,8 @@ Las pruebas iniciales usan datos sintéticos. Antes de usar el flujo con volumen
 
 - **Archivar** la oculta de la cola y conserva todo; se puede reactivar.
 - **Eliminar** (también desde una sala archivada) borra la sala por completo: sus procedimientos, los RDSR importados, sus resultados, sus configuraciones y su carpeta `salas/<sala>`. Pide escribir el nombre de la sala y no se puede deshacer. Los archivos de la exportación original no se tocan, y si la carpeta de la sala contiene archivos ajenos a DermaDose, se conserva.
+
+
+## Procedimientos repetidos
+
+Los repetidos se buscan solo dentro de la misma sala: si importas en una sala un procedimiento que ya está en ella, la vista previa lo marca como repetido y no se vuelve a importar. El mismo procedimiento sí se puede importar en otra sala sin errores. Como los resultados se guardan por nombre de carpeta, si el identificador ya existe en otra sala la carpeta nueva se llama `<identificador> (<sala>)`. La dosis acumulada lo sigue contando una sola vez.
