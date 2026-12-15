@@ -381,7 +381,7 @@ function renderRoom(container, room) {
         if (room.pausada) byId("rooms-message").textContent = "Procedimiento en cola. Pulsa Reanudar cola para iniciarlo.";
       }));
     }
-    if (item.estado === "terminado") actions.append(roomButton("Ver resultado", () => openResult(item.carpeta || "sala-" + item.id)));
+    if (item.estado === "terminado") actions.append(roomButton("Ver resultado", () => openResult("sala:" + (item.carpeta || "sala-" + item.id))));
     if (!room.archivada && ["error", "interrumpido", "cancelado"].includes(item.estado)) {
       actions.append(roomButton("Reintentar", async () => {
         await jsonRequest(roomPath(room.id) + "/" + item.id + "/reintentar", "POST", {});

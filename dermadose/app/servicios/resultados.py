@@ -122,7 +122,9 @@ def connection(root):
         yield None
         return
     uris = [_migrated(db) for db in found]
-    if len(uris) == 1:
+    from .casos import rooms_root
+    fixed = rooms_root()
+    if len(uris) == 1 and found[0].parent != fixed:
         with closing(sqlite3.connect(uris[0], uri=True)) as con:
             con.row_factory = sqlite3.Row
             yield con
@@ -139,7 +141,11 @@ def connection(root):
                 cols = [r[1] for r in con.execute(f"PRAGMA b{i}.table_info({table})")]
                 columns = cols if columns is None else [c for c in columns if c in cols]
             listed = ", ".join(columns)
-            union = " UNION ALL ".join(f"SELECT {listed} FROM b{i}.{table}" for i in range(len(uris)))
+            selects = []
+            for i, db in enumerate(found):
+                fields = ", ".join("'sala:' || caso_id AS caso_id" if col == "caso_id" and db.parent == fixed else col for col in columns)
+                selects.append(f"SELECT {fields} FROM b{i}.{table}")
+            union = " UNION ALL ".join(selects)
             con.execute(f"CREATE TEMP VIEW {table} AS {union}")
         yield con
 
@@ -372,7 +378,7 @@ def related_count(root, case_id):
             return 0
     # Un mismo procedimiento calculado en varias carpetas o salas cuenta una vez.
     from dermadose.acumulado import procedimientos
-    return len(procedimientos(databases(root), row[0], preferir=case_id))
+    return len(procedimientos(databases(root), row[0], preferir=case_id.removeprefix("sala:")))
 
 
 def accumulation_options(root, case_id, data):

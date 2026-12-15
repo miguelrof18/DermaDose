@@ -76,7 +76,7 @@ def case_folder_name(export_root, rdsr_path):
     rdsr_path, export_root = Path(rdsr_path), Path(export_root)
     name = rdsr_path.parent.name if rdsr_path.parent != export_root else rdsr_path.stem
     name = _INVALIDOS.sub("_", name).strip(" .")[:120]
-    if not name or name.casefold() in _RESERVADOS or name.startswith(("_", ".")) or name.casefold() == "resultados":
+    if not name or name.casefold() in _RESERVADOS or name.startswith(("_", ".")) or name.casefold() in casos.RESERVED:
         name = "proc_" + (name.lstrip("_.") or "sin_nombre")
     return name
 
@@ -291,11 +291,45 @@ class Rooms:
             self._tidy(root)
             self.wake.set()
 
+    def _recover_removals(self, root, con):
+        """Reponer carpetas si la transacción no llegó a confirmarse."""
+        home = room_area(root)
+        for pending in home.glob(".retirada-*"):
+            if not re.fullmatch(r"\.retirada-[0-9a-f]{32}", pending.name):
+                continue
+            if pending.is_symlink() or pending.resolve() != pending or not pending.is_dir():
+                continue
+            try:
+                for source in pending.iterdir():
+                    if not re.fullmatch(r"[0-9a-f]{32}(?:\.dcm)?", source.name):
+                        continue
+                    if source.is_symlink() or source.resolve() != source:
+                        continue
+                    row = con.execute("""SELECT p.id,p.carpeta,s.nombre FROM procedimientos p
+                        JOIN salas s ON s.id=p.sala WHERE p.id=?""", (source.stem,)).fetchone()
+                    if not row:
+                        continue
+                    if source.suffix == ".dcm":
+                        target = self._incoming_path(root, row["id"])
+                    else:
+                        marker = casos.read_object(casos.case_file(source, MARKER))
+                        if marker.get("procedimiento") != row["id"]:
+                            continue
+                        target = case_location(root, dict(row), row["nombre"])
+                    if not target.exists() and target.resolve() == target:
+                        target.parent.mkdir(exist_ok=True)
+                        source.rename(target)
+                if not any(pending.iterdir()):
+                    pending.rmdir()
+            except (OSError, ValueError):
+                LOG.exception("No se pudo recuperar una retirada interrumpida.")
+
     def _tidy(self, root):
         """Dejar cada sala en su carpeta y cada procedimiento importado dentro, también los de versiones anteriores."""
         hide(room_area(root))
         try:
             with self.connect(root) as con:
+                self._recover_removals(root, con)
                 names = [r["nombre"] for r in con.execute("SELECT nombre FROM salas WHERE NOT archivada")]
                 items = [dict(r) for r in con.execute("""SELECT p.*, v.opciones, v.sha256 AS perfil_sha256, s.nombre
                     FROM procedimientos p JOIN versiones v ON p.version=v.id JOIN salas s ON p.sala=s.id""")]
@@ -571,6 +605,7 @@ class Rooms:
                     study_groups.setdefault(item["estudio"], []).append(item)
                 for event in item["eventos"]:
                     event_groups.setdefault(event, set()).add(item["uid"])
+            names = Counter(r["carpeta"].casefold() for r in records if not r["mensaje"])
             same_export = set()
             for item in records:
                 status, message = self.duplicate(con, item, identifier)
@@ -588,7 +623,7 @@ class Rooms:
                     if not item["mensaje"]:
                         same_export.add(item["uid"])
                 if status is None and not item["mensaje"]:
-                    repeated = self._repeated_folder(con, root, item["carpeta"], identifier, records, item)
+                    repeated = self._repeated_folder(con, root, item["carpeta"], identifier, names, item)
                     if repeated:
                         status, message = "revisar", repeated
                 item["estado"] = status or ("revisar" if item["mensaje"] else "pendiente")
@@ -607,9 +642,7 @@ class Rooms:
     @staticmethod
     def _repeated_folder(con, root, folder, room, records=(), item=None):
         """Aviso si el identificador (nombre de carpeta) ya lo usa otro procedimiento de la misma sala."""
-        others = [r for r in records if r is not item and r.get("carpeta", "").casefold() == folder.casefold()
-                  and not r.get("mensaje")]
-        if others:
+        if records and records[folder.casefold()] > 1:
             return f"El identificador «{folder}» está repetido en la exportación: renombra una de las carpetas."
         used = con.execute("""SELECT 1 FROM procedimientos WHERE sala=? AND lower(carpeta)=lower(?)
                               AND estado NOT IN ('duplicado','resuelto')""", (room, folder)).fetchone()
@@ -782,19 +815,34 @@ class Rooms:
                 targets.append((case_id,target,self._incoming_path(root,case_id)))
             db = database_path(root)
             if db.is_file():
-                with sqlite3.connect(db) as results:
-                    results.execute("PRAGMA foreign_keys=ON")
-                    if results.execute("SELECT 1 FROM sqlite_master WHERE name='casos'").fetchone():
-                        for case_id,_,_ in targets:
-                            results.execute("DELETE FROM casos WHERE caso_id=?", (folders[case_id],))
-            for _,target,retained in targets:
-                if target.exists():
-                    shutil.rmtree(target)
-                retained.unlink(missing_ok=True)
-            for case_id in ids:
-                con.execute("DELETE FROM eventos WHERE procedimiento=?", (case_id,))
-                con.execute("DELETE FROM intentos WHERE procedimiento=?", (case_id,))
-                con.execute("DELETE FROM procedimientos WHERE id=? AND sala=?", (case_id,identifier))
+                con.execute("ATTACH DATABASE ? AS resultados", (str(db),))
+            moved = []
+            trash = room_area(root) / (".retirada-" + uuid4().hex)
+            trash.mkdir()
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                indexed = db.is_file() and con.execute("SELECT 1 FROM resultados.sqlite_master WHERE name='casos'").fetchone()
+                for case_id, target, retained in targets:
+                    for original in (target, retained):
+                        if original.exists():
+                            staged = trash / (case_id + (".dcm" if original == retained else ""))
+                            original.rename(staged)
+                            moved.append((original, staged))
+                    if indexed:
+                        con.execute("DELETE FROM resultados.casos WHERE caso_id=?", (folders[case_id],))
+                    con.execute("DELETE FROM eventos WHERE procedimiento=?", (case_id,))
+                    con.execute("DELETE FROM intentos WHERE procedimiento=?", (case_id,))
+                    con.execute("DELETE FROM procedimientos WHERE id=? AND sala=?", (case_id,identifier))
+                con.commit()
+            except Exception:
+                con.rollback()
+                for original, staged in reversed(moved):
+                    staged.rename(original)
+                raise
+            try:
+                shutil.rmtree(trash)
+            except OSError:
+                LOG.warning("Quedan archivos pendientes de limpiar en %s", trash)
         return {"eliminados":len(ids)}
 
     def retry(self, root, identifier, case_id):
@@ -845,6 +893,11 @@ class Rooms:
             marker = casos.read_object(casos.case_file(target, MARKER))
             if marker.get("procedimiento") != item["id"]:
                 raise JobConflict("Ya existe una carpeta con el identificador de este procedimiento.")
+            profile = room_area(root) / item["version"] / "equipo.json"
+            if (marker.get("version") != item["version"] or profile.resolve() != profile
+                    or file_hash(profile) != item["perfil_sha256"]
+                    or file_hash(casos.case_file(target, "rdsr.dcm")) != item["sha256"]):
+                raise ValueError("El perfil o RDSR ha cambiado desde la importación. Revisa las entradas.")
             return target
         home = room_area(root)
         source = home / item["version"] / "equipo.json"

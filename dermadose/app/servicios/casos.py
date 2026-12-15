@@ -40,6 +40,8 @@ def working_root(folder):
 
 
 def resolve_case(root, case_id):
+    if case_id and case_id.startswith("sala:"):
+        root, case_id = rooms_root(), case_id[5:]
     root = Path(root).resolve()
     if not case_id or case_id.startswith((".", "_")) or "/" in case_id or "\\" in case_id or case_id in RESERVED:
         raise PermissionError("Identificador de caso no permitido.")

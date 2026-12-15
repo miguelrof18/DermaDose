@@ -46,7 +46,7 @@ def _huellas(fila: dict) -> set:
     huellas = set()
     if fila.get("rdsr_sha256"):
         huellas.add(("rdsr", fila["rdsr_sha256"]))
-    if fila.get("fecha_procedimiento") and fila.get("hora_inicio") and fila.get("ka_r_gy") is not None:
+    if not huellas and fila.get("fecha_procedimiento") and fila.get("hora_inicio") and fila.get("ka_r_gy") is not None:
         huellas.add(("datos", fila["fecha_procedimiento"], str(fila["hora_inicio"])[:8], fila.get("n_eventos"),
                      round(float(fila["ka_r_gy"]), 5), None if fila.get("pka_gy_cm2") is None
                      else round(float(fila["pka_gy_cm2"]), 4)))
@@ -111,6 +111,16 @@ def procedimientos(base, clave: str, dias: int | None = None, hasta: str | None 
         "area_2gy_cm2, area_5gy_cm2, dosis_media_gy, psd_ic95_inf_gy, psd_ic95_sup_gy, rdsr_sha256, calculado "
         "FROM casos WHERE paciente_clave = ? "
         "ORDER BY fecha_procedimiento, hora_inicio", (clave,))
+    # Mantener las dos versiones identificables dentro del acumulado.
+    seen = set()
+    for f in filas:
+        if f["caso_id"] in seen:
+            f["caso_id"] = "otra:" + f["caso_id"]
+        seen.add(f["caso_id"])
+    if hasta and preferir:
+        hora = next((f["hora_inicio"] for f in filas if f["caso_id"] == preferir), None)
+        if hora:
+            filas = [f for f in filas if f["fecha_procedimiento"] != hasta or (f["hora_inicio"] or "") <= hora]
     filas = _sin_repetidos(filas, preferir)
     if dias is None and hasta is None:
         return filas
@@ -118,7 +128,7 @@ def procedimientos(base, clave: str, dias: int | None = None, hasta: str | None 
     if not filas:
         return []
     fin = date.fromisoformat(hasta) if hasta else max(date.fromisoformat(f["fecha_procedimiento"]) for f in filas)
-    inicio = fin - timedelta(days=dias) if dias else date.min
+    inicio = fin - timedelta(days=dias-1) if dias else date.min
     return [f for f in filas if inicio <= date.fromisoformat(f["fecha_procedimiento"]) <= fin]
 
 
@@ -140,7 +150,8 @@ def acumular(base, clave: str, dias: int | None = None, hasta: str | None = None
         dosis = np.asarray(mapa["dose_gy"], dtype=float).ravel()
         clave_malla = caso["malla_sha256"] or f"sin-malla-{caso['caso_id']}"
         grupo = grupos.get(clave_malla)
-        if grupo is not None and grupo["dosis"].shape != dosis.shape:
+        if grupo is not None and (grupo["dosis"].shape != dosis.shape or
+                any(not np.array_equal(grupo["mapa"][k], mapa[k]) for k in ("faces","vertices_mm","patient_points_mm"))):
             clave_malla = f"{clave_malla}-{caso['caso_id']}"
             grupo = None
         if grupo is None:

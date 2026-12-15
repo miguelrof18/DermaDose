@@ -1,3 +1,4 @@
+from dermadose.app.servicios.casos import rooms_root
 """Consultas por identidad en el listado general y antes de paginar una sala."""
 import json
 
@@ -26,13 +27,13 @@ def test_patient_lookup(app, tmp_path):
     for query in [patient, key.upper(), " " + patient + " "]:
         cases = api(app, "POST", "/api/casos/buscar", {"buscar": query})
         assert [c["id"] for c in cases if c["coincidencia_paciente"]] == ["uno"]
-        room = api(app, "POST", route + "?estado=pendiente", {"buscar": query})
+        room = api(app, "POST", route + "?estado=importado", {"buscar": query})
         assert room["total_filtrado"] == 1
         assert room["procedimientos"][0]["descripcion"] == "uno"
         assert patient not in json.dumps([cases, room]) and key not in json.dumps([cases, room])
     assert not api(app, "POST", route + "?desde=2026-12-01", {"buscar": patient})["total_filtrado"]
     assert not api(app, "POST", route, {"buscar": "00123-A"})["total_filtrado"]
-    with app.rooms.connect(root) as con:
+    with app.rooms.connect(rooms_root()) as con:
         con.execute("DROP TABLE claves_busqueda")
     assert api(app, "POST", route, {"buscar": key})["total_filtrado"] == 1
     assert api(app, "POST", route, {"buscar": "UNo"})["total_filtrado"] == 1
@@ -47,7 +48,7 @@ def test_filter_before_pagination(app, tmp_path):
     identified(incoming / "first.dcm", "P-00089", "Primer caso")
     preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
     api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
-    with app.rooms.connect(root) as con:
+    with app.rooms.connect(rooms_root()) as con:
         con.executemany("""INSERT INTO procedimientos
             (id, sala, estado, mensaje, ruta, fecha, descripcion, n_eventos)
             VALUES (?, ?, 'revisar', '', '', '2026-12-01', 'Otro', 0)""",

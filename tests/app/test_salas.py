@@ -1,3 +1,4 @@
+from dermadose.app.servicios.casos import rooms_root
 import json
 from pathlib import Path
 import sys
@@ -126,7 +127,7 @@ def test_rooms_import_version_errors_and_restart(app, tmp_path):
         args = command(case, case / "resultados")
         config_paths.append(Path(args[args.index("--config") + 1]))
     assert len(set(config_paths)) == 1
-    assert config_paths[0].is_file() and config_paths[0].is_relative_to(root / "_salas")
+    assert config_paths[0].is_file() and config_paths[0].is_relative_to(rooms_root() / "_salas")
 
     assert api(app, "GET", "/api/casos") == []
     failed = next(row for row in detail["procedimientos"] if row["estado"] == "error")
@@ -137,11 +138,11 @@ def test_rooms_import_version_errors_and_restart(app, tmp_path):
     assert duplicate["recuentos"] == {"duplicado": 3, "revisar": 2}
     api(app, "POST", route + "/importar", {"token": duplicate["token"]}, 202)
     assert api(app, "GET", route)["recuentos"]["revisar"] == 2
-    assert api(app, "DELETE", route)["archivada"]
+    assert api(app, "DELETE", route, {})["archivada"]
     assert api(app, "GET", route)["archivada"]
     assert api(app, "POST", route + "/reactivar", {}) == {}
     assert not api(app, "GET", route)["archivada"]
-    assert len(list(root.glob("sala-*"))) == 3
+    assert len(list(rooms_root().glob("*/*/rdsr.dcm"))) == 3
 
 
 def test_overlapping_reports_and_missing_identity(app, tmp_path):
@@ -155,11 +156,11 @@ def test_overlapping_reports_and_missing_identity(app, tmp_path):
     assert preview["recuentos"] == {"revisar": 2, "pendiente": 1}
     api(app, "POST", route + "/pausar", {})
     api(app, "POST", route + "/importar", {"token": preview["token"], "calcular": True}, 202)
-    api(app, "DELETE", route, status=409)
+    api(app, "DELETE", route, {}, status=409)
     api(app, "POST", route + "/cancelar-pendientes", {})
-    assert api(app, "DELETE", route)["archivada"]
+    assert api(app, "DELETE", route, {})["archivada"]
     empty = "/api/salas/" + setup_room(app, "Arritmias 1")
-    assert api(app, "DELETE", empty) == {"archivada": False}
+    assert api(app, "DELETE", empty, {}) == {"archivada": False}
     api(app, "GET", empty, status=404)
 
 def test_import_without_running_calculate_only_new_and_remove(app, tmp_path):
@@ -179,11 +180,8 @@ def test_import_without_running_calculate_only_new_and_remove(app, tmp_path):
     api(app, "POST", route + "/eliminar-procedimientos", {"ids": [case_id]}, 409)
     api(app, "POST", route + "/" + case_id + "/cancelar", {})
     assert api(app, "POST", route + "/calcular-todos", {}, 202)["encolados"] == 0
-    target = root / ("sala-" + case_id)
-    target.mkdir()
-    (target / "_dermadose_sala.json").write_text(json.dumps({"sala": identifier, "procedimiento": case_id}))
-    (target / "informe.pdf").write_bytes(b"synthetic report")
-    retained = root / "_salas" / "entradas" / (case_id + ".dcm")
+    target = rooms_root() / "Hemodinámica 1" / "nuevo"
+    retained = target / "rdsr.dcm"
     assert retained.is_file()
     assert api(app, "POST", route + "/eliminar-procedimientos", {"ids": [case_id]})["eliminados"] == 1
     assert not target.exists()
@@ -213,7 +211,7 @@ def test_identificador_es_la_carpeta_de_la_exportacion(tmp_path):
     export = tmp_path / "PACS"
     assert case_folder_name(export, export / "PROC_0457" / "rdsr.dcm") == "PROC_0457"
     assert case_folder_name(export, export / "IM0001.dcm") == "IM0001"          # suelto en la raíz: el archivo
-    assert case_folder_name(export, export / "a:b?" / "x.dcm") == "a_b_"
+    assert case_folder_name(export, export / "a*b?" / "x.dcm") == "a_b_"
     assert case_folder_name(export, export / "CON" / "x.dcm") == "proc_CON"
     assert case_folder_name(export, export / "_oculta" / "x.dcm") == "proc_oculta"
     assert folder_of({"id": "ab" * 16, "carpeta": None}) == "sala-" + "ab" * 16      # importados antes
@@ -224,11 +222,11 @@ def test_procedimientos_de_sala_en_su_carpeta(tmp_path):
     """Los procedimientos de una sala viven en salas/<sala>/<identificador> y se encuentran por su identificador."""
     from dermadose.app.servicios import casos
     from dermadose.app.servicios.salas import room_dir
-    root = tmp_path.resolve()
-    (root / "_salas").mkdir()
+    root = rooms_root()
+    (rooms_root() / "_salas").mkdir()
     case = room_dir(root, "Hemodinámica 1") / "PROC_0457"
     case.mkdir(parents=True)
-    assert case.parent.name == "Hemodinámica 1" and case.parent.parent.name == "salas"
+    assert case.parent.name == "Hemodinámica 1" and case.parent.parent == root
     assert casos.resolve_case(root, "PROC_0457") == case
     assert casos.working_root(case) == root
     (root / "suelto").mkdir()

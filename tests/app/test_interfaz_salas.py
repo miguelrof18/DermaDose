@@ -38,8 +38,6 @@ def test_room_import_shows_success_and_failure(app, tmp_path):
             page.route("**/api/sistema/seleccionar-carpeta",
                        lambda route: route.fulfill(json={"ruta": str(incoming)}))
             page.get_by_role("button", name="Seleccionar carpeta en Windows", exact=True).click()
-            pw.expect(page.locator("#case-dialog [role=status]")).to_contain_text("1 listos · 1 para revisar")
-            page.get_by_role("button", name="Importar procedimientos", exact=True).click()
             page.get_by_role("button", name="Calcular todos", exact=True).click()
             pw.expect(page.get_by_role("row", name="Procedimiento válido", exact=False)).to_contain_text("Calculado")
             pw.expect(page.get_by_role("row", name="fallo.dcm", exact=False)).to_contain_text("Para revisar")
