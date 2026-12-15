@@ -338,7 +338,9 @@ def related_count(root, case_id):
         row = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
         if row is None or not row[0]:
             return 0
-        return con.execute("SELECT COUNT(*) FROM casos WHERE paciente_clave = ?", (row[0],)).fetchone()[0]
+    # Un mismo procedimiento calculado en varias carpetas o salas cuenta una vez.
+    from dermadose.acumulado import procedimientos
+    return len(procedimientos(database_path(root), row[0], preferir=case_id))
 
 
 def accumulation_options(root, case_id, data):
@@ -355,13 +357,22 @@ def accumulation_options(root, case_id, data):
         if row is None or not row[0]:
             raise ValueError("El caso no tiene una clave de paciente para agrupar procedimientos.")
         cases = con.execute("SELECT caso_id, carpeta FROM casos WHERE paciente_clave = ?", (row[0],)).fetchall()
-    # La orden existente lee las rutas de la base: comprobarlas antes de ejecutarla.
+    # La orden existente lee las rutas de la base: comprobarlas antes de ejecutarla. Un procedimiento
+    # registrado cuya carpeta o resultados ya no existen (borrado, movido) no impide el acumulado:
+    # el motor lo omite y el resumen lo nombra.
+    available = 0
     for case in cases:
-        folder = resolve_case(root, case["caso_id"])
-        if not case["carpeta"] or Path(case["carpeta"]) != folder:
+        try:
+            folder = resolve_case(root, case["caso_id"])
+            result = results_folder(root, case["caso_id"])
+            contained_file(result, result / "mapa_dosis.npz")
+        except FileNotFoundError:
+            continue
+        if not case["carpeta"] or Path(case["carpeta"]).resolve() != folder:
             raise PermissionError("Los procedimientos del acumulado deben pertenecer a la carpeta de casos.")
-        result = results_folder(root, case["caso_id"])
-        contained_file(result, result / "mapa_dosis.npz")
+        available += 1
+    if available == 0:
+        raise FileNotFoundError("Ningún procedimiento de este paciente tiene resultados calculados.")
     return ["--dias", str(days)] if days is not None else []
 
 
