@@ -380,7 +380,7 @@ function renderRoom(container, room) {
   updateSelected();
 
   let drag;
-  const table = roomTable(["Identificador", "Seleccionar", "Fecha", "Procedimiento", "Estado", "Acciones"], room.procedimientos.map(item => {
+  const table = roomTable(["Seleccionar", "Identificador", "Fecha", "Procedimiento", "Estado", "Acciones"], room.procedimientos.map(item => {
     const actions = document.createElement("div");
     if (!room.archivada && item.estado === "importado" && item.intento === 0) {
       actions.append(roomButton("Calcular", async () => {
@@ -436,7 +436,7 @@ function renderRoom(container, room) {
     const identifier = document.createElement("code");
     identifier.textContent = item.carpeta || "sala-" + item.id;
     identifier.title = "Carpeta del caso";
-    return [identifier, select, roomDate(item.fecha), description, progress, actions];
+    return [select, identifier, roomDate(item.fecha), description, progress, actions];
   }));
   table.onpointerup = table.onpointercancel = () => { drag = undefined; };
   table.onpointerleave = () => { drag = undefined; };
