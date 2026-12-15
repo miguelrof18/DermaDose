@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: los procedimientos importados se guardan en `salas/<nombre de la sala>/<identificador>` dentro de la carpeta de trabajo, en lugar de en su raíz. La base, la dosis acumulada, los informes, el visor y la reconstrucción de la base los encuentran ahí; los ya importados siguen donde estaban.
 - Salas: el identificador de cada procedimiento importado es el nombre de su carpeta en la exportación del PACS (o del archivo, si el RDSR está suelto en la raíz), y es también el nombre de la carpeta del caso. Si ese identificador ya existe (en la exportación, en otro procedimiento o como carpeta), el procedimiento queda «para revisar» con un aviso y no se importa. Los procedimientos importados antes conservan su carpeta `sala-<id>`.
 - Dosis acumulada: se mantiene la agrupación por PatientID (clave seudónima `paciente_clave`), el identificador único del paciente en el hospital.
 - Aplicación, entrega 5: visor de fase 1 incrustado con recálculo de posiciones por la cola de trabajos, informes de posición y comparación respecto al original, sin alterar los resultados originales ni registrar variantes en la base.

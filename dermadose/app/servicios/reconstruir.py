@@ -12,8 +12,12 @@ def rebuild(root, target):
     with closing(_conectar(target)):
         pass
     count = 0
-    for case in sorted(root.iterdir()):
-        if not case.is_dir() or case.is_symlink() or case.name.startswith((".", "_")):
+    from .casos import SALAS_DIR
+    rooms = root / SALAS_DIR
+    room_cases = [c for d in sorted(rooms.iterdir()) if d.is_dir() and not d.is_symlink() for c in sorted(d.iterdir())] \
+        if rooms.is_dir() and not rooms.is_symlink() else []
+    for case in [*sorted(root.iterdir()), *room_cases]:
+        if not case.is_dir() or case.is_symlink() or case.name.startswith((".", "_")) or case == rooms:
             continue
         candidate = case / "resultados" / "mapa_dosis.npz"
         if not candidate.is_file():

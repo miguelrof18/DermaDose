@@ -218,3 +218,19 @@ def test_identificador_es_la_carpeta_de_la_exportacion(tmp_path):
     assert case_folder_name(export, export / "_oculta" / "x.dcm") == "proc_oculta"
     assert folder_of({"id": "ab" * 16, "carpeta": None}) == "sala-" + "ab" * 16      # importados antes
     assert folder_of({"id": "ab" * 16, "carpeta": "PROC_1"}) == "PROC_1"
+
+
+def test_procedimientos_de_sala_en_su_carpeta(tmp_path):
+    """Los procedimientos de una sala viven en salas/<sala>/<identificador> y se encuentran por su identificador."""
+    from dermadose.app.servicios import casos
+    from dermadose.app.servicios.salas import room_dir
+    root = tmp_path.resolve()
+    (root / "_salas").mkdir()
+    case = room_dir(root, "Hemodinámica 1") / "PROC_0457"
+    case.mkdir(parents=True)
+    assert case.parent.name == "Hemodinámica 1" and case.parent.parent.name == "salas"
+    assert casos.resolve_case(root, "PROC_0457") == case
+    assert casos.working_root(case) == root
+    (root / "suelto").mkdir()
+    assert casos.working_root(root / "suelto") == root and casos.resolve_case(root, "suelto") == root / "suelto"
+    assert room_dir(root, 'Sala: "A"').name == "Sala_ _A_"

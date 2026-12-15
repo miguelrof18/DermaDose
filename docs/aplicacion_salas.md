@@ -11,7 +11,7 @@
 
 ## Funcionamiento y comprobación
 
-Las salas son propias de la carpeta de trabajo seleccionada. DermaDose copia los RDSR aceptados al importar y materializa sus carpetas de cálculo al iniciar cada trabajo. El original del PACS permanece en su sitio. Los procedimientos de sala no aparecen en la lista de Casos. Al terminar sí aparecen en Resultados, donde se pueden abrir sus informes y mapas.
+Las salas son propias de la carpeta de trabajo seleccionada. DermaDose copia los RDSR aceptados al importar y materializa sus carpetas de cálculo al iniciar cada trabajo. Cada procedimiento se guarda en `salas/<nombre de la sala>/<identificador>` dentro de la carpeta de trabajo; el identificador es el nombre de su carpeta en la exportación del PACS y debe ser único en toda la carpeta de trabajo. Los procedimientos importados antes de esta organización conservan su carpeta `sala-<id>` en la raíz. El original del PACS permanece en su sitio. Los procedimientos de sala no aparecen en la lista de Casos. Al terminar sí aparecen en Resultados, donde se pueden abrir sus informes y mapas.
 
 El registro de salas, versiones, incidencias y cola reside en la carpeta interna `_salas` de la carpeta de trabajo. Tras reiniciar, los pendientes de la carpeta activa se recuperan y los cálculos interrumpidos se pueden reintentar. Los resultados válidos se publican mediante el mecanismo de trabajos existente. Conviene respaldar la carpeta de trabajo completa para conservar las referencias.
 

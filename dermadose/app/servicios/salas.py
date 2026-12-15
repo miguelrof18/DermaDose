@@ -79,6 +79,23 @@ def case_folder_name(export_root, rdsr_path):
     return name
 
 
+def room_dir(root, room_name):
+    """Carpeta de una sala dentro de la carpeta de trabajo: salas/<nombre de la sala>."""
+    name = _INVALIDOS.sub("_", str(room_name or "")).strip(" .")[:80] or "sala"
+    if name.casefold() in _RESERVADOS:
+        name = "sala_" + name
+    return Path(root) / casos.SALAS_DIR / name
+
+
+def case_location(root, item, room_name):
+    """Dónde está (o irá) la carpeta de un procedimiento: la existente si ya se materializó (también las
+    antiguas sala-<id> en la raíz), si no salas/<sala>/<identificador>."""
+    try:
+        return casos.resolve_case(root, folder_of(item))
+    except FileNotFoundError:
+        return room_dir(root, room_name) / folder_of(item)
+
+
 def folder_of(item):
     """Carpeta del caso de un procedimiento: su identificador, o sala-<id> si se importó antes de usarlo."""
     return item.get("carpeta") or ("sala-" + item["id"])
@@ -486,7 +503,11 @@ class Rooms:
             return f"El identificador «{folder}» está repetido en la exportación: renombra una de las carpetas."
         used = con.execute("SELECT 1 FROM procedimientos WHERE lower(carpeta)=lower(?) AND estado NOT IN ('duplicado','resuelto')",
                            (folder,)).fetchone()
-        if used or (Path(root) / folder).exists():
+        try:
+            exists = casos.resolve_case(root, folder).is_dir()
+        except (FileNotFoundError, PermissionError):
+            exists = (Path(root) / folder).exists()
+        if used or exists:
             return f"Ya existe un procedimiento con el identificador «{folder}»: renómbralo en la exportación."
         return ""
 
@@ -598,13 +619,14 @@ class Rooms:
                 if row[0] in {"calculando", "pendiente"}:
                     raise JobConflict("Cancela los procedimientos en cola o en cálculo antes de eliminarlos.")
                 folders[case_id] = folder_of({"id": case_id, "carpeta": row[1]})
+            room_name = self.room(con, identifier)["nombre"]
             from .resultados import database_path
             root = Path(root).resolve()
             targets = []
             for case_id in ids:
                 if len(case_id) != 32 or any(c not in "0123456789abcdef" for c in case_id):
                     raise ValueError("Identificador de procedimiento inválido.")
-                target = root / folders[case_id]
+                target = case_location(root, {"id": case_id, "carpeta": folders[case_id]}, room_name)
                 if target.resolve() != target or target.is_symlink() or (os.name == "nt" and bool(target.stat(follow_symlinks=False).st_file_attributes & 1024) if target.exists() else False):
                     raise PermissionError("La carpeta del procedimiento no es segura.")
                 if target.exists():
@@ -672,7 +694,7 @@ class Rooms:
         return None
 
     def _materialize(self, root, item):
-        target = root / folder_of(item)
+        target = case_location(root, item, item.get("nombre"))
         if target.resolve() != target or target.is_symlink():
             raise PermissionError("La carpeta del procedimiento no es segura.")
         if target.exists():
@@ -695,6 +717,7 @@ class Rooms:
             casos.write_object(stage / MARKER, {"sala": item["sala"], "procedimiento": item["id"], "version": item["version"]})
             casos.write_object(stage / "_dermadose_app.json", json.loads(item["opciones"]))
             casos.write_object(stage / "datos_informe.json", {"sala": item["nombre"]})
+            target.parent.mkdir(parents=True, exist_ok=True)
             stage.rename(target)
         try:
             retained.unlink(missing_ok=True)
