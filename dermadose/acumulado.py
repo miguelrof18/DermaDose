@@ -79,20 +79,38 @@ def _sin_repetidos(filas: list[dict], preferir: str | None = None) -> list[dict]
     return salida
 
 
-def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str | None = None,
+def _bases(base) -> list[Path]:
+    """Una base o varias (la de la carpeta de casos y la de las salas): se consultan juntas."""
+    vistas, salida = set(), []
+    for b in (base if isinstance(base, (list, tuple)) else [base]):
+        if b and Path(b).is_file() and Path(b).resolve() not in vistas:
+            vistas.add(Path(b).resolve()); salida.append(Path(b))
+    return salida
+
+
+def _consulta(base, sql: str, args: tuple) -> list[dict]:
+    filas = []
+    for b in _bases(base):
+        con = sqlite3.connect(b)
+        con.row_factory = sqlite3.Row
+        try:
+            filas += [dict(f) for f in con.execute(sql, args)]
+        finally:
+            con.close()
+    return filas
+
+
+def procedimientos(base, clave: str, dias: int | None = None, hasta: str | None = None,
                    preferir: str | None = None) -> list[dict]:
     """Procedimientos del paciente hasta ``hasta`` (todo su histórico; con ``dias``, solo esa ventana), por fecha,
     cada uno una sola vez aunque esté calculado en varias carpetas o salas."""
-    con = sqlite3.connect(base)
-    con.row_factory = sqlite3.Row
-    filas = [dict(f) for f in con.execute(
+    filas = _consulta(base,
         "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie, "
         "sala, ka_r_gy, pka_gy_cm2, escopia_min, n_eventos, psd_1cm2_gy, area_3gy_cm2, "
         "region, fabricante, modelo, n_series, n_imagenes, psd_localizacion, area_irradiada_cm2, "
         "area_2gy_cm2, area_5gy_cm2, dosis_media_gy, psd_ic95_inf_gy, psd_ic95_sup_gy, rdsr_sha256, calculado "
         "FROM casos WHERE paciente_clave = ? "
-        "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
-    con.close()
+        "ORDER BY fecha_procedimiento, hora_inicio", (clave,))
     filas = _sin_repetidos(filas, preferir)
     if dias is None and hasta is None:
         return filas
@@ -104,7 +122,7 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
     return [f for f in filas if inicio <= date.fromisoformat(f["fecha_procedimiento"]) <= fin]
 
 
-def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None = None, salida: Path | None = None,
+def acumular(base, clave: str, dias: int | None = None, hasta: str | None = None, salida: Path | None = None,
              *, generar_figura: bool = False, preferir: str | None = None) -> dict:
     """Suma los mapas de los procedimientos del paciente en la ventana y escribe el resultado."""
     from dermadose.salida.archivos import cargar_mapa
@@ -183,7 +201,7 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
     if omitidos:
         resultado["nota"] += (" No se incluyen " + ", ".join(c["caso_id"] for c in omitidos) +
                               ": están registrados en la base pero sus resultados ya no están en su carpeta.")
-    salida = Path(salida) if salida else Path(base).resolve().parent/"acumulados"/f"{clave}_{resultado['hasta']}"
+    salida = Path(salida) if salida else _bases(base)[0].resolve().parent/"acumulados"/f"{clave}_{resultado['hasta']}"
     salida.mkdir(parents=True, exist_ok=True)
     (salida/"acumulado.json").write_text(json.dumps(resultado, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     grupo = grupos[principal["malla_sha256"]]
@@ -216,10 +234,9 @@ def _figura(ruta: Path, grupo: dict, resultado: dict) -> None:
                        np.asarray(mapa["normals"]), ct_lps=True, palette=paleta, title=titulo)
 
 
-def clave_de_caso(base: Path, caso_id: str) -> str:
-    con = sqlite3.connect(base)
-    fila = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()
-    con.close()
+def clave_de_caso(base, caso_id: str) -> str:
+    filas = _consulta(base, "SELECT paciente_clave FROM casos WHERE caso_id = ?", (caso_id,))
+    fila = (filas[0]["paciente_clave"],) if filas else None
     if not fila:
         raise ValueError(f"El caso {caso_id} no está en la base.")
     if not fila[0]:
@@ -228,15 +245,14 @@ def clave_de_caso(base: Path, caso_id: str) -> str:
     return fila[0]
 
 
-def resumen_para_caso(base: Path, caso_id: str, dias: int | None = None) -> dict | None:
+def resumen_para_caso(base, caso_id: str, dias: int | None = None) -> dict | None:
     """Acumulado de todo el histórico del paciente hasta este caso, si tiene procedimientos previos; si no, None."""
     try:
         clave = clave_de_caso(base, caso_id)
     except ValueError:
         return None
-    con = sqlite3.connect(base)
-    fecha = con.execute("SELECT fecha_procedimiento FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()[0]
-    con.close()
+    filas = _consulta(base, "SELECT fecha_procedimiento FROM casos WHERE caso_id = ?", (caso_id,))
+    fecha = filas[0]["fecha_procedimiento"] if filas else None
     if not fecha or len(procedimientos(base, clave, dias, fecha, caso_id)) < 2:
         return None
     resultado = acumular(base, clave, dias, fecha, preferir=caso_id)
@@ -246,7 +262,8 @@ def resumen_para_caso(base: Path, caso_id: str, dias: int | None = None) -> dict
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Dosis en piel acumulada de un paciente en varios procedimientos.")
-    parser.add_argument("--base", type=Path, required=True, help="Base SQLite de DermaDose (dermadose.sqlite)")
+    parser.add_argument("--base", type=Path, required=True, action="append",
+                        help="Base SQLite de DermaDose (dermadose.sqlite); se puede repetir para juntar varias")
     grupo = parser.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--caso", help="Identificador de un caso del paciente (nombre de su carpeta)")
     grupo.add_argument("--paciente-id", help="Identificador del paciente (PatientID del RDSR o «paciente» de datos_informe.json)")

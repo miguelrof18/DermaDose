@@ -10,3 +10,5 @@ resultados/
 *.nii.gz
 *.nrrd
 *.mha
+# Carpeta fija de las salas de la aplicación (datos locales)
+/salas/

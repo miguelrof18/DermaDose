@@ -12,15 +12,28 @@ from dermadose.salida.archivos import AUDITORIA
 from . import busqueda
 
 
-# Los procedimientos importados desde una sala viven en CARPETA_DE_TRABAJO/salas/<sala>/<identificador>.
+# Las salas tienen una carpeta fija, junto al programa: DermaDose/salas/<sala>/<identificador>, con su
+# registro (_salas) y su base (dermadose.sqlite). No depende de la carpeta de casos abierta.
+# (Antes de esto, los procedimientos de sala iban a CARPETA_DE_TRABAJO/salas/<sala>/: se siguen encontrando.)
 SALAS_DIR = "salas"
 RESERVED = {"resultados", "acumulados", SALAS_DIR}
 
 
+def rooms_root():
+    """Carpeta fija de las salas (DERMADOSE_SALAS la cambia, para pruebas o instalaciones especiales)."""
+    import os
+    fixed = os.environ.get("DERMADOSE_SALAS")
+    path = Path(fixed) if fixed else Path(__file__).resolve().parents[3] / SALAS_DIR
+    path.mkdir(parents=True, exist_ok=True)
+    return path.resolve()
+
+
 def working_root(folder):
-    """Carpeta de trabajo de un caso: la que lo contiene, o la de arriba de salas/<sala>/ si es de una sala."""
+    """Carpeta de trabajo de un caso: la que lo contiene; para un procedimiento de sala, la carpeta de salas."""
     folder = Path(folder).resolve()
     room_dir = folder.parent
+    if room_dir.parent == rooms_root():
+        return room_dir.parent
     if room_dir.parent.name == SALAS_DIR and (room_dir.parent.parent / "_salas").is_dir():
         return room_dir.parent.parent
     return room_dir
@@ -31,16 +44,20 @@ def resolve_case(root, case_id):
     if not case_id or case_id.startswith((".", "_")) or "/" in case_id or "\\" in case_id or case_id in RESERVED:
         raise PermissionError("Identificador de caso no permitido.")
     folder = root / case_id
+    fixed = rooms_root()
     if not folder.is_dir():
-        rooms = root / SALAS_DIR
-        found = [d / case_id for d in rooms.iterdir() if d.is_dir() and not d.is_symlink() and (d / case_id).is_dir()] \
-            if rooms.is_dir() and not rooms.is_symlink() else []
+        found = []
+        for rooms in (root / SALAS_DIR, fixed):     # salas antiguas de la carpeta de trabajo y la carpeta fija
+            if rooms.is_dir() and not rooms.is_symlink():
+                found += [d / case_id for d in rooms.iterdir()
+                          if d.is_dir() and not d.is_symlink() and not d.name.startswith(("_", ".")) and (d / case_id).is_dir()]
         if len(found) > 1:
             raise PermissionError(f"El identificador {case_id} está repetido en varias salas.")
         if found:
             folder = found[0]
-    parent_ok = folder.resolve().parent == root or (
-        folder.resolve().parent.parent == root / SALAS_DIR and folder.resolve().parent.parent.parent == root)
+    parent = folder.resolve().parent
+    parent_ok = parent == root or parent.parent == fixed or (
+        parent.parent == root / SALAS_DIR and parent.parent.parent == root)
     if not parent_ok or folder.is_symlink():
         raise PermissionError("El caso debe estar dentro de la carpeta de casos.")
     if not folder.is_dir():

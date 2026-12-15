@@ -47,10 +47,8 @@ class AppServer(ThreadingHTTPServer):
             self.overrides["paralelo"] = parallel
         super().__init__(("127.0.0.1", port), Handler)
         self.rooms = salas.Rooms(self)
-        root = self.effective_preferences()["carpeta_casos"]
         try:
-            if root and (salas.room_area(root) / "salas.sqlite").is_file():
-                self.rooms.activate(root)
+            self.rooms.activate(casos.rooms_root())      # carpeta fija de salas, siempre activa
         except JobConflict:
             self.rooms_busy = True
         except (OSError, sqlite3.Error):
@@ -71,9 +69,6 @@ class AppServer(ThreadingHTTPServer):
         with self.lock:
             data = self.preferences.update(changes)
             self.overrides = {key: value for key, value in self.overrides.items() if key not in changes}
-            root = data.get("carpeta_casos")
-            if "carpeta_casos" in changes and root and (salas.room_area(root) / "salas.sqlite").is_file():
-                self.rooms.activate(root)
             return {**data, **self.overrides}
 
 
@@ -324,9 +319,8 @@ class Handler(BaseHTTPRequestHandler):
                 root = resultados.database_path(preferences["carpeta_casos"]).parent
                 return self.send_json({"trabajo": self.server.jobs.add(root, preferences["paralelo"], kind="reconstruir_base")}, 202)
             if segments[:2] == ["api", "salas"]:
-                root = self.server.effective_preferences()["carpeta_casos"]
-                if root is None:
-                    raise ValueError("Selecciona primero una carpeta de trabajo.")
+                # Las salas no dependen de la carpeta de casos: viven en la carpeta fija DermaDose/salas.
+                root = casos.rooms_root()
                 rooms = self.server.rooms
                 rooms.activate(root)
                 if len(segments) == 2:

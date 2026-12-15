@@ -95,20 +95,52 @@ def database_path(root):
     return path
 
 
-@contextmanager
-def connection(root):
-    db = database_path(root)
-    if not db.is_file():
-        yield None
-        return
+def databases(root):
+    """Bases que se consultan juntas: la de la carpeta de casos abierta y la de la carpeta fija de salas."""
+    from .casos import rooms_root
+    found = []
+    for db in (database_path(root), rooms_root() / NOMBRE_BASE):
+        if db.is_file() and db not in found:
+            found.append(db)
+    return found
+
+
+def _migrated(db):
     uri = db.as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as probe:
         columns = {row[1] for row in probe.execute("PRAGMA table_info(casos)")}
     if not set(COLUMNS).issubset(columns) or "paciente_clave" not in columns:
         with closing(_conectar(db)):
             pass
-    with closing(sqlite3.connect(uri, uri=True)) as con:
+    return uri
+
+
+@contextmanager
+def connection(root):
+    found = databases(root)
+    if not found:
+        yield None
+        return
+    uris = [_migrated(db) for db in found]
+    if len(uris) == 1:
+        with closing(sqlite3.connect(uris[0], uri=True)) as con:
+            con.row_factory = sqlite3.Row
+            yield con
+        return
+    # Varias bases: vistas temporales casos/eventos/hda con la unión de todas (solo lectura). Las vistas
+    # temporales tienen prioridad sobre las tablas, así que las consultas no cambian.
+    with closing(sqlite3.connect("file::memory:", uri=True)) as con:
         con.row_factory = sqlite3.Row
+        for i, uri in enumerate(uris):
+            con.execute(f"ATTACH DATABASE ? AS b{i}", (uri,))
+        for table in ("casos", "eventos", "hda"):
+            columns = None
+            for i in range(len(uris)):
+                cols = [r[1] for r in con.execute(f"PRAGMA b{i}.table_info({table})")]
+                columns = cols if columns is None else [c for c in columns if c in cols]
+            listed = ", ".join(columns)
+            union = " UNION ALL ".join(f"SELECT {listed} FROM b{i}.{table}" for i in range(len(uris)))
+            con.execute(f"CREATE TEMP VIEW {table} AS {union}")
         yield con
 
 
@@ -340,7 +372,7 @@ def related_count(root, case_id):
             return 0
     # Un mismo procedimiento calculado en varias carpetas o salas cuenta una vez.
     from dermadose.acumulado import procedimientos
-    return len(procedimientos(database_path(root), row[0], preferir=case_id))
+    return len(procedimientos(databases(root), row[0], preferir=case_id))
 
 
 def accumulation_options(root, case_id, data):
@@ -373,7 +405,9 @@ def accumulation_options(root, case_id, data):
         available += 1
     if available == 0:
         raise FileNotFoundError("Ningún procedimiento de este paciente tiene resultados calculados.")
-    return ["--dias", str(days)] if days is not None else []
+    # Todas las bases (carpeta de casos y salas): el acumulado junta los procedimientos de ambas.
+    extra = [arg for db in databases(root) for arg in ("--base", str(db))]
+    return extra + (["--dias", str(days)] if days is not None else [])
 
 
 def accumulation_file(root, case_id, name):
