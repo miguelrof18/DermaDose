@@ -2,41 +2,90 @@
 
 DermaDose estima la distribución de dosis de entrada sobre una superficie cutánea y su máximo (PSD) en procedimientos intervencionistas. Es un programa de investigación sin validación clínica.
 
-## Empezar
+## Instalación en Windows
 
-Requiere Python 3.10 o posterior. En PowerShell, desde la raíz del repositorio:
+Se hace una sola vez. Hacen falta **Python 3.10 o posterior** y, para poder actualizar, **Git**.
+
+1. **Python.** Descárgalo de [python.org](https://www.python.org/downloads/windows/) e instálalo marcando **«Add python.exe to PATH»**. Comprueba en PowerShell que responde `python --version`. Si se abre la Microsoft Store o sale «no se encontró Python», desactiva sus alias en *Configuración → Aplicaciones → Configuración avanzada de aplicaciones → Alias de ejecución de aplicaciones* (`python.exe` y `python3.exe`). Los lanzadores encuentran Python aunque no esté en el PATH si se instaló para el usuario desde python.org.
+2. **Git.** `winget install --id Git.Git -e` o [git-scm.com](https://git-scm.com/download/win). Después, cierra y vuelve a abrir PowerShell y comprueba `git --version`.
+3. **Descargar DermaDose.** En la carpeta donde lo quieras (por ejemplo, el Escritorio):
+
+   ```powershell
+   cd $env:USERPROFILE\Desktop
+   git clone https://github.com/miguelrof18/DermaDose.git
+   ```
+
+   También se puede descargar como ZIP (botón **Code → Download ZIP**), pero así no se actualiza con `git pull`.
+4. **Instalar el programa.** Haz doble clic en `EJECUTAR_DERMADOSE.bat`. La primera vez crea el entorno `.venv` e instala DermaDose y sus dependencias (necesita Internet y tarda unos minutos); después abre la aplicación. A mano sería:
+
+   ```powershell
+   cd $env:USERPROFILE\Desktop\DermaDose
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -e .
+   ```
+
+   Opcional: para los factores espectrales y caracterizar el haz de una sala, `.\.venv\Scripts\python.exe -m pip install spekpy==2.5.4`.
+
+## Usar la aplicación
+
+Doble clic en **`EJECUTAR_DERMADOSE.bat`**. Se abre el navegador en `http://127.0.0.1:8765/` (solo accesible desde este ordenador). Para salir, cierra la ventana negra de la consola.
+
+La primera vez se elige la **carpeta de trabajo**: la carpeta que contiene **una subcarpeta por caso**, no la carpeta de un caso. Ahí se guardan también la base `dermadose.sqlite` y las carpetas internas de la aplicación (`_salas`, `_perfiles_casos`, `_dermadose_app`). Conviene que esté fuera del repositorio:
+
+```
+C:\Users\<usuario>\Desktop\Casos_DermaDose\     ← carpeta de trabajo
+    paciente01\   RDSR (.dcm) + perfil del equipo (.json) [+ datos_informe.json] [+ STL y JSON de la superficie]
+    paciente02\
+```
+
+- **Casos:** crear un caso, elegir RDSR, perfil y superficie (maniquí ICRP o TC del paciente) y calcular.
+- **Salas:** una configuración común por angiógrafo e importación por lotes de exportaciones del PACS. La configuración de una sala tiene fecha de vigencia: para importar estudios antiguos debe empezar antes de su fecha ([guía de salas](docs/aplicacion_salas.md)).
+- **Perfiles:** consultar los equipos distribuidos y crear, duplicar o editar perfiles propios con validación ([guía del editor](docs/aplicacion_perfiles.md), [perfiles avanzados y lote](docs/aplicacion_perfiles_lote.md)).
+- **Resultados:** tabla de casos, informes, mapa 3D, mover al paciente y recalcular, dosis acumulada y comparación ([guía](docs/aplicacion_entrega5.md), [informes](docs/aplicacion_informes.md)).
+
+## Calcular un caso desde la línea de órdenes
+
+La carpeta del caso debe tener **un** RDSR con extensión `.dcm` y **un** perfil del equipo (copia completa de uno de [`equipos/`](equipos/), o la plantilla rellenada); opcionalmente `datos_informe.json` ([plantilla](docs/datos_informe.json)) y la superficie del paciente (STL y su JSON homónimo de DermaDose Surface).
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+cd $env:USERPROFILE\Desktop\DermaDose
+.\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\paciente01" --config equipo_azurion.json --mesh auto --visor-interactivo
+```
+
+- `--config` es el **nombre** del perfil dentro de la carpeta del caso (solo hace falta si hay más de uno).
+- `--mesh auto` usa el maniquí ICRP adecuado; `--mesh patient`, la superficie del TC de la carpeta.
+- `--visor-interactivo` abre el visor 3D con «Mover paciente» para desplazarlo sobre el tablero y recalcular ([visor interactivo](docs/visor_interactivo.md)); `--visor` solo genera el visor.
+
+Los resultados quedan en `resultados/` dentro de la carpeta del caso y el caso se añade a `dermadose.sqlite` de la carpeta que la contiene ([resultados y base de datos](docs/resultados.md)). `EJECUTAR_EJEMPLO.bat` hace lo mismo preguntando la carpeta (por defecto `examples\ejemplo`, a la que hay que añadir un RDSR). Para una sala nueva basta con un perfil que declare el ángulo del ánodo y unas CHR medidas ([caracterizar el haz de una sala](docs/perfil_equipo.md#caracterizar-el-haz-de-una-sala)); consulta también la [guía de equipo](docs/configuracion.md).
+
+Sin datos propios, una demostración sintética:
+
+```powershell
 .\.venv\Scripts\python.exe -m dermadose demo --model mesh --out resultados/demo --stage skin_dose
 ```
 
-Abre `resultados/demo/mapa_3d_interactivo.html` en el navegador; la PSD y la trazabilidad están en `resultados/demo/auditoria/resultados.json.gz`.
-
-## Ejecutar un caso
-
-La aplicación local se abre con `EJECUTAR_DERMADOSE.bat`. En Resultados se pueden
-comparar casos, consultar la dosis acumulada y mover al paciente desde el visor
-integrado ([guía de la entrega 5](docs/aplicacion_entrega5.md)).
-
-En Perfiles se pueden consultar los equipos distribuidos y crear, duplicar, importar
-y editar perfiles propios con validación e historial
-([guía del editor de perfiles](docs/aplicacion_perfiles.md)).
-La lista incluye las copias de los casos y permite comparar perfiles. Casos admite
-cálculo en lote con opciones individuales ([guía](docs/aplicacion_perfiles_lote.md)).
-**Salas** permite asociar una configuración común a cada angiógrafo e importar
-exportaciones de RDSR por lotes ([guía de salas](docs/aplicacion_salas.md)).
-
-Prepara una carpeta con un RDSR DICOM y un solo JSON de equipo, copiado de [`equipos/`](equipos/) (el de Hemodinámica 1 o la plantilla rellenada). Para utilizar la superficie del paciente, añade un STL y su JSON homónimo exportados por DermaDose Surface.
+## Actualizar
 
 ```powershell
-.\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\ejemplo" --mesh patient
+cd $env:USERPROFILE\Desktop\DermaDose
+git pull
+.\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-Los resultados se guardan, compactos, en la subcarpeta `resultados` del caso, y cada caso se añade a la base SQLite `dermadose.sqlite` de la carpeta que contiene los casos ([Resultados y base de datos](docs/resultados.md)). El visor 3D solo se genera con `--visor`; con `--visor-interactivo` (es lo que hace `EJECUTAR_EJEMPLO.bat`) se abre con el botón «Mover paciente» para desplazarlo sobre el tablero y recalcular ([Visor interactivo](docs/visor_interactivo.md)). Consulta [el ejemplo](examples/ejemplo/README.md) y la [guía de equipo](docs/configuracion.md).
+Después cierra la aplicación (su consola) y vuelve a abrirla; si el navegador muestra la versión anterior, recarga con Ctrl+F5. Si descargaste el ZIP, conviértelo una vez en repositorio desde su carpeta: `git init`, `git remote add origin https://github.com/miguelrof18/DermaDose.git`, `git fetch origin`, `git checkout -B main origin/main --force` y `git branch --set-upstream-to=origin/main main` (se conservan `.venv` y los datos que no son del repositorio).
 
-Para una sala nueva basta con un perfil que declare el ángulo del ánodo y unas CHR medidas: el programa ajusta la filtración del tubo y calcula sus factores de retrodispersión (ver [Caracterizar el haz de una sala](docs/perfil_equipo.md#caracterizar-el-haz-de-una-sala)).
+## Problemas frecuentes
+
+| Mensaje | Solución |
+| --- | --- |
+| «no se encontró Python; ejecutar sin argumentos para instalar desde el Microsoft Store…» | Instala Python (paso 1) o desactiva los alias de la Microsoft Store. |
+| «git no se reconoce como nombre de un cmdlet» | Instala Git (paso 2) y abre una PowerShell nueva. Si sigue, está en `%LOCALAPPDATA%\Programs\Git\cmd`: añádelo al PATH. |
+| «fatal: not a git repository» | La carpeta viene de un ZIP: conviértela en repositorio (ver *Actualizar*). |
+| La aplicación dice «No hay casos para mostrar» | La carpeta de trabajo elegida es la de un caso: elige la carpeta que la contiene. |
+| «No hay una configuración de sala vigente para la fecha del procedimiento» | La vigencia de la configuración de la sala empieza después del estudio: crea o edita una configuración con una fecha anterior. |
+| El RDSR no aparece | Debe terminar en `.dcm` y estar directamente en la carpeta del caso (activa *Vista → Extensiones de nombre de archivo* en el Explorador). |
+| «configuración de equipo: archivo no disponible» | Con `--config`, escribe solo el nombre del perfil, no su ruta. |
+| Falla `pip install` | Comprueba la conexión a `pypi.org` (proxy del hospital) y que la versión de Python tenga paquetes publicados; con problemas, usa Python 3.12. |
 
 ## DermaDose Surface para 3D Slicer
 
