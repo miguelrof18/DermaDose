@@ -389,7 +389,7 @@ function renderRoom(container, room) {
         if (room.pausada) byId("rooms-message").textContent = "Procedimiento en cola. Pulsa Reanudar cola para iniciarlo.";
       }));
     }
-    if (item.estado === "terminado") actions.append(roomButton("Ver resultado", () => openResult("sala-" + item.id)));
+    if (item.estado === "terminado") actions.append(roomButton("Ver resultado", () => openResult(item.carpeta || "sala-" + item.id)));
     if (!room.archivada && ["error", "interrumpido", "cancelado"].includes(item.estado)) {
       actions.append(roomButton("Reintentar", async () => {
         await jsonRequest(roomPath(room.id) + "/" + item.id + "/reintentar", "POST", {});
@@ -431,10 +431,10 @@ function renderRoom(container, room) {
       drag.first(drag.checked);
       setSelection(drag.checked);
     };
-    // Identificador del procedimiento = nombre de su carpeta de caso (sala-<id>). La configuración no se
+    // Identificador del procedimiento = nombre de su carpeta en la exportación del PACS (carpeta del caso). La configuración no se
     // repite en cada fila: todos los procedimientos de la sala comparten la de la sala.
     const identifier = document.createElement("code");
-    identifier.textContent = "sala-" + item.id;
+    identifier.textContent = item.carpeta || "sala-" + item.id;
     identifier.title = "Carpeta del caso";
     return [identifier, select, roomDate(item.fecha), description, progress, actions];
   }));

@@ -6,6 +6,7 @@ from datetime import date
 from hashlib import sha256
 import json
 import logging
+import re
 import os
 from pathlib import Path
 import shutil
@@ -61,6 +62,26 @@ CREATE TABLE IF NOT EXISTS intentos (
     PRIMARY KEY(procedimiento, numero)
 );
 """
+
+
+_INVALIDOS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RESERVADOS = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+
+
+def case_folder_name(export_root, rdsr_path):
+    """Identificador del procedimiento = nombre de su carpeta en la exportación del PACS (o del archivo, si el
+    RDSR está suelto en la raíz). Se limpia para que sea un nombre de carpeta válido en Windows."""
+    rdsr_path, export_root = Path(rdsr_path), Path(export_root)
+    name = rdsr_path.parent.name if rdsr_path.parent != export_root else rdsr_path.stem
+    name = _INVALIDOS.sub("_", name).strip(" .")[:120]
+    if not name or name.casefold() in _RESERVADOS or name.startswith(("_", ".")) or name.casefold() == "resultados":
+        name = "proc_" + (name.lstrip("_.") or "sin_nombre")
+    return name
+
+
+def folder_of(item):
+    """Carpeta del caso de un procedimiento: su identificador, o sala-<id> si se importó antes de usarlo."""
+    return item.get("carpeta") or ("sala-" + item["id"])
 
 
 def room_area(root):
@@ -169,6 +190,12 @@ class Rooms:
             # Las conexiones frecuentes de consulta no vuelven a ejecutar DDL.
             if not con.execute("PRAGMA user_version").fetchone()[0]:
                 con.executescript(SCHEMA + "PRAGMA user_version=1;")
+            if con.execute("PRAGMA user_version").fetchone()[0] < 2:
+                # v2: identificador del procedimiento (nombre de su carpeta en la exportación).
+                if "carpeta" not in {r[1] for r in con.execute("PRAGMA table_info(procedimientos)")}:
+                    con.execute("ALTER TABLE procedimientos ADD COLUMN carpeta TEXT")
+                con.execute("CREATE INDEX IF NOT EXISTS procedimientos_carpeta ON procedimientos(carpeta)")
+                con.execute("PRAGMA user_version=2")
             with con:
                 yield con
         finally:
@@ -263,18 +290,19 @@ class Rooms:
             keys = busqueda.terms(search)
             if keys:
                 busqueda.index_room_history(con, root, identifier, self._incoming_path)
-                where += """ AND (instr(lower(p.descripcion),lower(?)) OR instr('sala-'||p.id,lower(?))
+                where += """ AND (instr(lower(p.descripcion),lower(?)) OR instr(lower(coalesce(p.carpeta,'sala-'||p.id)),lower(?))
                     OR EXISTS (SELECT 1 FROM claves_busqueda c WHERE c.procedimiento=p.id AND c.clave IN (?,?)))"""
                 params.extend([search.strip(), search.strip(), *keys])
             filtered = con.execute("SELECT count(*) FROM procedimientos p WHERE " + where, params).fetchone()[0]
             rows = con.execute("""SELECT p.id, p.estado, p.mensaje, p.fecha, p.descripcion, p.intento,
-                v.perfil, v.desde, p.ruta FROM procedimientos p LEFT JOIN versiones v ON p.version=v.id
+                v.perfil, v.desde, p.ruta, p.carpeta FROM procedimientos p LEFT JOIN versiones v ON p.version=v.id
                 WHERE """ + where + " ORDER BY p.fecha DESC, p.rowid DESC LIMIT 50 OFFSET ?",
                 (*params, (page - 1) * 50))
             procedures = []
             for row in rows:
                 item = dict(row)
                 source = item.pop("ruta")
+                item["carpeta"] = folder_of(item)
                 if item["estado"] in {"revisar", "error", "interrumpido"}:
                     item["archivo"] = Path(source).name
                 procedures.append(item)
@@ -404,7 +432,7 @@ class Rooms:
             else:
                 entry = {"uid": None, "estudio": None, "fecha": None, "descripcion": "", "eventos": [],
                          "n_eventos": 0, "version": None, "mensaje": "No se pudo leer el archivo como RDSR."}
-            records.append({**entry, "ruta": str(path), "sha256": digest})
+            records.append({**entry, "ruta": str(path), "sha256": digest, "carpeta": case_folder_name(directory, path)})
         with self.lock, self.connect(root) as con:
             counts = Counter()
             issue_rows = []
@@ -432,11 +460,15 @@ class Rooms:
                         status, message = "duplicado", "Hay otra copia del mismo informe en el lote."
                     if not item["mensaje"]:
                         same_export.add(item["uid"])
+                if status is None and not item["mensaje"]:
+                    repeated = self._repeated_folder(con, root, item["carpeta"], records, item)
+                    if repeated:
+                        status, message = "revisar", repeated
                 item["estado"] = status or ("revisar" if item["mensaje"] else "pendiente")
                 item["mensaje"] = message or item["mensaje"]
                 counts[item["estado"]] += 1
                 if item["estado"] == "revisar" and len(issue_rows) < 10:
-                    issue_rows.append({"archivo": Path(item["ruta"]).name, "mensaje": item["mensaje"]})
+                    issue_rows.append({"archivo": item["carpeta"] + "/" + Path(item["ruta"]).name, "mensaje": item["mensaje"]})
             now = monotonic()
             self.previews = {key: value for key, value in self.previews.items() if now - value[0] < 1800}
             if len(self.previews) >= 8:
@@ -444,6 +476,19 @@ class Rooms:
             token = uuid4().hex
             self.previews[token] = (now, Path(root).resolve(), identifier, [v["id"] for v in versions], records)
             return {"token": token, "recuentos": dict(counts), "omitidos": skipped, "incidencias": issue_rows}
+
+    @staticmethod
+    def _repeated_folder(con, root, folder, records=(), item=None):
+        """Aviso si el identificador (nombre de carpeta) ya lo usa otro procedimiento o carpeta."""
+        others = [r for r in records if r is not item and r.get("carpeta", "").casefold() == folder.casefold()
+                  and not r.get("mensaje")]
+        if others:
+            return f"El identificador «{folder}» está repetido en la exportación: renombra una de las carpetas."
+        used = con.execute("SELECT 1 FROM procedimientos WHERE lower(carpeta)=lower(?) AND estado NOT IN ('duplicado','resuelto')",
+                           (folder,)).fetchone()
+        if used or (Path(root) / folder).exists():
+            return f"Ya existe un procedimiento con el identificador «{folder}»: renómbralo en la exportación."
+        return ""
 
     @staticmethod
     def _incoming_path(root, case_id):
@@ -484,6 +529,10 @@ class Rooms:
                         continue
                     case_id = uuid4().hex
                     if state == "pendiente":
+                        repeated = self._repeated_folder(con, root, item["carpeta"])
+                        if repeated:
+                            state, message = "revisar", repeated
+                    if state == "pendiente":
                         source = self._incoming_path(root, case_id)
                         try:
                             with Path(item["ruta"]).open("rb") as original, source.open("xb") as copy:
@@ -494,10 +543,11 @@ class Rooms:
                             source.unlink(missing_ok=True)
                             state, message = "revisar", "No se pudo conservar el RDSR. Revisa la exportación y vuelve a importarlo."
                     con.execute("""INSERT INTO procedimientos
-                        (id,sala,version,estado,mensaje,ruta,sha256,uid,estudio,fecha,descripcion,n_eventos)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (id,sala,version,estado,mensaje,ruta,sha256,uid,estudio,fecha,descripcion,n_eventos,carpeta)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (case_id, identifier, item["version"], state, message, item["ruta"], item["sha256"], item["uid"],
-                         item["estudio"], item["fecha"], item["descripcion"], item["n_eventos"]))
+                         item["estudio"], item["fecha"], item["descripcion"], item["n_eventos"],
+                         item["carpeta"] if state == "pendiente" else None))
                     con.execute("INSERT INTO claves_busqueda VALUES (?,?)", (case_id, item.get("clave_busqueda")))
                     if state == "pendiente":
                         con.execute("""UPDATE procedimientos SET estado='resuelto',
@@ -539,20 +589,22 @@ class Rooms:
             raise ValueError("Selecciona entre 1 y 500 procedimientos distintos.")
         with self.lock, self.connect(root) as con:
             self.room(con, identifier)
+            folders = {}
             for case_id in ids:
-                row = con.execute("SELECT estado FROM procedimientos WHERE sala=? AND id=?",
+                row = con.execute("SELECT estado, carpeta FROM procedimientos WHERE sala=? AND id=?",
                                   (identifier,case_id)).fetchone()
                 if not row:
                     raise ValueError("Algún procedimiento ya no está en esta sala.")
                 if row[0] in {"calculando", "pendiente"}:
                     raise JobConflict("Cancela los procedimientos en cola o en cálculo antes de eliminarlos.")
+                folders[case_id] = folder_of({"id": case_id, "carpeta": row[1]})
             from .resultados import database_path
             root = Path(root).resolve()
             targets = []
             for case_id in ids:
                 if len(case_id) != 32 or any(c not in "0123456789abcdef" for c in case_id):
                     raise ValueError("Identificador de procedimiento inválido.")
-                target = root / ("sala-" + case_id)
+                target = root / folders[case_id]
                 if target.resolve() != target or target.is_symlink() or (os.name == "nt" and bool(target.stat(follow_symlinks=False).st_file_attributes & 1024) if target.exists() else False):
                     raise PermissionError("La carpeta del procedimiento no es segura.")
                 if target.exists():
@@ -568,7 +620,7 @@ class Rooms:
                     results.execute("PRAGMA foreign_keys=ON")
                     if results.execute("SELECT 1 FROM sqlite_master WHERE name='casos'").fetchone():
                         for case_id,_,_ in targets:
-                            results.execute("DELETE FROM casos WHERE caso_id=?", ("sala-" + case_id,))
+                            results.execute("DELETE FROM casos WHERE caso_id=?", (folders[case_id],))
             for _,target,retained in targets:
                 if target.exists():
                     shutil.rmtree(target)
@@ -620,7 +672,7 @@ class Rooms:
         return None
 
     def _materialize(self, root, item):
-        target = root / ("sala-" + item["id"])
+        target = root / folder_of(item)
         if target.resolve() != target or target.is_symlink():
             raise PermissionError("La carpeta del procedimiento no es segura.")
         if target.exists():
