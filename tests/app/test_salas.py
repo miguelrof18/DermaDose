@@ -206,3 +206,15 @@ def test_individual_calculation_is_queued_only_once(app, tmp_path):
     api(app, "POST", route + "/" + case_id + "/calcular", {}, 409)
     counts = api(app, "GET", route)["recuentos"]
     assert counts["pendiente"] == 1 and counts["importado"] == 1
+
+
+def test_identificador_es_la_carpeta_de_la_exportacion(tmp_path):
+    from dermadose.app.servicios.salas import case_folder_name, folder_of
+    export = tmp_path / "PACS"
+    assert case_folder_name(export, export / "PROC_0457" / "rdsr.dcm") == "PROC_0457"
+    assert case_folder_name(export, export / "IM0001.dcm") == "IM0001"          # suelto en la raíz: el archivo
+    assert case_folder_name(export, export / "a:b?" / "x.dcm") == "a_b_"
+    assert case_folder_name(export, export / "CON" / "x.dcm") == "proc_CON"
+    assert case_folder_name(export, export / "_oculta" / "x.dcm") == "proc_oculta"
+    assert folder_of({"id": "ab" * 16, "carpeta": None}) == "sala-" + "ab" * 16      # importados antes
+    assert folder_of({"id": "ab" * 16, "carpeta": "PROC_1"}) == "PROC_1"

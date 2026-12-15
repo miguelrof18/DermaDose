@@ -189,7 +189,7 @@ def _leer_rdsr(path: Path | None) -> dict:
     out["regiones"] = [r for r, _ in regiones.most_common() if r]
     out["medicos"] = medicos
     out["protocolos"] = [p for p, _ in protocolos.most_common()]
-    for campo, clave in (("PatientID", "paciente"), ("PatientSex", "sexo"), ("PatientAge", "edad"), ("PatientWeight", "peso"),
+    for campo, clave in (("PatientID", "paciente"), ("PatientName", "nombre_paciente"), ("PatientSex", "sexo"), ("PatientAge", "edad"), ("PatientWeight", "peso"),
                          ("StationName", "estacion"), ("StudyDescription", "estudio"),
                          ("PerformedProcedureStepDescription", "estudio"),
                          ("Manufacturer", "fabricante"), ("ManufacturerModelName", "modelo"),

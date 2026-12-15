@@ -51,11 +51,11 @@ CSV del histograma dosis-área.
 
 ## Dosis acumulada de un paciente
 
-Cada caso guarda en la base una clave seudónima del paciente (`paciente_clave`): un resumen SHA-256 del PatientID del RDSR, o de `paciente` en `datos_informe.json`. El identificador no se guarda. Con esa clave se reúnen los procedimientos del mismo paciente:
+Cada caso guarda en la base una clave seudónima del nombre del paciente (`paciente_nombre_clave`): un resumen SHA-256 del nombre del RDSR (PatientName), o de `nombre_paciente` en `datos_informe.json`, normalizado (mayúsculas, sin tildes ni separadores). El nombre no se guarda. Con esa clave se reúnen los procedimientos del mismo paciente:
 
 ```
 python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --caso paciente02 [--hasta 2026-12-09] [--dias N]
-python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --paciente-id 12345678
+python -m dermadose.acumulado --base C:\casos\dermadose.sqlite --nombre "GARCIA LOPEZ^ANA"
 ```
 
 Se toma todo el histórico del paciente hasta el último procedimiento, o hasta `--hasta`; con `--dias N`, solo los N días anteriores. Si todos se calcularon sobre la misma superficie (misma `malla_sha256`: el mismo maniquí, o la misma TC), los mapas se suman cara a cara y se da la PSD acumulada, dónde está y el área por encima de 2, 3 y 5 Gy. Si las superficies son distintas, los mapas solo se suman dentro de cada superficie, y la suma de las PSD se da como cota superior. El resultado va a `acumulados/<clave>_<fecha>/` junto a la base: `acumulado.json`, `mapa_dosis_acumulada.npz` y `mapa_acumulado.png`.

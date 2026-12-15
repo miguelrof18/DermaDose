@@ -272,11 +272,11 @@ def test_results_filters_csv_and_case_files(app, tmp_path):
     (result / "informe_dosimetrico.pdf").write_bytes(b"%PDF-1.7")
     (result / "configuracion_efectiva.json").write_text('{"modelo":"ensayo"}')
     with closing(_conectar(tmp_path / "dermadose.sqlite")) as db, db:
-        db.executemany("INSERT INTO casos(caso_id,fecha_procedimiento,procedimiento,psd_gy,seguimiento,paciente_clave)"
-                       " VALUES(?,?,?,?,?,?)", [
-                           ("caso A", "20261210", "ICP", 3.25, 1, "privada"),
-                           ("caso B", "2026-11-20", "=ICP", 1.75, 0, "privada"),
-                           ("caso C", "20261210", "TEER", .75, 0, "otra"),
+        db.executemany("INSERT INTO casos(caso_id,fecha_procedimiento,procedimiento,psd_gy,seguimiento,paciente_clave,"
+                       "paciente_nombre_clave) VALUES(?,?,?,?,?,?,?)", [
+                           ("caso A", "20261210", "ICP", 3.25, 1, "privada", "nombre-privado"),
+                           ("caso B", "2026-11-20", "=ICP", 1.75, 0, "privada", "nombre-privado"),
+                           ("caso C", "20261210", "TEER", .75, 0, "otra", "otro-nombre"),
                        ])
         db.execute("INSERT INTO eventos(caso_id,n,kvp) VALUES('caso A',1,80)")
     _, payload = request(app, "GET", "/api/resultados?procedimiento=icp&varios=1&orden=psd_gy&dir=asc")

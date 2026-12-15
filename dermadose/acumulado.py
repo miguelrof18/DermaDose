@@ -11,13 +11,13 @@ mapas de dosis:
 * Si las superficies difieren (TC distintas, o TC y maniquí), los mapas no se pueden sumar punto a
   punto: se suman por grupos de superficie y se da la suma de las PSD como cota superior conservadora.
 
-Los procedimientos de un mismo paciente se reconocen por su clave seudónima (``paciente_clave``),
-un resumen del identificador del RDSR (PatientID) o de ``paciente`` en ``datos_informe.json``.
+Los procedimientos de un mismo paciente se reconocen por el NOMBRE del paciente (clave seudónima ``paciente_nombre_clave``),
+un resumen del nombre normalizado del RDSR (PatientName) o de ``nombre_paciente`` en ``datos_informe.json``.
 
 Uso::
 
     python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --caso paciente01 [--hasta 2026-12-09]
-    python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --paciente-id 12345678
+    python -m dermadose.acumulado --base C:\\casos\\dermadose.sqlite --nombre "GARCIA LOPEZ^ANA"
 
 Escribe ``acumulados/<clave>_<fecha>/`` junto a la base: ``acumulado.json``, ``mapa_dosis_acumulada.npz``.
 """
@@ -49,7 +49,7 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
         "sala, ka_r_gy, pka_gy_cm2, escopia_min, n_eventos, psd_1cm2_gy, area_3gy_cm2, "
         "region, fabricante, modelo, n_series, n_imagenes, psd_localizacion, area_irradiada_cm2, "
         "area_2gy_cm2, area_5gy_cm2, dosis_media_gy, psd_ic95_inf_gy, psd_ic95_sup_gy "
-        "FROM casos WHERE paciente_clave = ? "
+        "FROM casos WHERE paciente_nombre_clave = ? "
         "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
     con.close()
     if dias is None and hasta is None:
@@ -110,7 +110,7 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
     sumable = len(grupos) == 1
     principal = max(resumen_grupos, key=lambda g: g["psd_acumulada_gy"])
     resultado = {
-        "paciente_clave": clave, "ventana_dias": dias, "desde": next((c["fecha_procedimiento"] for c in casos if c["fecha_procedimiento"]), None),
+        "paciente_nombre_clave": clave, "ventana_dias": dias, "desde": next((c["fecha_procedimiento"] for c in casos if c["fecha_procedimiento"]), None),
         "hasta": casos[-1]["fecha_procedimiento"] if not hasta else hasta, "n_procedimientos": len(casos),
         "procedimientos": [{k: c[k] for k in ("caso_id", "fecha_procedimiento", "hora_inicio", "procedimiento",
                                               "superficie", "psd_gy", "sala", "ka_r_gy", "pka_gy_cm2",
@@ -162,12 +162,12 @@ def _figura(ruta: Path, grupo: dict, resultado: dict) -> None:
 
 def clave_de_caso(base: Path, caso_id: str) -> str:
     con = sqlite3.connect(base)
-    fila = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()
+    fila = con.execute("SELECT paciente_nombre_clave FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()
     con.close()
     if not fila:
         raise ValueError(f"El caso {caso_id} no está en la base.")
     if not fila[0]:
-        raise ValueError(f"El caso {caso_id} no tiene identificador del paciente (PatientID del RDSR o «paciente» en "
+        raise ValueError(f"El caso {caso_id} no tiene el nombre del paciente (PatientName del RDSR o «nombre_paciente» en "
                          "datos_informe.json): no se puede agrupar con otros procedimientos.")
     return fila[0]
 
@@ -193,15 +193,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", type=Path, required=True, help="Base SQLite de DermaDose (dermadose.sqlite)")
     grupo = parser.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--caso", help="Identificador de un caso del paciente (nombre de su carpeta)")
-    grupo.add_argument("--paciente-id", help="Identificador del paciente (PatientID del RDSR o «paciente» de datos_informe.json)")
-    grupo.add_argument("--clave", help="Clave seudónima del paciente (columna paciente_clave)")
+    grupo.add_argument("--nombre", help="Nombre del paciente (PatientName del RDSR o «nombre_paciente» de datos_informe.json)")
+    grupo.add_argument("--clave", help="Clave seudónima del nombre del paciente (columna paciente_nombre_clave)")
     parser.add_argument("--dias", type=int, help="Solo los últimos N días (por defecto, todo el histórico)")
     parser.add_argument("--hasta", help="Último día de la ventana, AAAA-MM-DD (por defecto, el último procedimiento)")
     parser.add_argument("--salida", type=Path, help="Carpeta de salida")
     args = parser.parse_args(argv)
     try:
-        from dermadose.salida.base_datos import clave_paciente
-        clave = args.clave or (clave_paciente(args.paciente_id) if args.paciente_id else clave_de_caso(args.base, args.caso))
+        from dermadose.salida.base_datos import clave_nombre
+        clave = args.clave or (clave_nombre(args.nombre) if args.nombre else clave_de_caso(args.base, args.caso))
         r = acumular(args.base, clave, args.dias, args.hasta, args.salida, generar_figura=True)
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"ERROR CONTROLADO: {exc}", file=sys.stderr)

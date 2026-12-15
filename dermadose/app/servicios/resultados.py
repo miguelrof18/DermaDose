@@ -18,7 +18,7 @@ from .casos import resolve_case
 from .busqueda import terms
 
 COLUMNS = tuple(key for key in COLUMNAS_CASO if key not in {
-    "carpeta", "paciente_clave", "rdsr_sha256", "malla_sha256", "perfil_sha256"
+    "carpeta", "paciente_clave", "paciente_nombre_clave", "rdsr_sha256", "malla_sha256", "perfil_sha256"
 })
 PAGE_SIZE = 100
 ARTIFACTS = {
@@ -104,7 +104,7 @@ def connection(root):
     uri = db.as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as probe:
         columns = {row[1] for row in probe.execute("PRAGMA table_info(casos)")}
-    if not set(COLUMNS).issubset(columns) or "paciente_clave" not in columns:
+    if not set(COLUMNS).issubset(columns) or not {"paciente_clave", "paciente_nombre_clave"} <= columns:
         with closing(_conectar(db)):
             pass
     with closing(sqlite3.connect(uri, uri=True)) as con:
@@ -138,8 +138,8 @@ def filters(query):
     if query.get("seguimiento") == "1":
         clauses.append("seguimiento = 1")
     if query.get("varios") == "1":
-        clauses.append("paciente_clave IN (SELECT paciente_clave FROM casos WHERE paciente_clave IS NOT NULL "
-                       "AND paciente_clave <> '' GROUP BY paciente_clave HAVING COUNT(*) > 1)")
+        clauses.append("paciente_nombre_clave IN (SELECT paciente_nombre_clave FROM casos WHERE paciente_nombre_clave "
+                       "IS NOT NULL AND paciente_nombre_clave <> '' GROUP BY paciente_nombre_clave HAVING COUNT(*) > 1)")
     if query.get("psd_min"):
         psd = float(query["psd_min"])
         if not math.isfinite(psd) or psd < 0:
@@ -335,10 +335,10 @@ def related_count(root, case_id):
     with connection(root) as con:
         if con is None:
             return 0
-        row = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
+        row = con.execute("SELECT paciente_nombre_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
         if row is None or not row[0]:
             return 0
-        return con.execute("SELECT COUNT(*) FROM casos WHERE paciente_clave = ?", (row[0],)).fetchone()[0]
+        return con.execute("SELECT COUNT(*) FROM casos WHERE paciente_nombre_clave = ?", (row[0],)).fetchone()[0]
 
 
 def accumulation_options(root, case_id, data):
@@ -351,10 +351,10 @@ def accumulation_options(root, case_id, data):
     with connection(root) as con:
         if con is None:
             raise FileNotFoundError("No hay una base de resultados.")
-        row = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
+        row = con.execute("SELECT paciente_nombre_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
         if row is None or not row[0]:
-            raise ValueError("El caso no tiene una clave de paciente para agrupar procedimientos.")
-        cases = con.execute("SELECT caso_id, carpeta FROM casos WHERE paciente_clave = ?", (row[0],)).fetchall()
+            raise ValueError("El caso no trae el nombre del paciente: no se puede agrupar con otros procedimientos.")
+        cases = con.execute("SELECT caso_id, carpeta FROM casos WHERE paciente_nombre_clave = ?", (row[0],)).fetchall()
     # La orden existente lee las rutas de la base: comprobarlas antes de ejecutarla.
     for case in cases:
         folder = resolve_case(root, case["caso_id"])
@@ -376,6 +376,7 @@ def accumulation(root, case_id):
     import json
     result = json.loads(accumulation_file(root, case_id, "acumulado.json").read_text(encoding="utf-8"))
     result.pop("paciente_clave", None)
+    result.pop("paciente_nombre_clave", None)
     result.pop("carpeta", None)
     try:
         accumulation_file(root, case_id, "mapa_acumulado.png")
