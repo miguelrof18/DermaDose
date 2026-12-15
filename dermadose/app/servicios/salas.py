@@ -345,6 +345,9 @@ class Rooms:
                     raise ValueError("Selecciona el perfil y las opciones de la sala.")
             if config is not None:
                 self._save_version(root, con, identifier, config)
+            # Carpeta de la sala con el nombre que le da el usuario; ahí se guarda lo que se importe.
+            # (Si se renombra, los procedimientos ya importados se quedan en la carpeta anterior.)
+            room_dir(root, name).mkdir(parents=True, exist_ok=True)
             return {"id": identifier}
 
     def _save_version(self, root, con, identifier, config):
@@ -533,6 +536,7 @@ class Rooms:
         if not isinstance(token, str):
             raise ValueError("Prepara una vista previa antes de importar.")
         counts = Counter()
+        imported = []
         with self.lock:
             with self.connect(root) as con:
                 if self.room(con, identifier)["archivada"]:
@@ -582,10 +586,23 @@ class Rooms:
                                     mensaje='Se importó el informe tras revisar la exportación.'
                                     WHERE sala=? AND ruta=? AND estado='revisar'""", (identifier, item["ruta"]))
                         con.executemany("INSERT INTO eventos VALUES (?,?)", [(event, case_id) for event in item["eventos"]])
+                    if state == "pendiente":
+                        imported.append(case_id)
                     if state == "pendiente" and not calculate:
                         con.execute("UPDATE procedimientos SET estado='importado' WHERE id=?", (case_id,))
                         state = "importado"
                     counts[state] += 1
+            # Lo importado queda ya en la carpeta de su sala (salas/<sala>/<identificador>), aunque no se calcule
+            # todavía. Si algo falla aquí, se reintenta al calcular.
+            for case_id in imported:
+                try:
+                    with self.connect(root) as con:
+                        item = dict(con.execute("""SELECT p.*, v.opciones, v.sha256 AS perfil_sha256, s.nombre
+                            FROM procedimientos p JOIN versiones v ON p.version=v.id JOIN salas s ON p.sala=s.id
+                            WHERE p.id=?""", (case_id,)).fetchone())
+                    self._materialize(root, item)
+                except (OSError, ValueError, KeyError, TypeError, JobConflict):
+                    LOG.warning("No se pudo preparar la carpeta del procedimiento %s al importarlo.", case_id)
             self.previews.pop(token, None)
         self.wake.set()
         return dict(counts)
