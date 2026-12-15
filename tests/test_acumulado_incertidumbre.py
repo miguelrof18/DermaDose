@@ -105,3 +105,17 @@ def test_procedimiento_sin_resultados_se_omite(tmp_path):
     r = acumular(base, clave_paciente("P1"), salida=tmp_path/"out")
     assert r["n_procedimientos"] == 2 and r["psd_acumulada_gy"] == pytest.approx(2.5)
     assert [o["caso_id"] for o in r["omitidos"]] == ["borrado"] and "borrado" in r["nota"]
+
+
+def test_mismo_procedimiento_en_dos_carpetas_cuenta_una_vez(tmp_path):
+    """El RDSR del ejemplo importado también en una sala es el mismo procedimiento: no se suma dos veces."""
+    a = _caso(tmp_path, "ejemplo", [1.0, 0.5]); b = _caso(tmp_path, "sala-x", [1.0, 0.5]); c = _caso(tmp_path, "otro", [0.4, 0.1])
+    base = _base(tmp_path, [("ejemplo", "2025-01-23", "m", a, 1.0), ("sala-x", "2025-01-23", "m", b, 1.0),
+                            ("otro", "2025-03-01", "m", c, 0.4)])
+    con = sqlite3.connect(base)
+    con.execute("UPDATE casos SET rdsr_sha256='h1' WHERE caso_id IN ('ejemplo','sala-x')")
+    con.execute("UPDATE casos SET rdsr_sha256='h2' WHERE caso_id='otro'")
+    con.commit(); con.close()
+    r = acumular(base, clave_paciente("P1"), salida=tmp_path/"out", preferir="sala-x")
+    assert r["n_procedimientos"] == 2 and r["psd_acumulada_gy"] == pytest.approx(1.4)
+    assert r["duplicados"] == {"sala-x": ["ejemplo"]} and "ejemplo" in r["nota"]

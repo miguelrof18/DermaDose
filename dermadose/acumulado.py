@@ -40,18 +40,60 @@ def _resultados(carpeta: str) -> Path:
     return ruta/"resultados" if (ruta/"resultados"/"mapa_dosis.npz").is_file() else ruta
 
 
-def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str | None = None) -> list[dict]:
-    """Casos del paciente hasta ``hasta`` (todo su histórico; con ``dias``, solo esa ventana), por fecha."""
+def _huellas(fila: dict) -> set:
+    """Lo que identifica un procedimiento aunque se haya importado en otra carpeta o sala: el mismo RDSR
+    (huella SHA-256) o la misma fecha, hora de inicio, número de eventos, Ka,r y PKA del RDSR."""
+    huellas = set()
+    if fila.get("rdsr_sha256"):
+        huellas.add(("rdsr", fila["rdsr_sha256"]))
+    if fila.get("fecha_procedimiento") and fila.get("hora_inicio") and fila.get("ka_r_gy") is not None:
+        huellas.add(("datos", fila["fecha_procedimiento"], str(fila["hora_inicio"])[:8], fila.get("n_eventos"),
+                     round(float(fila["ka_r_gy"]), 5), None if fila.get("pka_gy_cm2") is None
+                     else round(float(fila["pka_gy_cm2"]), 4)))
+    return huellas
+
+
+def _sin_repetidos(filas: list[dict], preferir: str | None = None) -> list[dict]:
+    """Un procedimiento calculado varias veces (en el ejemplo y en una sala, por ejemplo) cuenta una vez.
+    Se conserva el caso pedido, si está; si no, uno con resultados y, entre ellos, el último calculado.
+    Los demás quedan en ``duplicados`` de la fila conservada."""
+    def orden(f):
+        con_mapa = bool(f.get("carpeta")) and (_resultados(f["carpeta"])/"mapa_dosis.npz").is_file()
+        return (f["caso_id"] != preferir, not con_mapa, "" if not f.get("calculado") else
+                "".join(chr(0x10FFFF - ord(c)) for c in f["calculado"]))
+    grupos: list[tuple[set, list]] = []
+    for fila in filas:
+        huellas = _huellas(fila)
+        unidos = [g for g in grupos if huellas & g[0]]
+        nuevo = (set(huellas), [fila])
+        for g in unidos:
+            nuevo[0].update(g[0]); nuevo[1].extend(g[1]); grupos.remove(g)
+        grupos.append(nuevo)
+    salida = []
+    for _, miembros in grupos:
+        miembros.sort(key=orden)
+        elegido = dict(miembros[0])
+        elegido["duplicados"] = [m["caso_id"] for m in miembros[1:]]
+        salida.append(elegido)
+    salida.sort(key=lambda f: (f.get("fecha_procedimiento") or "", f.get("hora_inicio") or ""))
+    return salida
+
+
+def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str | None = None,
+                   preferir: str | None = None) -> list[dict]:
+    """Procedimientos del paciente hasta ``hasta`` (todo su histórico; con ``dias``, solo esa ventana), por fecha,
+    cada uno una sola vez aunque esté calculado en varias carpetas o salas."""
     con = sqlite3.connect(base)
     con.row_factory = sqlite3.Row
     filas = [dict(f) for f in con.execute(
         "SELECT caso_id, carpeta, fecha_procedimiento, hora_inicio, procedimiento, psd_gy, malla_sha256, superficie, "
         "sala, ka_r_gy, pka_gy_cm2, escopia_min, n_eventos, psd_1cm2_gy, area_3gy_cm2, "
         "region, fabricante, modelo, n_series, n_imagenes, psd_localizacion, area_irradiada_cm2, "
-        "area_2gy_cm2, area_5gy_cm2, dosis_media_gy, psd_ic95_inf_gy, psd_ic95_sup_gy "
+        "area_2gy_cm2, area_5gy_cm2, dosis_media_gy, psd_ic95_inf_gy, psd_ic95_sup_gy, rdsr_sha256, calculado "
         "FROM casos WHERE paciente_clave = ? "
         "ORDER BY fecha_procedimiento, hora_inicio", (clave,))]
     con.close()
+    filas = _sin_repetidos(filas, preferir)
     if dias is None and hasta is None:
         return filas
     filas = [f for f in filas if f["fecha_procedimiento"]]
@@ -63,10 +105,10 @@ def procedimientos(base: Path, clave: str, dias: int | None = None, hasta: str |
 
 
 def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None = None, salida: Path | None = None,
-             *, generar_figura: bool = False) -> dict:
+             *, generar_figura: bool = False, preferir: str | None = None) -> dict:
     """Suma los mapas de los procedimientos del paciente en la ventana y escribe el resultado."""
     from dermadose.salida.archivos import cargar_mapa
-    casos = procedimientos(base, clave, dias, hasta)
+    casos = procedimientos(base, clave, dias, hasta, preferir)
     if not casos:
         raise ValueError("No hay procedimientos de ese paciente en la base dentro de la ventana.")
     # Procedimientos registrados cuyos resultados ya no están (carpeta borrada o movida): se omiten y se nombran.
@@ -132,7 +174,12 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
                  "Los procedimientos usan superficies distintas: los mapas solo se suman dentro de cada superficie. "
                  "La suma de las PSD es una cota superior conservadora de la PSD acumulada."),
         "omitidos": [{"caso_id": c["caso_id"], "fecha_procedimiento": c["fecha_procedimiento"]} for c in omitidos],
+        "duplicados": {c["caso_id"]: c["duplicados"] for c in casos if c.get("duplicados")},
     }
+    repetidos = [d for c in casos for d in c.get("duplicados", [])]
+    if repetidos:
+        resultado["nota"] += (" Se cuentan una sola vez los procedimientos calculados en varias carpetas o salas "
+                              "(mismo RDSR); no se suman de nuevo: " + ", ".join(repetidos) + ".")
     if omitidos:
         resultado["nota"] += (" No se incluyen " + ", ".join(c["caso_id"] for c in omitidos) +
                               ": están registrados en la base pero sus resultados ya no están en su carpeta.")
@@ -190,9 +237,9 @@ def resumen_para_caso(base: Path, caso_id: str, dias: int | None = None) -> dict
     con = sqlite3.connect(base)
     fecha = con.execute("SELECT fecha_procedimiento FROM casos WHERE caso_id = ?", (caso_id,)).fetchone()[0]
     con.close()
-    if not fecha or len(procedimientos(base, clave, dias, fecha)) < 2:
+    if not fecha or len(procedimientos(base, clave, dias, fecha, caso_id)) < 2:
         return None
-    resultado = acumular(base, clave, dias, fecha)
+    resultado = acumular(base, clave, dias, fecha, preferir=caso_id)
     resultado["caso_actual"] = caso_id
     return resultado
 
@@ -211,7 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from dermadose.salida.base_datos import clave_paciente
         clave = args.clave or (clave_paciente(args.paciente_id) if args.paciente_id else clave_de_caso(args.base, args.caso))
-        r = acumular(args.base, clave, args.dias, args.hasta, args.salida, generar_figura=True)
+        r = acumular(args.base, clave, args.dias, args.hasta, args.salida, generar_figura=True,
+                     preferir=getattr(args, "caso", None))
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"ERROR CONTROLADO: {exc}", file=sys.stderr)
         return 2

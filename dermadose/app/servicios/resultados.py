@@ -338,7 +338,9 @@ def related_count(root, case_id):
         row = con.execute("SELECT paciente_clave FROM casos WHERE caso_id = ?", (case_id,)).fetchone()
         if row is None or not row[0]:
             return 0
-        return con.execute("SELECT COUNT(*) FROM casos WHERE paciente_clave = ?", (row[0],)).fetchone()[0]
+    # Un mismo procedimiento calculado en varias carpetas o salas cuenta una vez.
+    from dermadose.acumulado import procedimientos
+    return len(procedimientos(database_path(root), row[0], preferir=case_id))
 
 
 def accumulation_options(root, case_id, data):
