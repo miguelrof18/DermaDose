@@ -269,8 +269,19 @@ function renderRoom(container, room) {
     await jsonRequest(roomPath(room.id) + "/" + action, "POST", {});
     await loadRooms();
   };
+  const deleteRoom = async () => {
+    const typed = window.prompt("Se eliminará la sala «" + room.nombre + "» con todos sus procedimientos, sus RDSR importados, " +
+      "sus resultados y sus configuraciones. Esta acción no se puede deshacer. Los archivos de la exportación original se conservan.\n\n" +
+      "Escribe el nombre de la sala para confirmar:");
+    if (typed === null) return;
+    const result = await jsonRequest(roomPath(room.id), "DELETE", {completa: true, nombre: typed});
+    if (result.carpeta_conservada) window.alert("Sala eliminada. Su carpeta se ha conservado porque contiene otros archivos: " + result.carpeta_conservada);
+    location.hash = "#/salas";
+  };
+  const deleteButton = roomButton("Eliminar sala", deleteRoom);
+  deleteButton.className = "danger";
   if (room.archivada) {
-    settings.append(roomButton("Reactivar sala", () => oper("reactivar")));
+    settings.append(roomButton("Reactivar sala", () => oper("reactivar")), deleteButton);
   } else {
     const importButton = roomButton("Importar RDSR", () => roomImport(room));
     importButton.className = "primary";
@@ -293,11 +304,12 @@ function renderRoom(container, room) {
       if (window.confirm("¿Cancelar los procedimientos pendientes de esta sala?")) return oper("cancelar-pendientes");
     }));
     const hasCases = Object.values(room.recuentos).some(Boolean);
-    toolbar.append(roomButton(hasCases ? "Archivar sala" : "Eliminar sala", async () => {
-      if (!window.confirm(hasCases ? "¿Archivar la sala y conservar su historial?" : "¿Eliminar esta sala vacía?")) return;
+    if (hasCases) toolbar.append(roomButton("Archivar sala", async () => {
+      if (!window.confirm("¿Archivar la sala y conservar su historial? Podrás reactivarla o eliminarla después.")) return;
       await jsonRequest(roomPath(room.id), "DELETE", {});
       location.hash = "#/salas";
     }));
+    toolbar.append(deleteButton);
   }
   const current = room.versiones.find(version => version.desde <= roomToday());
   const config = document.createElement("p");

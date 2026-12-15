@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: «Eliminar sala» borra la sala por completo (procedimientos, RDSR importados, resultados, configuraciones y su carpeta), tras escribir su nombre. «Archivar sala» sigue disponible.
 - Salas: al abrir la aplicación se crean las carpetas de las salas existentes y se llevan a ellas los procedimientos importados antes; `_salas` (registro interno) queda oculta en Windows.
 - Salas: carpeta fija `DermaDose/salas` (junto al programa, ignorada por Git), independiente de la carpeta de casos. Dentro, una carpeta por sala con su nombre y una por procedimiento con su identificador, más el registro `_salas` y su `dermadose.sqlite`. Resultados y la dosis acumulada juntan la base de la carpeta de casos y la de las salas. Las salas creadas antes dentro de una carpeta de casos no se trasladan.
 - Salas: los procedimientos importados se guardan en `salas/<nombre de la sala>/<identificador>` dentro de la carpeta de trabajo, en lugar de en su raíz. La base, la dosis acumulada, los informes, el visor y la reconstrucción de la base los encuentran ahí; los ya importados siguen donde estaban.

@@ -446,6 +446,41 @@ class Rooms:
             self.wake.set()
             return {}
 
+    def delete_room(self, root, identifier, name):
+        """Eliminar la sala por completo: sus procedimientos con sus resultados, sus configuraciones y su carpeta."""
+        root = Path(root).resolve()
+        with self.lock:
+            with self.connect(root) as con:
+                room = self.room(con, identifier)
+                if not isinstance(name, str) or name.strip().casefold() != room["nombre"].casefold():
+                    raise ValueError("Escribe el nombre exacto de la sala para confirmar que quieres eliminarla.")
+                if con.execute("""SELECT 1 FROM procedimientos WHERE sala=?
+                                  AND estado IN ('pendiente','calculando') LIMIT 1""", (identifier,)).fetchone():
+                    raise JobConflict("Cancela los procedimientos pendientes y espera a que termine el cálculo en curso antes de eliminar la sala.")
+                ids = [r[0] for r in con.execute("SELECT id FROM procedimientos WHERE sala=?", (identifier,))]
+                versions = [r[0] for r in con.execute("SELECT id FROM versiones WHERE sala=?", (identifier,))]
+            for start in range(0, len(ids), 500):
+                self.remove_procedures(root, identifier, ids[start:start + 500])
+            home = room_area(root)
+            for version in versions:
+                folder = home / version
+                if len(version) != 32 or any(c not in "0123456789abcdef" for c in version):
+                    continue
+                if folder.is_dir() and not folder.is_symlink() and folder.resolve().parent == home:
+                    shutil.rmtree(folder)
+            with self.connect(root) as con:
+                con.execute("DELETE FROM versiones WHERE sala=?", (identifier,))
+                con.execute("DELETE FROM salas WHERE id=?", (identifier,))
+            kept = False
+            folder = room_dir(root, room["nombre"])
+            if folder.is_dir() and not folder.is_symlink():
+                try:
+                    folder.rmdir()
+                except OSError:
+                    kept = True  # contiene archivos que no son de DermaDose: no se tocan
+            self.wake.set()
+            return {"eliminada": True, "carpeta_conservada": str(folder) if kept else None}
+
     @staticmethod
     def duplicate(con, report):
         if report["uid"]:
