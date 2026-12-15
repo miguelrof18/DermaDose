@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS casos (
     dosis_media_gy REAL, d2_gy REAL, d5_gy REAL, d10_gy REAL, integral_dosis_area_gy_cm2 REAL,
     seguimiento INTEGER,
     rdsr_sha256 TEXT, malla_sha256 TEXT, perfil_sha256 TEXT,
-    paciente_clave TEXT, paciente_nombre_clave TEXT, psd_u_pct REAL, psd_ic95_inf_gy REAL, psd_ic95_sup_gy REAL
+    paciente_clave TEXT, psd_u_pct REAL, psd_ic95_inf_gy REAL, psd_ic95_sup_gy REAL
 );
 CREATE TABLE IF NOT EXISTS eventos (
     caso_id TEXT REFERENCES casos(caso_id) ON DELETE CASCADE, n INTEGER, uid TEXT, plano TEXT,
@@ -61,7 +61,6 @@ CREATE TABLE IF NOT EXISTS hda (
 CREATE INDEX IF NOT EXISTS i_hda ON hda(caso_id);
 CREATE INDEX IF NOT EXISTS i_casos_fecha ON casos(fecha_procedimiento);
 CREATE INDEX IF NOT EXISTS i_casos_paciente ON casos(paciente_clave, fecha_procedimiento);
-CREATE INDEX IF NOT EXISTS i_casos_nombre ON casos(paciente_nombre_clave, fecha_procedimiento);
 CREATE INDEX IF NOT EXISTS i_casos_proc ON casos(procedimiento);
 CREATE VIEW IF NOT EXISTS v_seguimiento AS
     SELECT caso_id, fecha_procedimiento, procedimiento, psd_gy, ka_r_gy, pka_gy_cm2, escopia_min
@@ -142,7 +141,6 @@ def resumen_caso(ruta: Path) -> tuple[dict, list[dict], list[tuple]]:
         "rdsr_sha256": audit.get("rdsr_sha256"), "malla_sha256": audit.get("mesh_sha256"),
         "perfil_sha256": audit.get("config_sha256"),
         "paciente_clave": clave_paciente(datos.get("paciente") or r.get("paciente")),
-        "paciente_nombre_clave": clave_nombre(datos.get("nombre_paciente") or r.get("nombre_paciente")),
         "psd_u_pct": _f((caso.get("incertidumbre") or {}).get("u_pct")),
         "psd_ic95_inf_gy": _f((caso.get("incertidumbre") or {}).get("psd_p2_5_gy")),
         "psd_ic95_sup_gy": _f((caso.get("incertidumbre") or {}).get("psd_p97_5_gy")),
@@ -189,21 +187,6 @@ def clave_paciente(identificador) -> str | None:
         return None
     from hashlib import sha256
     return sha256(("dermadose-paciente:" + texto).encode("utf-8")).hexdigest()[:20]
-
-
-def clave_nombre(nombre) -> str | None:
-    """Clave seudónima del NOMBRE del paciente: agrupa sus procedimientos para la dosis acumulada.
-
-    El nombre se normaliza (DICOM «APELLIDOS^NOMBRE», mayúsculas, sin tildes ni signos, espacios
-    simples) para que el mismo paciente coincida aunque el RDSR lo escriba algo distinto. No se guarda
-    el nombre, solo su resumen. None si el caso no trae nombre."""
-    import unicodedata
-    texto = unicodedata.normalize("NFKD", str(nombre or "")).encode("ascii", "ignore").decode()
-    texto = " ".join("".join(c if c.isalnum() else " " for c in texto.upper()).split())
-    if not texto or texto in {"ANONIMO", "ANONYMOUS", "ANONYMIZED", "ANONIMIZADO", "NONE"}:
-        return None
-    from hashlib import sha256
-    return sha256(("dermadose-nombre:" + texto).encode("utf-8")).hexdigest()[:20]
 
 
 def _conectar(base: Path) -> sqlite3.Connection:

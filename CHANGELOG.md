@@ -3,7 +3,7 @@
 ## Sin publicar
 
 - Salas: el identificador de cada procedimiento importado es el nombre de su carpeta en la exportación del PACS (o del archivo, si el RDSR está suelto en la raíz), y es también el nombre de la carpeta del caso. Si ese identificador ya existe (en la exportación, en otro procedimiento o como carpeta), el procedimiento queda «para revisar» con un aviso y no se importa. Los procedimientos importados antes conservan su carpeta `sala-<id>`.
-- Dosis acumulada: los procedimientos de un mismo paciente se agrupan por su nombre (PatientName del RDSR o `nombre_paciente` de `datos_informe.json`), normalizado (sin tildes, mayúsculas, sin separadores). La base guarda solo una clave seudónima del nombre (`paciente_nombre_clave`). `python -m dermadose.acumulado --nombre "APELLIDOS^NOMBRE"` sustituye a `--paciente-id`.
+- Dosis acumulada: se mantiene la agrupación por PatientID (clave seudónima `paciente_clave`), el identificador único del paciente en el hospital.
 - Aplicación, entrega 5: visor de fase 1 incrustado con recálculo de posiciones por la cola de trabajos, informes de posición y comparación respecto al original, sin alterar los resultados originales ni registrar variantes en la base.
 - Resultados: comparación de dos a cuatro casos, dosis acumulada por clave seudónima con ventana de días, distinción de superficies sumables y cota superior, y publicación de resultados auxiliares solo al completar el trabajo.
 

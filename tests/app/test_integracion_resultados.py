@@ -40,8 +40,8 @@ def seed(root, name, psd=1., mesh="m", patient="seudonimo"):
                         area_mm2=np.array([100, 100]), normals=np.array([[0, 1, 0], [0, 1, 0]]))
     with closing(_conectar(root / "dermadose.sqlite")) as db, db:
         db.execute("INSERT INTO casos(caso_id,carpeta,fecha_procedimiento,procedimiento,paciente_clave,"
-                   "paciente_nombre_clave,malla_sha256,superficie,psd_gy,ka_r_gy) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                   (name, str(folder), "2026-12-01", "ICP", patient, patient, mesh, "Maniquí", psd, psd / 2))
+                   "malla_sha256,superficie,psd_gy,ka_r_gy) VALUES(?,?,?,?,?,?,?,?,?)",
+                   (name, str(folder), "2026-12-01", "ICP", patient, mesh, "Maniquí", psd, psd / 2))
     return folder
 
 
@@ -82,7 +82,7 @@ def test_accumulation_uses_process_and_preserves_patient_privacy(app, tmp_path, 
     status, raw = request(app, "GET", "/api/resultados/a/acumulado")
     assert status == 200
     summary = json.loads(raw)
-    assert "paciente_clave" not in summary and "paciente_nombre_clave" not in summary and "carpeta" not in summary
+    assert "paciente_clave" not in summary and "carpeta" not in summary
     assert summary["mapas_sumados_cara_a_cara"] is same_mesh
     assert summary["psd_acumulada_gy"] == (3 if same_mesh else None)
     status, content = request(app, "GET", "/caso/a/informe-acumulado.html")
