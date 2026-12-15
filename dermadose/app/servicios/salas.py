@@ -101,6 +101,19 @@ def folder_of(item):
     return item.get("carpeta") or ("sala-" + item["id"])
 
 
+def hide(path):
+    """Ocultar en Windows la carpeta interna del registro, para que en salas solo se vean las salas."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        attributes = ctypes.windll.kernel32.GetFileAttributesW(str(path))
+        if attributes != -1 and not attributes & 2:
+            ctypes.windll.kernel32.SetFileAttributesW(str(path), attributes | 2)
+    except (OSError, AttributeError):
+        pass
+
+
 def room_area(root):
     path = Path(root).resolve() / "_salas"
     if path.resolve() != path or path.is_symlink():
@@ -250,7 +263,32 @@ class Rooms:
                 lease.close()
                 raise
             self.roots[root] = lease
+            self._tidy(root)
             self.wake.set()
+
+    def _tidy(self, root):
+        """Dejar cada sala en su carpeta y cada procedimiento importado dentro, también los de versiones anteriores."""
+        hide(room_area(root))
+        try:
+            with self.connect(root) as con:
+                names = [r["nombre"] for r in con.execute("SELECT nombre FROM salas WHERE NOT archivada")]
+                items = [dict(r) for r in con.execute("""SELECT p.*, v.opciones, v.sha256 AS perfil_sha256, s.nombre
+                    FROM procedimientos p JOIN versiones v ON p.version=v.id JOIN salas s ON p.sala=s.id""")]
+        except (OSError, sqlite3.Error):
+            LOG.warning("No se pudo leer el registro de salas para ordenar sus carpetas.")
+            return
+        for name in names:
+            try:
+                room_dir(root, name).mkdir(parents=True, exist_ok=True)
+            except OSError:
+                LOG.warning("No se pudo crear la carpeta de la sala %s.", name)
+        for item in items:
+            try:
+                if not self._incoming_path(root, item["id"]).exists():
+                    continue
+                self._materialize(root, item)
+            except (OSError, ValueError, KeyError, TypeError, JobConflict):
+                LOG.warning("No se pudo llevar el procedimiento %s a la carpeta de su sala.", item["id"])
 
     @staticmethod
     def room(con, identifier):
