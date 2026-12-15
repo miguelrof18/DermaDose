@@ -380,7 +380,7 @@ function renderRoom(container, room) {
   updateSelected();
 
   let drag;
-  const table = roomTable(["Seleccionar", "Fecha", "Procedimiento", "Configuración", "Estado", "Acciones"], room.procedimientos.map(item => {
+  const table = roomTable(["Identificador", "Seleccionar", "Fecha", "Procedimiento", "Estado", "Acciones"], room.procedimientos.map(item => {
     const actions = document.createElement("div");
     if (!room.archivada && item.estado === "importado" && item.intento === 0) {
       actions.append(roomButton("Calcular", async () => {
@@ -431,10 +431,12 @@ function renderRoom(container, room) {
       drag.first(drag.checked);
       setSelection(drag.checked);
     };
-    const version = room.versiones.find(v => v.desde === item.desde);
-    const profileName = version?.perfil_nombre || item.perfil?.replace(/\.json$/i, "");
-    return [select, roomDate(item.fecha), description, profileName ? profileName + " · " + roomDate(item.desde) : "—",
-      progress, actions];
+    // Identificador del procedimiento = nombre de su carpeta de caso (sala-<id>). La configuración no se
+    // repite en cada fila: todos los procedimientos de la sala comparten la de la sala.
+    const identifier = document.createElement("code");
+    identifier.textContent = "sala-" + item.id;
+    identifier.title = "Carpeta del caso";
+    return [identifier, select, roomDate(item.fecha), description, progress, actions];
   }));
   table.onpointerup = table.onpointercancel = () => { drag = undefined; };
   table.onpointerleave = () => { drag = undefined; };
