@@ -80,11 +80,11 @@ def case_folder_name(export_root, rdsr_path):
 
 
 def room_dir(root, room_name):
-    """Carpeta de una sala dentro de la carpeta de trabajo: salas/<nombre de la sala>."""
+    """Carpeta de una sala: <carpeta de salas>/<nombre que le dio el usuario>."""
     name = _INVALIDOS.sub("_", str(room_name or "")).strip(" .")[:80] or "sala"
-    if name.casefold() in _RESERVADOS:
-        name = "sala_" + name
-    return Path(root) / casos.SALAS_DIR / name
+    if name.casefold() in _RESERVADOS or name.startswith(("_", ".")) or name.casefold() == "dermadose.sqlite":
+        name = "sala_" + name.lstrip("_.")
+    return Path(root) / name
 
 
 def case_location(root, item, room_name):
@@ -356,7 +356,14 @@ class Rooms:
         opts = config.get("opciones", {})
         casos.option_args(opts)
         key = config.get("perfil")
-        source = casos.profile_source(key, root)
+        try:
+            source = casos.profile_source(key, root)
+        except ValueError:
+            # Perfiles propios de la biblioteca de la carpeta de casos abierta: se copian enteros a la sala.
+            working = self.server.effective_preferences().get("carpeta_casos")
+            if not working:
+                raise
+            source = casos.profile_source(key, working)
         serial, station = (config.get(field, "") for field in ("serie", "estacion"))
         if any(not isinstance(v, str) or len(v) > 160 for v in (serial, station)):
             raise ValueError("Revisa los identificadores del equipo.")
