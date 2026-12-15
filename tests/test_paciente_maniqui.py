@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -29,19 +30,22 @@ def test_eleccion(tmp_path):
     _maniqui(tmp_path, "AM", sexo="M", peso_kg=74, talla_cm=176)
     _maniqui(tmp_path, "AF", sexo="F", peso_kg=62, talla_cm=163)
     _maniqui(tmp_path, "AF_obesa", sexo="F", peso_kg=95, talla_cm=163)
-    _maniqui(tmp_path, "Nino10", sexo=None, edad_min=5, edad_max=15, peso_kg=32, talla_cm=138)
+    # Maniquí propio de niño más pesado que el ICRP156_10M (32 kg) del catálogo.
+    _maniqui(tmp_path, "Nino10", sexo="M", edad_min=5, edad_max=15, peso_kg=45, talla_cm=150)
     elegir = lambda **p: maniquies.elegir(p, [tmp_path])["nombre"]
     assert elegir(sexo="F", edad_anios=60, peso_kg=62, talla_cm=None) == "AF"
     assert elegir(sexo="F", edad_anios=60, peso_kg=90, talla_cm=None) == "AF_obesa"
     assert elegir(sexo="M", edad_anios=50, peso_kg=74, talla_cm=None) == "AM"
-    assert elegir(sexo="M", edad_anios=10, peso_kg=30, talla_cm=None) == "Nino10"
+    assert elegir(sexo="M", edad_anios=10, peso_kg=46, talla_cm=None) == "Nino10"
+    assert elegir(sexo="M", edad_anios=10, peso_kg=30, talla_cm=None) == "ICRP156_10M"
     sin = maniquies.elegir({"sexo": None, "edad_anios": None, "peso_kg": None, "talla_cm": None}, [tmp_path])
     assert sin["nombre"] == "ICRP145_AM" and sin["avisos"]
 
 
 def test_catalogo_icrp_sin_xcat():
     nombres = {m["nombre"] for m in maniquies.catalogo()}
-    assert nombres == {"ICRP145_AM", "ICRP145_AF"}
+    pediatricos = {f"ICRP156_{e}{x}" for e in ("00", "01", "05", "10", "15") for x in "MF"}
+    assert nombres == {"ICRP145_AM", "ICRP145_AF"} | pediatricos
     assert maniquies.elegir({"sexo": "F", "edad_anios": None, "peso_kg": None, "talla_cm": None})["nombre"] == "ICRP145_AF"
     assert maniquies.elegir({"sexo": "M", "edad_anios": None, "peso_kg": None, "talla_cm": None})["nombre"] == "ICRP145_AM"
 
@@ -89,3 +93,29 @@ def test_perfil_generico_aluminio():
     assert to_internal(g)["surface_factors"]["aluminium_fallback"] == "nearest_family"
     g["dosimetry"]["aluminium_fallback"] = "none"
     assert to_internal(g)["surface_factors"]["aluminium_fallback"] == "nearest_family"
+
+
+def test_maniqui_pediatrico_por_edad():
+    def nombre(**p):
+        return maniquies.elegir({"sexo": None, "edad_anios": None, "peso_kg": None, "talla_cm": None, **p})["nombre"]
+    # Intervalos [mín, máx): 0–0,5 · 0,5–3 · 3–7,5 · 7,5–12,5 · 12,5–18 · adulto.
+    for edad, esperado in ((0.25, "00"), (0.5, "01"), (2, "01"), (3, "05"), (7, "05"), (8, "10"), (9, "10"),
+                           (11, "10"), (12.5, "15"), (13, "15"), (17.9, "15")):
+        assert nombre(sexo="F", edad_anios=edad) == f"ICRP156_{esperado}F", edad
+        assert nombre(sexo="M", edad_anios=edad) == f"ICRP156_{esperado}M", edad
+    assert nombre(sexo="M", edad_anios=18) == "ICRP145_AM"
+    # Sin edad: adultos, salvo que talla o peso sean de niño.
+    assert nombre(sexo="M", peso_kg=65, talla_cm=170) == "ICRP145_AM"
+    assert nombre(sexo="F", peso_kg=30) == "ICRP156_10F"
+
+
+def test_mallas_pediatricas_documentadas():
+    import hashlib
+    from dermadose import DATA_DIR
+    for m in maniquies.catalogo():
+        if not m["nombre"].startswith("ICRP156_"):
+            continue
+        meta = json.loads((Path(DATA_DIR) / (Path(m["stl"]).stem + ".json")).read_text(encoding="utf-8"))
+        assert meta["mesh_sha256"] == hashlib.sha256(Path(m["stl"]).read_bytes()).hexdigest()
+        assert meta["length_unit"] == "mm" and meta["coordinate_system"] == "LPS"
+        assert abs(meta["height_mm"] / 10 - meta["maniqui"]["talla_cm"]) < 5 or meta["maniqui"]["edad_referencia"] == 0

@@ -12,3 +12,16 @@ Fuente: ICRP, 2020. Adult mesh-type reference computational phantoms. ICRP Publi
 Ann. ICRP 49(3).
 Se incluyen en DermaDose por decisión de sus responsables; la ICRP no publica condiciones
 de redistribución de estos ficheros. Compruébese con la ICRP antes de otros usos.
+
+
+Maniquíes de referencia de malla de la ICRP, pediátricos (ICRP Publication 156)
+
+icrp156_<edad><sexo>.stl (edad 00, 01, 05, 10, 15; sexo m/f): superficie externa de la piel
+(grupo 12200_Skin_surface) de MRCP_<edad><sexo>.obj de los ficheros electrónicos de la
+publicación, con el mismo proceso que los adultos (herramientas/exportar_piel_mrcp.py): cm a mm,
+ejes LPS sin rotar y bisección de las aristas de más de 5 mm. Cada JSON documenta la huella del
+OBJ de origen, el anclaje, el intervalo de edad en que se usa y la estatura y masa de referencia
+(ICRP Publication 89).
+
+Fuente: ICRP, 2024. Paediatric mesh-type reference computational phantoms. ICRP Publication 156.
+Se incluyen en DermaDose por decisión de sus responsables, como los adultos.
