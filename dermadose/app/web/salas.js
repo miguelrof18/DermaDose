@@ -127,7 +127,7 @@ function roomImport(room) {
         directories.append(next);
       }
       directories.hidden = false;
-      invalidate();
+      report.replaceChildren();
     } catch (error) { byId("case-dialog-error").textContent = error.message; }
   }
   browseButton.onclick = () => explore(path.value.trim().replace(/^"|"$/g, ""));
@@ -146,60 +146,40 @@ function roomImport(room) {
     finally {native.disabled = false;}
   };
   form.append(native, browseButton, directories);
-  const preview = button("Revisar carpeta", "submit");
-  const enqueue = button("Importar procedimientos");
-  enqueue.className = "primary";
-  enqueue.hidden = true;
+  // Un solo paso: al elegir la carpeta se importa directamente (sin vista previa que confirmar).
+  const preview = button("Importar", "submit");
+  preview.className = "primary";
   const report = document.createElement("div");
   report.setAttribute("role", "status");
-  form.append(preview, enqueue, report);
-  let snapshot;
-  let revision = 0;
-  function invalidate() {
-    revision++;
-    snapshot = undefined;
-    enqueue.hidden = true;
-    report.replaceChildren();
-  }
-  path.oninput = invalidate;
+  form.append(preview, report);
+  path.oninput = () => report.replaceChildren();
   form.onsubmit = action(preview, async () => {
-    invalidate();
-    const version = revision;
-    report.textContent = "Revisando informes…";
-    let result;
+    report.textContent = "Importando…";
+    let result, imported = {};
     try {
       result = await jsonRequest(roomPath(room.id) + "/vista-previa", "POST", {
         ruta: path.value.trim().replace(/^"|"$/g, "")
       });
+      const counts = result.recuentos;
+      if (counts.pendiente || counts.revisar)
+        imported = await jsonRequest(roomPath(room.id) + "/importar", "POST", {token: result.token, calcular: false});
     } catch (error) {
-      if (version === revision) report.textContent = "";
+      report.textContent = "";
       throw error;
     }
-    if (version !== revision) return;
-    snapshot = result;
     const counts = result.recuentos;
-    report.textContent = (counts.pendiente || 0) + " listos · " + (counts.revisar || 0) + " para revisar · " +
-      (counts.duplicado || 0) + " repetidos · " + result.omitidos + " archivos omitidos";
-    if (result.incidencias.length) {
-      const list = document.createElement("ul");
-      for (const item of result.incidencias) list.appendChild(document.createElement("li")).textContent = item.archivo + " · " + item.mensaje;
-      report.append(list);
+    if (!(counts.pendiente || counts.revisar)) {
+      report.textContent = counts.duplicado
+        ? "Los procedimientos de esta carpeta ya están importados en esta sala."
+        : "No se encontraron informes de dosis DICOM para importar. Si elegiste un ZIP, descomprímelo primero.";
+      return;
     }
-    enqueue.hidden = !(counts.pendiente || counts.revisar);
-    if (enqueue.hidden) {
-      report.append(document.createElement("br"),
-        counts.duplicado ? "Los informes detectados ya están registrados. Consulta la lista de la sala."
-                         : "No se encontraron informes de dosis DICOM para importar. Si elegiste un ZIP, descomprímelo primero.");
-    }
-    if (!counts.pendiente && counts.revisar) enqueue.textContent = "Registrar incidencias";
-    else enqueue.textContent = "Importar procedimientos";
-  });
-  enqueue.onclick = action(enqueue, async () => {
-    if (!snapshot) return;
-    const result = await jsonRequest(roomPath(room.id) + "/importar", "POST", {token: snapshot.token, calcular: false});
+    const parts = [(imported.importado || 0) + " importados"];
+    if (imported.revisar) parts.push(imported.revisar + " para revisar");
+    if (counts.duplicado) parts.push(counts.duplicado + " repetidos que ya estaban en esta sala");
     byId("case-dialog").close();
     await loadRooms();
-    byId("rooms-message").textContent = (result.importado || 0) + " importados sin calcular y " + (result.revisar || 0) + " para revisar.";
+    byId("rooms-message").textContent = parts.join(" · ") + ".";
   });
 }
 
