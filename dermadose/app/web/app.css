@@ -380,3 +380,5 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
   #result-content .procedure-metrics, #result-content .procedure-metrics + .procedure-metrics { grid-template-columns: 1fr; }
   .procedure-metrics div { flex-direction: row; align-items: center; justify-content: space-between; }
 }
+.danger { border-color: #c0646a; color: #ffd9db; }
+.danger:hover:not(:disabled) { background: #6b2a30; }

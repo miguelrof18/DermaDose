@@ -342,6 +342,9 @@ class Handler(BaseHTTPRequestHandler):
                         if self.command == "PUT":
                             return self.send_json(rooms.save(root, self.read_json(), identifier))
                         if self.command == "DELETE":
+                            data = self.read_json()
+                            if data.get("completa"):
+                                return self.send_json(rooms.delete_room(root, identifier, data.get("nombre")))
                             return self.send_json(rooms.set_state(root, identifier, "eliminar"))
                     if self.command == "POST" and len(segments) == 4:
                         action = segments[3]

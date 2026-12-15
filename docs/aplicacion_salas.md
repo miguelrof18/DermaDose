@@ -18,3 +18,9 @@ El registro de salas, versiones, incidencias y cola reside en `DermaDose/salas/_
 Para comprobar el flujo en Windows, crear dos salas con equipos distintos y revisar una exportación sintética que incluya un RDSR válido, un duplicado, un equipo que no coincida y un archivo ilegible. Verificar los recuentos, pulsar **Importar y calcular** y comprobar que el caso válido termina y los otros quedan clasificados. Pausar otra importación, reiniciar y comprobar que la cola persiste.
 
 Las pruebas iniciales usan datos sintéticos. Antes de usar el flujo con volumen hospitalario, comprobar qué identificadores exporta cada sala, comparar una muestra con el cálculo manual y medir tiempos y espacio.
+
+
+## Archivar o eliminar una sala
+
+- **Archivar** la oculta de la cola y conserva todo; se puede reactivar.
+- **Eliminar** (también desde una sala archivada) borra la sala por completo: sus procedimientos, los RDSR importados, sus resultados, sus configuraciones y su carpeta `salas/<sala>`. Pide escribir el nombre de la sala y no se puede deshacer. Los archivos de la exportación original no se tocan, y si la carpeta de la sala contiene archivos ajenos a DermaDose, se conserva.
