@@ -69,6 +69,11 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
     casos = procedimientos(base, clave, dias, hasta)
     if not casos:
         raise ValueError("No hay procedimientos de ese paciente en la base dentro de la ventana.")
+    # Procedimientos registrados cuyos resultados ya no están (carpeta borrada o movida): se omiten y se nombran.
+    omitidos = [c for c in casos if not c["carpeta"] or not (_resultados(c["carpeta"])/"mapa_dosis.npz").is_file()]
+    casos = [c for c in casos if c not in omitidos]
+    if not casos:
+        raise ValueError("Ningún procedimiento de ese paciente tiene su mapa de dosis disponible.")
     grupos: dict[str, dict] = {}
     for caso in casos:
         mapa = cargar_mapa(_resultados(caso["carpeta"]))
@@ -126,7 +131,11 @@ def acumular(base: Path, clave: str, dias: int | None = None, hasta: str | None 
         "nota": ("Mapas sumados cara a cara sobre la misma superficie." if sumable else
                  "Los procedimientos usan superficies distintas: los mapas solo se suman dentro de cada superficie. "
                  "La suma de las PSD es una cota superior conservadora de la PSD acumulada."),
+        "omitidos": [{"caso_id": c["caso_id"], "fecha_procedimiento": c["fecha_procedimiento"]} for c in omitidos],
     }
+    if omitidos:
+        resultado["nota"] += (" No se incluyen " + ", ".join(c["caso_id"] for c in omitidos) +
+                              ": están registrados en la base pero sus resultados ya no están en su carpeta.")
     salida = Path(salida) if salida else Path(base).resolve().parent/"acumulados"/f"{clave}_{resultado['hasta']}"
     salida.mkdir(parents=True, exist_ok=True)
     (salida/"acumulado.json").write_text(json.dumps(resultado, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

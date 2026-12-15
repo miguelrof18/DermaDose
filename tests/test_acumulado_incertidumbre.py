@@ -96,3 +96,12 @@ def test_aportes_corresponden_al_mismo_punto(tmp_path):
     group, = result["grupos_por_superficie"]
     assert group["area_irradiada_cm2"] == pytest.approx(1.)
     assert group["dosis_media_gy"] == pytest.approx(1.6)
+
+
+def test_procedimiento_sin_resultados_se_omite(tmp_path):
+    a = _caso(tmp_path, "a", [1.0, 0.5]); b = _caso(tmp_path, "b", [1.5, 0.2])
+    base = _base(tmp_path, [("a", "2026-11-20", "m", a, 1.0), ("b", "2026-12-01", "m", b, 1.5),
+                            ("borrado", "2026-10-01", "m", tmp_path/"borrado"/"resultados", 9.0)])
+    r = acumular(base, clave_paciente("P1"), salida=tmp_path/"out")
+    assert r["n_procedimientos"] == 2 and r["psd_acumulada_gy"] == pytest.approx(2.5)
+    assert [o["caso_id"] for o in r["omitidos"]] == ["borrado"] and "borrado" in r["nota"]
