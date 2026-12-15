@@ -44,7 +44,8 @@ class Job:
 
     @property
     def directory(self):
-        root = self.folder if self.tipo == "reconstruir_base" else self.folder.parent
+        from .servicios.casos import working_root
+        root = self.folder if self.tipo == "reconstruir_base" else working_root(self.folder)
         return root / "_dermadose_app" / "trabajos"
 
     def snapshot(self):
@@ -70,7 +71,8 @@ def characterization_command(source, stage):
 def publish(folder, staging):
     from dermadose.salida.base_datos import registrar_caso
 
-    database = folder.parent / "dermadose.sqlite"
+    from .servicios.casos import working_root
+    database = working_root(folder) / "dermadose.sqlite"
     if database.resolve() != database:
         raise PermissionError("La base debe estar dentro de la carpeta de casos.")
     target = folder / "resultados"
@@ -145,6 +147,7 @@ class Jobs:
             thread.start()
 
     def _run(self, job):
+        from .servicios.casos import working_root
         stage = job.folder / ("._dermadose_" + job.id)
         stage = extended_path(stage)
         stage_created = False
@@ -163,7 +166,7 @@ class Jobs:
                         "--salida", str(stage / "informe_dosimetrico.pdf")]
             elif job.tipo == "acumulado":
                 args = [sys.executable, "-u", "-m", "dermadose.acumulado", "--base",
-                        str(job.folder.parent / "dermadose.sqlite"), "--caso", job.folder.name,
+                        str(working_root(job.folder) / "dermadose.sqlite"), "--caso", job.folder.name,
                         "--salida", str(stage / "acumulado"), *job.options]
             elif job.tipo == "reconstruir_base":
                 args = [sys.executable, "-u", "-m", "dermadose.app.servicios.reconstruir",

@@ -12,12 +12,36 @@ from dermadose.salida.archivos import AUDITORIA
 from . import busqueda
 
 
+# Los procedimientos importados desde una sala viven en CARPETA_DE_TRABAJO/salas/<sala>/<identificador>.
+SALAS_DIR = "salas"
+RESERVED = {"resultados", "acumulados", SALAS_DIR}
+
+
+def working_root(folder):
+    """Carpeta de trabajo de un caso: la que lo contiene, o la de arriba de salas/<sala>/ si es de una sala."""
+    folder = Path(folder).resolve()
+    room_dir = folder.parent
+    if room_dir.parent.name == SALAS_DIR and (room_dir.parent.parent / "_salas").is_dir():
+        return room_dir.parent.parent
+    return room_dir
+
+
 def resolve_case(root, case_id):
     root = Path(root).resolve()
-    if not case_id or case_id.startswith((".", "_")) or "/" in case_id or "\\" in case_id or case_id in {"resultados", "acumulados"}:
+    if not case_id or case_id.startswith((".", "_")) or "/" in case_id or "\\" in case_id or case_id in RESERVED:
         raise PermissionError("Identificador de caso no permitido.")
     folder = root / case_id
-    if folder.resolve().parent != root or folder.is_symlink():
+    if not folder.is_dir():
+        rooms = root / SALAS_DIR
+        found = [d / case_id for d in rooms.iterdir() if d.is_dir() and not d.is_symlink() and (d / case_id).is_dir()] \
+            if rooms.is_dir() and not rooms.is_symlink() else []
+        if len(found) > 1:
+            raise PermissionError(f"El identificador {case_id} está repetido en varias salas.")
+        if found:
+            folder = found[0]
+    parent_ok = folder.resolve().parent == root or (
+        folder.resolve().parent.parent == root / SALAS_DIR and folder.resolve().parent.parent.parent == root)
+    if not parent_ok or folder.is_symlink():
         raise PermissionError("El caso debe estar dentro de la carpeta de casos.")
     if not folder.is_dir():
         raise FileNotFoundError(f"No existe el caso {case_id}.")
@@ -87,7 +111,7 @@ def has_report(folder):
     from .resultados import artifact
 
     try:
-        artifact(folder.parent, folder.name, "informe.pdf")
+        artifact(working_root(folder), folder.name, "informe.pdf")
     except (OSError, ValueError):
         return False
     return True
@@ -99,7 +123,7 @@ def list_cases(root, search=""):
     root = Path(root).resolve()
     rows = []
     for path in root.iterdir():
-        if path.name.startswith((".", "_")) or path.name in {"resultados", "acumulados"}:
+        if path.name.startswith((".", "_")) or path.name in RESERVED:
             continue
         if path.is_dir() and not path.is_symlink() and path.resolve().parent == root:
             if not (path / "_dermadose_sala.json").is_file():
@@ -213,7 +237,7 @@ def assigned_profile(folder):
     marker = read_object(case_file(folder, "_dermadose_sala.json"))
     if marker:
         revision = UUID(marker["version"]).hex
-        path = folder.parent / "_salas" / revision / "equipo.json"
+        path = working_root(folder) / "_salas" / revision / "equipo.json"
         identifier = None
     else:
         directory = assignment_directory(folder)
@@ -362,11 +386,15 @@ def create_case(root, data):
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip().rstrip(". ")
     reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
     if (not name or name.startswith((".", "_")) or len(name) > 100 or
-            name.split(".")[0].upper() in reserved or name.casefold() in {"resultados", "acumulados"}):
+            name.split(".")[0].upper() in reserved or name.casefold() in RESERVED):
         raise ValueError("Indique un nombre de carpeta válido.")
     target = root / name
-    if target.exists() or target.is_symlink():
-        raise JobConflict("Ya existe un caso con ese nombre.")
+    try:
+        in_room = resolve_case(root, name) != target
+    except (FileNotFoundError, PermissionError):
+        in_room = False
+    if target.exists() or target.is_symlink() or in_room:
+        raise JobConflict("Ya existe un caso con ese nombre (también se comprueban los procedimientos de las salas).")
     payload = decode_report(data.get("rdsr"))
     rdsr_summary(payload)
     source = profile_source(data.get("perfil"), root)
@@ -436,7 +464,7 @@ def replace_input(folder, data):
         rdsr_summary(payload)
         atomic_bytes(case_file(folder, candidates[0].name if candidates else "rdsr.dcm"), payload)
     elif "perfil" in data and "rdsr" not in data:
-        source = profile_source(data["perfil"], folder.parent)
+        source = profile_source(data["perfil"], working_root(folder))
         assign_profile(folder, data["perfil"], source)
     else:
         raise ValueError("Indique un único fichero para sustituir.")

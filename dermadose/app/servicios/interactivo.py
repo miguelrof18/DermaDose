@@ -136,7 +136,7 @@ class Sessions:
         self.lock, self.sessions = Lock(), {}
 
     def get(self, root, case_id, jobs, parallel):
-        from .casos import read_object, option_args, case_file
+        from .casos import read_object, option_args, case_file, working_root
         folder = results_folder(root, case_id)
         stamp = tuple((path.stat().st_mtime_ns, path.stat().st_size) for path in (
             contained_file(folder, folder / "auditoria" / "resultados.json.gz"),
@@ -145,7 +145,7 @@ class Sessions:
         with self.lock:
             cached = self.sessions.get(key)
             if cached is None or cached[0] != stamp:
-                options = read_object(case_file(folder.parent, "_dermadose_app.json"))
+                options = read_object(case_file(working_root(folder), "_dermadose_app.json"))
                 # Las opciones explícitas de colocación del cálculo se reconstruyen desde la auditoría.
                 args = option_args({key: value for key, value in options.items()
                                     if key not in {"informe", "visor", "rapido"}})
