@@ -49,3 +49,25 @@ def test_no_omite_kerma_relevante_ni_distancias_del_perfil():
 def test_todos_omitidos_es_error():
     with pytest.raises(InputError):
         omit_negligible_invalid([Ev("1", 1e-6, sid_mm=0.)], Equipo())
+
+
+def test_sid_del_evento_mas_proximo_si_los_vecinos_no_coinciden():
+    from dermadose.entrada.research_policy import _recover_sid
+
+    @dataclasses.dataclass(frozen=True)
+    class EvA:
+        uid: str
+        sid_mm: float
+        timestamp: str
+        sod_mm: float = 810.
+        plane: str = "A"
+        primary_deg: float = 0.
+        secondary_deg: float = -2.
+
+    # Caso real: el detector pasa de 1194,9 a 1104,8 mm y el evento intermedio registra SID = 0.
+    eventos = [EvA("25", 1194.9, "20221213085445"), EvA("26", 0., "20221213085453"), EvA("27", 1104.8, "20221213085458")]
+    r = _recover_sid(eventos, 1)
+    assert r["value_mm"] == 1104.8 and r["method"] == "nearest_event_same_projection"
+    assert r["range_of_nearby_values_mm"] == [1104.8, 1194.9]
+    # Con otra proyección no se recupera.
+    assert _recover_sid([EvA("1", 1100., "1", primary_deg=40.), EvA("2", 0., "2")], 1) is None

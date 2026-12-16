@@ -47,12 +47,35 @@ def _recover_sid(events, index):
     after = [e for j, e in candidates if j > index]
     donors = [before[-1], after[0]] if before and after else (
         before[-2:] if before else after[:2])
-    if len(donors) != 2 or abs(donors[0].sid_mm - donors[1].sid_mm) > 0.1:
+    if len(donors) == 2 and abs(donors[0].sid_mm - donors[1].sid_mm) <= 0.1:
+        return dict(value_mm=donors[0].sid_mm, original_mm=event.sid_mm,
+                    source_event_uids=[e.uid for e in donors],
+                    source_values_mm=[e.sid_mm for e in donors],
+                    method='agreeing_nearby_events_same_plane')
+    if not candidates:
         return None
-    return dict(value_mm=donors[0].sid_mm, original_mm=event.sid_mm,
-                source_event_uids=[e.uid for e in donors],
-                source_values_mm=[e.sid_mm for e in donors],
-                method='agreeing_nearby_events_same_plane')
+    # Los vecinos de la misma proyección no coinciden (el detector se movió, p. ej. entre 1195 y 1105 mm) o
+    # solo hay uno: se toma el del evento más próximo en el tiempo. La SID solo cambia el tamaño del campo en
+    # la piel (proporcional a 1/SID), no el kerma, así que la dosis por unidad de área no depende de ella.
+    nearest = min(candidates, key=lambda item: (_seconds_apart(event, item[1], index, item[0]), item[0] < index))[1]
+    values = sorted({round(e.sid_mm, 1) for _, e in candidates})
+    return dict(value_mm=nearest.sid_mm, original_mm=event.sid_mm,
+                source_event_uids=[nearest.uid], source_values_mm=[nearest.sid_mm],
+                range_of_nearby_values_mm=[values[0], values[-1]],
+                method='nearest_event_same_projection')
+
+
+def _seconds_apart(event, other, index, other_index):
+    """Segundos entre dos eventos por su hora DICOM; sin hora, la distancia en número de eventos."""
+    from datetime import datetime
+    def moment(value):
+        digits = ''.join(ch for ch in str(value or '') if ch.isdigit() or ch == '.')
+        try:
+            return datetime.strptime(digits.split('.')[0][:14], '%Y%m%d%H%M%S')
+        except ValueError:
+            return None
+    a, b = moment(event.timestamp), moment(other.timestamp)
+    return abs((a - b).total_seconds()) if a and b else float(abs(index - other_index)) * 1e6
 
 
 _DISTANCE_FIELDS = ('sid_mm', 'sod_mm', 'srp_mm')
@@ -205,7 +228,9 @@ def prepare_events(events, equipment):
             if recovery:
                 updates['sid_mm'] = recovery['value_mm']
                 updates['original'] = {**event.original, 'sid_recovery': recovery}
-                quality['sid_mm'] = 'estimated_from_agreeing_nearby_events'
+                quality['sid_mm'] = ('estimated_from_agreeing_nearby_events'
+                                     if recovery['method'] == 'agreeing_nearby_events_same_plane'
+                                     else 'estimated_from_nearest_event_same_projection')
         if (research and profile.get('recover_missing_geometry', True) is True
                 and any(not _valid_distance(getattr(event, key)) for key in ('sod_mm', 'srp_mm'))):
             geometry = _recover_geometry(events, index - 1)

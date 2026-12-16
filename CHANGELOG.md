@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- SID nula o ausente en un evento: si los eventos próximos de la misma proyección no coinciden entre sí (el detector se movió) o solo hay uno, se toma la SID del más próximo en el tiempo, con constancia en la auditoría (`sid_recovery`, con el intervalo de valores vecinos) y en las suposiciones. La SID solo afecta al tamaño del campo en la piel.
 - Eventos del RDSR con geometría inválida (p. ej. SID = 0) que no se pueden recuperar: si su kerma de referencia es despreciable (< 0,1 mGy o < 0,1 % del total) se omiten en vez de detener el cálculo. Quedan en `omitted_events` del resumen, en las suposiciones y en la valoración del informe PDF, con su Ka,r. Con kerma no despreciable se sigue deteniendo.
 - Salas: «Seleccionar carpetas en Windows» permite elegir varias carpetas a la vez (arrastrando, o con Ctrl o Mayús) con el selector moderno de Windows, y las importa juntas. Con varias, un RDSR suelto en una de ellas toma el nombre de esa carpeta como identificador. Si el selector moderno falla, se abre el de una sola carpeta. También se pueden escribir varias rutas separadas por «;».
 - Maniquíes pediátricos de la ICRP (Publicación 156): niño y niña de 0, 1, 5, 10 y 15 años, solo la piel, exportados con `herramientas/exportar_piel_mrcp.py` (que reproduce exactamente el adulto de la Publicación 145). Se eligen por edad con intervalos 0–0,5 · 0,5–3 · 3–7,5 · 7,5–12,5 · 12,5–18 años; sin edad conocida, adultos salvo talla < 150 cm o peso < 40 kg. Los intervalos de edad pasan a ser [mín, máx).
