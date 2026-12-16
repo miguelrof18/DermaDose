@@ -202,9 +202,10 @@ def identify(report, versions):
         return None, "El informe no trae un identificador de documento DICOM."
     if not report["fecha"]:
         return None, "Falta una fecha válida para seleccionar la configuración de sala."
-    version = next((v for v in versions if v["desde"] <= report["fecha"]), None)
+    # La configuración vigente en la fecha del procedimiento; si es anterior a todas, la más antigua.
+    version = next((v for v in versions if v["desde"] <= report["fecha"]), versions[-1] if versions else None)
     if not version:
-        return None, "No hay una configuración de sala vigente para la fecha del procedimiento."
+        return None, "La sala no tiene ninguna configuración."
     if not report["n_eventos"]:
         return version["id"], "El informe no contiene eventos de irradiación."
     if len(report["series"]) > 1 or len(report["estaciones"]) > 1 or len(report["dispositivos"]) > 1:
@@ -413,8 +414,9 @@ class Rooms:
         with self.lock, self.connect(root) as con:
             rows = con.execute("""SELECT s.*, v.perfil, v.id AS version_activa, COUNT(p.id) AS procedimientos,
                 COUNT(CASE WHEN p.estado='terminado' THEN 1 END) AS calculados
-                FROM salas s LEFT JOIN versiones v ON v.id=(SELECT id FROM versiones
-                    WHERE sala=s.id AND desde<=? ORDER BY desde DESC LIMIT 1)
+                FROM salas s LEFT JOIN versiones v ON v.id=COALESCE((SELECT id FROM versiones
+                    WHERE sala=s.id AND desde<=? ORDER BY desde DESC LIMIT 1),
+                    (SELECT id FROM versiones WHERE sala=s.id ORDER BY desde LIMIT 1))
                 LEFT JOIN procedimientos p ON p.sala=s.id GROUP BY s.id ORDER BY s.archivada, s.nombre""",
                 (date.today().isoformat(),))
             return [{**dict(row), "perfil_nombre": self.profile_name(root, row["version_activa"])} for row in rows]

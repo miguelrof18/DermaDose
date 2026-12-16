@@ -293,7 +293,7 @@ function renderRoom(container, room) {
     }));
     toolbar.append(deleteButton);
   }
-  const current = room.versiones.find(version => version.desde <= roomToday());
+  const current = room.versiones.find(version => version.desde <= roomToday()) || room.versiones[room.versiones.length - 1];
   const config = document.createElement("p");
   config.textContent = (room.archivada ? "Sala archivada. " : "") +
     (current ? "Perfil activo: " + (current.perfil_nombre || "Nombre no disponible") + " · desde el " + roomDate(current.desde) : "Sin configuración vigente hoy.");

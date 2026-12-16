@@ -232,3 +232,14 @@ def test_procedimientos_de_sala_en_su_carpeta(tmp_path):
     (root / "suelto").mkdir()
     assert casos.working_root(root / "suelto") == root and casos.resolve_case(root, "suelto") == root / "suelto"
     assert room_dir(root, 'Sala: "A"').name == "Sala_ _A_"
+
+
+def test_procedure_before_first_configuration_uses_the_oldest():
+    from dermadose.app.servicios.salas import identify
+    versions = [{"id": "nueva", "desde": "2026-12-16", "serie": "", "estacion": ""},
+                {"id": "antigua", "desde": "2025-06-01", "serie": "", "estacion": ""}]
+    base = {"uid": "1.2.3", "n_eventos": 1, "series": set(), "estaciones": set(), "dispositivos": set()}
+    assert identify({**base, "fecha": "2018-09-18"}, versions) == ("antigua", "")
+    assert identify({**base, "fecha": "2025-07-01"}, versions)[0] == "antigua"
+    assert identify({**base, "fecha": "2026-12-20"}, versions)[0] == "nueva"
+    assert identify({**base, "fecha": "2018-09-18"}, [])[0] is None
