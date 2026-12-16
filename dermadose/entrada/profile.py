@@ -30,6 +30,8 @@ GENERIC = PACKAGE_DATA/"perfil_generico.json"
 RETIRED = {
     "device": ("service",),
     "dosimetry": ("aluminium_fallback",),
+    # El maniquí ICRP se coloca siempre con el vértice de la cabeza en el borde de cabecera del tablero.
+    "patient": ("phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"),
 }
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
 FIELDS = {
@@ -39,7 +41,7 @@ FIELDS = {
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "tabletop", "mattress", "transmission"},
-    "patient": {"shoulders_from_head_edge_mm", "head_from_head_edge_mm", "phantom_anchor"},
+    "patient": set(),
     "dosimetry": {"surface_factors", "scatter_kernel"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
@@ -164,19 +166,6 @@ def _mattress_free(table: dict):
                          "(mm), p. ej. {\"value\": 65, \"source\": \"medido\"}. El espesor bajo el paciente lo calcula "
                          "el programa: quite \"free\" y \"loaded\".")
     return value
-
-
-def _phantom_anchor(patient: dict) -> str:
-    """Qué parte del maniquí se alinea con el borde de cabecera del tablero.
-
-    'head' (por defecto): el vértice de la cabeza, a head_from_head_edge_mm del borde.
-    'shoulders': la parte superior de los hombros, a shoulders_from_head_edge_mm del borde
-    (la opción «shoulder to table head distance» de Radimetrics).
-    """
-    anchor = str(_value(patient.get("phantom_anchor", "head"))).lower()
-    if anchor not in ("head", "shoulders"):
-        raise InputError("Perfil: patient.phantom_anchor debe ser 'head' o 'shoulders'.")
-    return anchor
 
 
 def _check_fields(profile: dict) -> None:
@@ -373,13 +362,12 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
 def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     characterization = _characterize_beam(profile, profile)
     dev, geo, beam = profile["device"], profile["geometry"], profile["beam"]
-    cal, pat, dos = profile["calibration"], profile["patient"], profile["dosimetry"]
+    cal, pat, dos = profile["calibration"], profile.get("patient", {}), profile["dosimetry"]
     tab = _table_internal(profile["table"])
     tracked = {"geometry": ("source_to_isocenter_mm", "reference_point_from_isocenter_mm"),
                "beam": ("anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm"),
                "calibration": ("cf",),
-               "table": ("readings_to_motion", "reference"),
-               "patient": ("shoulders_from_head_edge_mm",)}
+               "table": ("readings_to_motion", "reference")}
     assumed = [f"{block}.{key}" for block, keys in tracked.items() for key in keys
                if key in profile[block] and _source(profile[block][key]) is None]
     assumed += _table_assumed(profile["table"])
@@ -411,15 +399,12 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         "id": f"{dev.get('name', 'equipo')}-mesa", "name": f"Mesa de {dev.get('name', 'equipo')}",
         "source": "perfil de equipo (formato simplificado)",
         "length_mm": size[0], "width_mm": size[1], "thickness_mm": size[2],
-        "phantom_anchor": _phantom_anchor(pat),
         "positive_primary_detector": "left" if signs[0] == 1 else "right",
         "positive_secondary_detector": "cranial" if signs[1] == 1 else "caudal",
         "motion_matrix_i_per_mm": _value(tab["readings_to_motion"]),
         "motion_note": _source(tab["readings_to_motion"]) or "Supuesta: no se ha comprobado con desplazamientos conocidos.",
         "radimetrics": {"other_readings_mm": {
-            k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress_free),
-                                             ("shoulder_to_head", pat.get("shoulders_from_head_edge_mm")),
-                                             ("head_to_edge", pat.get("head_from_head_edge_mm")))
+            k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress_free),)
             if v is not None}},
     }
     if tab.get("reference"):

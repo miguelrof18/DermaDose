@@ -151,10 +151,11 @@ def list_cases(root, search=""):
 
 
 REPORT_FIELDS = ("paciente", "sexo", "edad", "peso", "talla", "procedimiento", "nrd", "region", "medico", "sala", "centro")
+# El maniquí ICRP va siempre con la cabeza en el borde de cabecera; se mueve con «Mover paciente».
+RETIRED_OPTIONS = {"distancia_cabeza_mm"}
 NUMERIC_OPTIONS = {
     "espesor_colchoneta_mm": ("--espesor-colchoneta-mm", 0),
     "distancia_hombros_mm": ("--distancia-hombros-mm", 0),
-    "distancia_cabeza_mm": ("--distancia-cabeza-mm", 0),
     "desplazamiento_lateral_mm": ("--desplazamiento-lateral-mm", None),
     "desplazamiento_longitudinal_mm": ("--desplazamiento-longitudinal-mm", None),
     "giro_deg": ("--giro-deg", None),
@@ -327,6 +328,9 @@ def report_values(values):
 def option_args(values):
     import math
 
+    if isinstance(values, dict):
+        # Opciones retiradas que pueden quedar en casos guardados: se ignoran.
+        values = {k: v for k, v in values.items() if k not in RETIRED_OPTIONS}
     if not isinstance(values, dict) or set(values) - (NUMERIC_OPTIONS.keys() | FLAGS.keys() | {"evento_referencia", "informe"}):
         raise ValueError("Hay opciones de cálculo desconocidas.")
     args = []

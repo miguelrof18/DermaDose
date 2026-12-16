@@ -33,6 +33,9 @@ from dermadose.salida.archivos import AUDITORIA, escribir_json
 
 
 TRUNK_HALF_WIDTH_MM = 150.
+# TC sin registro en el tablero o XCAT: distancia supuesta del borde de cabecera a los hombros
+# (--distancia-hombros-mm la cambia). Los maniquíes ICRP no la usan: van con la cabeza en el borde.
+DEFAULT_SHOULDER_DISTANCE_MM = 400.
 
 
 class ExampleError(ValueError):
@@ -214,7 +217,7 @@ def _mesh_vertices_lps(mesh_path, metadata):
 
 def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad_mm=None,
                   shoulder_distance_mm=None, reference_event='kerma_weighted', allow_estimates=None, support_check=True,
-                  head_offset_mm=None, manual_offset=None):
+                  manual_offset=None):
     """Resolve M_T<-C and the room reference (t_0, m_0) into ``data``; return the placement audit."""
     from dermadose.geometria.placement import (CHEST_BELOW_SHOULDERS_MM, estimate_ct_registration, estimate_room_reference,
                             pose_rotation, select_target)
@@ -259,11 +262,11 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         return float(pad_mm), source
 
     def shoulders():
+        # Solo para una TC sin registro en el tablero o el XCAT (los maniquíes ICRP van por la cabeza).
         if shoulder_distance_mm is not None:
             return float(shoulder_distance_mm), 'explicit'
-        if readings.get('shoulder_to_head') is not None:
-            return float(readings['shoulder_to_head']), 'table_profile_typical_value'
-        raise ExampleError('Indique la distancia cabecera–hombros con --distancia-hombros-mm.')
+        return DEFAULT_SHOULDER_DISTANCE_MM, 'default_research_assumption'
+
 
     cache = {}
 
@@ -284,8 +287,6 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         # la colchoneta por su punto más posterior (el ajuste de apoyo lo afina).
         require_estimates('la colocación del maniquí en el tablero')
         pad, pad_source = mattress()
-        offset = head_offset_mm if head_offset_mm is not None else readings.get('head_to_edge', 0.)
-        offset = float(offset or 0.)
         vt = vertices_lps() @ rotation.T            # ejes del tablero, origen arbitrario
         x_mid = .5*(vt[:, 0].min() + vt[:, 0].max())
         # Apoyo en el tronco: franja central de ±150 mm; las manos de los brazos colgando
@@ -293,35 +294,24 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         trunk = vt[np.abs(vt[:, 0] - x_mid) <= TRUNK_HALF_WIDTH_MM]
         head_first = float((rotation @ np.array([0., 0., 1.]))[2]) > 0
         y_low = float(trunk[:, 1].max())             # y del tablero hacia abajo: punto más bajo del tronco
-        # El extremo del cuerpo más próximo al borde de cabecera del tablero (z_T máxima) queda
-        # en ese borde: la cabeza con la cabeza primero y los pies con los pies primero.
-        by_shoulders = table.get('phantom_anchor') == 'shoulders' and head_first  # pies primero: los pies al borde
-        if by_shoulders:
-            # Como Radimetrics: la parte superior de los hombros a una distancia fija del borde de cabecera.
-            if 'posterior_shoulder_midline_mm' not in metadata:
-                raise ExampleError('El maniquí no documenta posterior_shoulder_midline_mm: no se puede anclar por los hombros.')
-            offset, offset_source = shoulders()
-            end_z = float((rotation @ np.asarray(metadata['posterior_shoulder_midline_mm'], dtype=float))[2])
-        else:
-            end_z = float(vt[:, 2].max())
+        # El extremo de la malla más próximo al borde de cabecera del tablero (z_T máxima) queda
+        # justo en ese borde: el vértice de la cabeza con la cabeza primero (los pies, con los pies primero).
+        # Para desplazarlo se usa «Mover paciente» (desplazamiento longitudinal).
+        end_z = float(vt[:, 2].max())
         anchor_t_coords = np.array([x_mid, y_low, end_z])
         anchor = rotation.T @ anchor_t_coords
-        head_z = -offset
+        head_z = 0.
         registration = {'mesh_sha256': audit['mesh_sha256'], 'anchor_ct_lps_mm': anchor.tolist(),
                         'anchor_table_mm': [0., -pad, head_z], 'rotation_table_from_ct': rotation.tolist(),
-                        'anchor_definition': ('shoulder_top_lateral_centre_lowest_back' if by_shoulders
-                                              else 'head_apex_lateral_centre_lowest_back'),
+                        'anchor_definition': 'head_apex_lateral_centre_lowest_back',
                         'support_lateral_half_width_mm': TRUNK_HALF_WIDTH_MM,
                         'status': 'estimated_phantom_head_at_table_edge',
                         'estimate': {'method': 'phantom_head_at_table_edge', 'mattress_mm': pad,
-                                     'mattress_source': pad_source, 'body_end_from_table_edge_mm': offset,
+                                     'mattress_source': pad_source, 'body_end_from_table_edge_mm': 0.,
                                      'head_first': head_first, 'intervention_pose': pose,
                                      'hypotheses': [f"Maniquí {audit.get('phantom')} de referencia, no la anatomía del paciente.",
-                                                    (f'Parte superior de los hombros a {offset:g} mm del borde de cabecera del tablero (como Radimetrics).'
-                                                     if by_shoulders else
-                                                     ('Vértice de la cabeza' if head_first else 'Extremo de los pies') +
-                                                     ' en el borde de cabecera del tablero' +
-                                                     (f' menos {offset:g} mm' if offset else '') + '.'),
+                                                    ('Vértice de la cabeza' if head_first else 'Extremo de los pies') +
+                                                    ' alineado con el borde de cabecera del tablero.',
                                                     'Centrado lateralmente en el tablero (punto medio de su anchura).',
                                                     'Apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media).']}}
         placement_status = registration['status']
@@ -405,9 +395,9 @@ def main(argv=None):
                         help='Carpeta adicional de maniquíes (STL + JSON con bloque «maniqui»); '
                              'se usa con --mesh auto')
     parser.add_argument('--espesor-colchoneta-mm', type=float, help='Espesor efectivo de la colchoneta bajo carga')
-    parser.add_argument('--distancia-hombros-mm', type=float, help='Distancia de la cabecera del tablero al plano de hombros')
-    parser.add_argument('--distancia-cabeza-mm', type=float,
-                        help='Maniquí ICRP: distancia de la cabeza (o de los pies, con los pies primero) al borde de cabecera del tablero (0 por defecto)')
+    parser.add_argument('--distancia-hombros-mm', type=float,
+                        help='TC sin registro o XCAT: distancia del borde de cabecera del tablero a los hombros '
+                             '(400 mm por defecto). Los maniquíes ICRP van siempre con la cabeza en el borde')
     parser.add_argument('--evento-referencia', default='kerma_weighted',
                         help="Evento para estimar t0/m0 si no hay marcador: kerma_weighted (posición de trabajo, "
                              "por defecto), first, max_kerma o su número")
@@ -477,7 +467,7 @@ def main(argv=None):
                                       pad_mm=args.espesor_colchoneta_mm, shoulder_distance_mm=args.distancia_hombros_mm,
                                       reference_event=args.evento_referencia,
                                       allow_estimates=True if args.permitir_estimaciones else None,
-                                      support_check=not args.sin_ajuste_apoyo, head_offset_mm=args.distancia_cabeza_mm,
+                                      support_check=not args.sin_ajuste_apoyo, 
                                       manual_offset=dict(lateral_mm=args.desplazamiento_lateral_mm,
                                                          longitudinal_mm=args.desplazamiento_longitudinal_mm,
                                                          rotation_deg=args.giro_deg))
