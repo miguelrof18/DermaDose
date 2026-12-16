@@ -14,7 +14,8 @@ from dermadose.entrada.config import Equipment
 from dermadose.domain import InputError, IrradiationEvent
 from dermadose.geometria.geometry import event_slices, project, beam_view, geometry_preflight, Projection
 from dermadose.entrada.irp import verify_irp
-from dermadose.entrada.missing_data import FIELD_QUALITY, field_from_kap, fill_srp, assumptions as missing_data_assumptions
+from dermadose.entrada.missing_data import (FIELD_QUALITY, FIELD_SCALED_QUALITY, field_from_kap, field_scaled_to_kap,
+                                           fill_srp, assumptions as missing_data_assumptions)
 from dermadose.geometria.patient import SkinSurface, sample_patient
 from dermadose.calculo.metrics import neighbourhood_psd, dose_area_summary, surface_metrics
 from dermadose.geometria.mesh_processing import mesh_quality
@@ -163,6 +164,13 @@ def normalize(ev: IrradiationEvent, equipment: Equipment) -> IrradiationEvent:
         updates["field_width_mm"] = updates["field_height_mm"] = size
         updates["original"] = {**ev.original, "field_from_kap": audit}
         q["field_size"] = FIELD_QUALITY
+    elif g.get("field_from_kap"):
+        scaled = field_scaled_to_kap(replace(ev, **{k: v for k, v in updates.items() if k in ("field_width_mm", "field_height_mm")}),
+                                     shape, distance, updates.get("srp_mm", ev.srp_mm))
+        if scaled is not None:
+            updates["field_width_mm"], updates["field_height_mm"], audit = scaled
+            updates["original"] = {**ev.original, "field_scaled_to_kap": audit}
+            q["field_size"] = FIELD_SCALED_QUALITY
     system = g["table_coordinates"]
     if ev.table_system != system:
         keys = ("table_x_iso", "table_y_iso", "table_z_iso") if system == "isocenter" else (
