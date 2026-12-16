@@ -42,6 +42,8 @@ FIELDS = [
           choices={"polyurethane": "Poliuretano"}),
     field("table.transmission.model", "Modelo de transmisión", "select", source=True,
           choices={"chr": "Atenuación según la CHR", "delorenzo": "Ajuste de DeLorenzo"}),
+    field("table.transmission.per_event", "Atenuación de la mesa por evento (emulación de Radimetrics)", "boolean",
+          optional=True),
     field("table.transmission.t0", "Transmisión medida T₀", optional=True, source=True),
     field("table.transmission.kvp", "Tensión de la medida de transmisión", unit="kV", optional=True, source=True),
     field("table.transmission.cu_mm", "Filtro de la medida de transmisión", unit="mm Cu", optional=True, source=True),

@@ -97,7 +97,7 @@ def load_profile(data: dict) -> dict:
 TABLE_SUBFIELDS = {
     "tabletop": {"thickness_mm", "density_g_cm3"},
     "mattress": {"thickness_mm", "density_g_cm3", "material"},
-    "transmission": {"model", "t0", "kvp", "cu_mm"},
+    "transmission": {"model", "t0", "kvp", "cu_mm", "per_event"},
 }
 
 
@@ -463,6 +463,9 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     kernel = dos.get("scatter_kernel", False)
 
     tr = tab["transmission"]
+    per_event = _value(tr.get("per_event", False))
+    if not isinstance(per_event, bool):
+        raise InputError("Perfil: table.transmission.per_event debe ser true o false.")
     model = str(_value(tr.get("model", "chr"))).lower()
     models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018"}
     if model not in models:
@@ -521,7 +524,8 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         "geometry": {"table_calibration": table, "source_to_isocenter_mm": sod, "source_to_detector_mm": sid,
                      "source_to_irp_mm": sod - ref if sod is not None else None, "field_reference": geo["field_size_at"],
                      "collimation_shape": geo["collimation"], "rotation_order": "primary_then_secondary",
-                     "isocenter_mm": [0, 0, 0], "table_coordinates": "legacy"},
+                     "isocenter_mm": [0, 0, 0], "table_coordinates": "legacy",
+                     **({"table_attenuation_per_event": True} if per_event else {})},
         "factors": {"cf": _cf_factor(cal["cf"])},
         "table_attenuation": attenuation,
         "surface_factors": surface,

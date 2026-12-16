@@ -261,6 +261,7 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
         upper = center + [half_w, half_l, 0.]
         crossing = np.zeros_like(inside)
         crossing[inside] = intersects_tabletop(b.source_mm, delta[inside], lower, upper)
+        central = bool(intersects_tabletop(b.source_mm, (b.detector_mm - b.source_mm)[None, :], lower, upper)[0])
     else:
         plane_z = float(g["table_plane_z_mm"]) + shift[2]
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -271,10 +272,21 @@ def project(ev: IrradiationEvent, equipment: Equipment, skin: SkinSurface) -> Pr
         yhit = b.source_mm[1]+t_safe*delta[:, 1]
         crossing &= np.abs(xhit-shift[0]) <= float(g["table_half_width_mm"])
         crossing &= np.abs(yhit-shift[1]) <= float(g["table_half_length_mm"])
+        axis = b.detector_mm - b.source_mm
+        tc = (plane_z - b.source_mm[2])/axis[2] if abs(axis[2]) > 1e-12 else -1.
+        central = bool(0 < tc < 1 and abs(b.source_mm[0] + tc*axis[0] - shift[0]) <= float(g["table_half_width_mm"])
+                       and abs(b.source_mm[1] + tc*axis[1] - shift[1]) <= float(g["table_half_length_mm"]))
     crossing &= inside
     # Incidence on the tabletop varies across a divergent field; use each ray.
     cos_table = np.clip(np.abs(delta[:, 2])/np.maximum(distance, 1e-12), 0., 1.)
     table_angle = np.degrees(np.arccos(cos_table))
+    if g.get("table_attenuation_per_event"):
+        # Emulación de Radimetrics (Bayer, G.COM.RI.11.2016.0815): un único factor de mesa por evento, con el
+        # recorrido del rayo central. Si el rayo central cruza el tablero, se atenúa todo el campo, también la
+        # parte que llega a la piel por fuera del borde; si no, nada. No es el modelo físico (rayo a rayo).
+        crossing = inside & central
+        axis_cos = abs(float(b.direction[2]))
+        table_angle = np.full_like(table_angle, np.degrees(np.arccos(np.clip(axis_cos, 0., 1.))))
     cosine = incidence/np.maximum(distance, 1e-12)
     skin_angle = np.degrees(np.arccos(np.clip(cosine, -1., 1.)))
     xy = np.column_stack((u/np.maximum(half_x, 1e-12),

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Perfil nuevo «Emulación Radimetrics» (`equipos/emulacion_radimetrics.json`): tablero de 30 mm y atenuación de la mesa por evento con el rayo central (opción nueva `table.transmission.per_event`, casilla en el editor de perfiles), como el factor de corrección de Radimetrics (Bayer, G.COM.RI.11.2016.0815). Los demás perfiles no cambian y siguen calculando rayo a rayo.
 - Salas: al abrir la aplicación, cada sala recibe la versión actual de su perfil si se editó antes (p. ej. guardado cuando aún no existía la actualización al guardar, o sin cambios que volver a guardar). Botón «Comprobar si el perfil ha cambiado» en la sala.
 - Salas: al guardar un perfil, las salas que lo usan pasan a su versión nueva (la copia de la sala se actualiza) y la aplicación ofrece recalcular los procedimientos calculados con la anterior. La página de la sala avisa de los que quedan por recalcular, con un botón. Se registra la huella del perfil con que se calculó cada procedimiento (registro v4). Los perfiles de las salas se toman primero de la biblioteca de la carpeta de casos abierta, también las versiones locales de los distribuidos.
 - Salas: al importar se pueden elegir hasta 20 000 carpetas a la vez (antes 500). La petición de la vista previa admite hasta 8 MB (antes 64 KB, que con rutas largas de Windows limitaba a unas 400–600 carpetas) y el descarte de carpetas anidadas ya no compara todas con todas.

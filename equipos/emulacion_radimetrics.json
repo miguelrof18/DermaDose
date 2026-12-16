@@ -1,0 +1,209 @@
+{
+  "device": {
+    "name": "Emulación Radimetrics",
+    "manufacturer": "Philips",
+    "model": "Azurion 7 M20",
+    "notes": "Perfil para comparar DermaDose con el módulo de dosis máxima en piel de Radimetrics (Bayer) aplicando su método de cálculo. Copia completa de azurion_hemodinamica_1_radimetrics.json con dos cambios: 1) tablero de 30 mm de carbono macizo a 1,78 g/cm3, el espesor configurado en Radimetrics (hoja Calibración Radimetrics, D6); 2) atenuación de la mesa por evento (table.transmission.per_event): un único factor por evento con el recorrido del rayo central, como el factor de corrección C del documento técnico G.COM.RI.11.2016.0815 (Bayer, 2016), en vez del cálculo rayo a rayo. Solo para comparar con Radimetrics: no es la dosis de referencia."
+  },
+  "geometry": {
+    "reference_point_from_isocenter_mm": {
+      "value": 150,
+      "source": "IEC 60601-2-43; foco–IRP 660 mm en los RDSR (DCM 113737)"
+    },
+    "field_size_at": "detector",
+    "collimation": "rectangular",
+    "angle_signs": [
+      1,
+      1
+    ]
+  },
+  "beam": {
+    "anode_angle_deg": {
+      "value": 11,
+      "source": "MRC 200 0407, documentación de servicio"
+    },
+    "fixed_filtration_mm_al": {
+      "value": 4.270081,
+      "source": "ajuste SpekPy a cinco CHR medidas sin filtro, ánodo de 11°"
+    },
+    "al_with_cu_filter_mm": {
+      "value": 1.0,
+      "source": "RDSR: cada filtro de Cu va con 1 mm de Al (C-120F9)"
+    },
+    "hvl_measured": [
+      {
+        "kvp": 60,
+        "cu_mm": 0,
+        "hvl_mm_al": 2.83
+      },
+      {
+        "kvp": 80,
+        "cu_mm": 0,
+        "hvl_mm_al": 3.76
+      },
+      {
+        "kvp": 100,
+        "cu_mm": 0,
+        "hvl_mm_al": 4.7
+      },
+      {
+        "kvp": 120,
+        "cu_mm": 0,
+        "hvl_mm_al": 5.45
+      },
+      {
+        "kvp": 60,
+        "cu_mm": 0.1,
+        "hvl_mm_al": 4.03
+      },
+      {
+        "kvp": 80,
+        "cu_mm": 0.1,
+        "hvl_mm_al": 5.39
+      },
+      {
+        "kvp": 100,
+        "cu_mm": 0.1,
+        "hvl_mm_al": 6.5
+      },
+      {
+        "kvp": 120,
+        "cu_mm": 0.1,
+        "hvl_mm_al": 7.35
+      },
+      {
+        "kvp": 60,
+        "cu_mm": 0.4,
+        "hvl_mm_al": 5.49
+      },
+      {
+        "kvp": 80,
+        "cu_mm": 0.4,
+        "hvl_mm_al": 7.34
+      },
+      {
+        "kvp": 100,
+        "cu_mm": 0.4,
+        "hvl_mm_al": 8.6
+      },
+      {
+        "kvp": 120,
+        "cu_mm": 0.4,
+        "hvl_mm_al": 9.53
+      },
+      {
+        "kvp": 60,
+        "cu_mm": 0.9,
+        "hvl_mm_al": 6.68
+      },
+      {
+        "kvp": 80,
+        "cu_mm": 0.9,
+        "hvl_mm_al": 8.88
+      },
+      {
+        "kvp": 100,
+        "cu_mm": 0.9,
+        "hvl_mm_al": 10.3
+      },
+      {
+        "kvp": 120,
+        "cu_mm": 0.9,
+        "hvl_mm_al": 11.4
+      }
+    ]
+  },
+  "calibration": {
+    "cf": {
+      "value": 1.0,
+      "source": "Radimetrics usa la dosis en el punto de referencia del RDSR sin factor de calibración del Ka,r salvo que se configure un factor de corrección manual (white paper, «Cálculo de la dosis»); la hoja Calibración Radimetrics no recoge ninguno"
+    },
+    "_nota": "Nominal, sin medir (por eso el programa lo avisa como supuesto): es el componente que más pesa en la incertidumbre de la PSD (10 %, k = 1). Al medirlo, escriba {\"value\": CF, \"source\": \"...\"} o una lista por tensión."
+  },
+  "table": {
+    "size_mm": {
+      "value": [
+        3160,
+        500,
+        30
+      ],
+      "source": "Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics"
+    },
+    "readings_to_motion": {
+      "value": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          -1
+        ],
+        [
+          0,
+          1,
+          0
+        ]
+      ],
+      "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"
+    },
+    "reference": {
+      "isocenter_on_table_mm": [
+        -232.5,
+        -155.0,
+        -202.5
+      ],
+      "readings_mm": [
+        88,
+        694,
+        887
+      ],
+      "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
+    },
+    "tabletop": {
+      "thickness_mm": {
+        "value": 30,
+        "source": "Espesor de tablero configurado en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente; hoja Calibración Radimetrics, D6). Es el grosor físico del tablero en sándwich, que Radimetrics trata como carbono macizo: se mantiene para emularlo."
+      },
+      "density_g_cm3": {
+        "value": 1.78,
+        "source": "Radimetrics usa carbono de 1,78 g/cm3 (valor de Bayer); se mantiene para emularlo"
+      }
+    },
+    "mattress": {
+      "thickness_mm": {
+        "value": 0,
+        "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"
+      },
+      "density_g_cm3": {
+        "value": 0.05,
+        "source": "Sin efecto: la colchoneta vale 0 mm (Radimetrics no la modela)"
+      },
+      "material": "polyurethane"
+    },
+    "transmission": {
+      "model": "chr",
+      "per_event": true,
+      "_nota": "per_event: un factor de mesa por evento con el rayo central (Radimetrics), no rayo a rayo."
+    }
+  },
+  "patient": {
+    "phantom_anchor": "shoulders",
+    "head_from_head_edge_mm": {
+      "value": 0,
+      "source": "No se usa con phantom_anchor \"shoulders\""
+    },
+    "shoulders_from_head_edge_mm": {
+      "value": 400,
+      "source": "«Shoulder to table head distance» configurada en Radimetrics (hoja Calibración Radimetrics, C95)"
+    },
+    "_nota": "shoulders_from_head_edge_mm es supuesto (400 mm); con una TC registrada en el tablero no se usa. phantom_anchor \"head\" coloca el maniquí ICRP con la cabeza a head_from_head_edge_mm del borde; \"shoulders\" lo coloca por los hombros, como Radimetrics."
+  },
+  "dosimetry": {
+    "surface_factors": "spectral",
+    "scatter_kernel": false,
+    "_notas": "Radimetrics no reparte la retrodispersión hacia los bordes: scatter_kernel debe seguir en false para la comparación."
+  }
+}

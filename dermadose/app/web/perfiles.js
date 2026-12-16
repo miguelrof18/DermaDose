@@ -245,6 +245,9 @@ function renderProfileField(parent, descriptor) {
     enabled.onchange = () => profileEdit(path, () => {
       write(kernel ? {...kernel, enabled: enabled.checked} : enabled.checked);
     });
+  } else if (type === "boolean") {
+    const box = profileInput(controls, descriptor.label, value === true, {checkbox: true});
+    box.onchange = () => profileEdit(path, () => write(box.checked));
   } else {
     const input = profileInput(controls, title.textContent, value,
       {heading: true, numeric: type === "number", choices: descriptor.choices, readonly: descriptor.readonly});
