@@ -85,13 +85,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
         if viewer:
-            policy = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+            policy = ("sandbox allow-scripts allow-downloads; default-src 'none'; script-src 'unsafe-inline'; "
                       "style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; "
                       "frame-ancestors 'none'; base-uri 'none'")
         if embedded:
             policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
         if interactive:
-            policy = policy.replace("sandbox allow-scripts;", "sandbox allow-scripts allow-same-origin;")
+            policy = policy.replace("sandbox allow-scripts allow-downloads;", "sandbox allow-scripts allow-downloads allow-same-origin;")
             policy += "; connect-src 'self'"
         self.send_header("Content-Security-Policy", policy)
         if attachment:
@@ -263,7 +263,12 @@ class Handler(BaseHTTPRequestHandler):
                         if (len(segments) == 3 and name in {"informe.pdf", "visor"} or
                                 len(segments) == 4 and segments[2] == "figuras" and name.endswith(".png")):
                             path, mime = resultados.artifact(root, unquote(segments[1]), name)
-                            return self.send_payload(path.read_bytes(), mime, viewer=name == "visor", embedded=True)
+                            if name == "visor":
+                                return self.send_payload(resultados.viewer_page(path, unquote(segments[1])), mime,
+                                                         viewer=True, embedded=True)
+                            download = name == "informe.pdf" and query.get("descargar") == "1"
+                            return self.send_payload(path.read_bytes(), mime, embedded=True,
+                                                     attachment="informe_dosimetrico.pdf" if download else None)
                         if len(segments) == 3 and name == "informe-acumulado.html":
                             from .servicios.informe_acumulado import render
                             case_id = unquote(segments[1])
@@ -309,7 +314,8 @@ class Handler(BaseHTTPRequestHandler):
                             if route[0] == "visor":
                                 return self.send_payload(session.page(number), "text/html", viewer=True,
                                                          embedded=True, interactive=True)
-                            return self.send_payload(session.report(number).read_bytes(), "application/pdf", embedded=True)
+                            return self.send_payload(session.report(number).read_bytes(), "application/pdf", embedded=True,
+                                                     attachment="informe_dosimetrico.pdf")
                         if len(route) == 3 and route[:2] == ["api", "datos"]:
                             return self.send_json(session.data(int(route[2])))
                         if route == ["api", "historial"]:

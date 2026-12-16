@@ -288,6 +288,24 @@ def contained_file(folder, file):
     return file
 
 
+def viewer_page(path, case_id):
+    """Visor 3D guardado, con «Descargar informe dosimétrico» apuntando a la aplicación.
+
+    El enlace del archivo apunta a ``informe_dosimetrico.pdf`` junto al visor (o lleva el PDF incrustado),
+    que la aplicación no sirve con ese nombre. Si el PDF existe se descarga de su ruta; si no, la posición
+    original del modo «Mover paciente» lo genera.
+    """
+    import re
+    from urllib.parse import quote
+    case = quote(case_id, safe="")
+    target = (f"/caso/{case}/informe.pdf?descargar=1" if (path.parent / "informe_dosimetrico.pdf").is_file()
+              else f"/caso/{case}/interactivo/informe/0")
+    html = path.read_text(encoding="utf-8")
+    html = re.sub(r'(<a id="descargar-informe"[^>]*?href=")[^"]*(")', lambda m: m.group(1) + target + m.group(2),
+                  html, count=1)
+    return html.encode("utf-8")
+
+
 def artifact(root, case_id, name):
     if name not in ARTIFACTS:
         raise FileNotFoundError("El fichero solicitado no está disponible.")
