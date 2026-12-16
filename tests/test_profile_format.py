@@ -112,7 +112,7 @@ def test_template_documents_every_field():
     from dermadose.entrada.profile import BLOCKS, FIELDS
     template = json.loads(TEMPLATE.read_text(encoding="utf8"))
     for block in BLOCKS:
-        fields = set(template[block]) - {"_ayuda"}
+        fields = {key for key in template[block] if not key.startswith("_")}
         assert fields == FIELDS[block], block
         assert set(template[block]["_ayuda"]) == FIELDS[block], block
 
@@ -142,23 +142,27 @@ def test_assigned_case_profile_matches_the_azurion_profile(tmp_path):
 
 
 def test_radimetrics_emulation_profile():
-    """Perfil para comparar con Radimetrics: 5 mm de carbono, sin colchoneta, hombros a 400 mm."""
+    """Perfil para comparar con Radimetrics: 5 mm de carbono, sin colchoneta."""
     path = ROOT/"equipos"/"azurion_hemodinamica_1_radimetrics.json"
     internal = to_internal(json.loads(path.read_text(encoding="utf8")), path.parent)
     att = internal["table_attenuation"]
     assert att["thickness_mm"] == 5 and att["density_g_cm3"] == 1.78 and "mattress" not in att
     table = internal["geometry"]["table_calibration"]
-    assert table["phantom_anchor"] == "shoulders"
+    assert "phantom_anchor" not in table
     assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
-    assert readings["shoulder_to_head"] == 400 and readings["anchura_del_colchon"] == 0
+    assert readings == {"anchura_del_colchon": 0}
     assert internal["factors"]["cf"]["value"] == 1.0
     assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
 
-def test_phantom_anchor_is_checked():
-    with pytest.raises(InputError, match="phantom_anchor"):
-        to_internal(completo({"patient": {"phantom_anchor": "pies"}}))
+def test_retired_phantom_anchor_fields_are_ignored():
+    """El maniquí va siempre con la cabeza en el borde: los campos antiguos de anclaje se aceptan y no se usan."""
+    old = to_internal(completo({"patient": {"phantom_anchor": "shoulders", "head_from_head_edge_mm": 30,
+                                            "shoulders_from_head_edge_mm": 400}}))
+    table = old["geometry"]["table_calibration"]
+    assert "phantom_anchor" not in table
+    assert set(table["radimetrics"]["other_readings_mm"]) <= {"anchura_del_colchon"}
 
 
 def test_room_profile_lists_every_option_and_keeps_kernel_off():
@@ -169,7 +173,7 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     assert set(data["table"]["mattress"]) == {"thickness_mm", "density_g_cm3", "material"}
     assert set(data["table"]["transmission"]) == {"model"}
     assert "posture" not in data["patient"]
-    assert {"phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} <= set(data["patient"])
+    assert not {"phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} & set(data["patient"])
     assert {"surface_factors", "scatter_kernel"} <= set(data["dosimetry"])
     assert "aluminium_fallback" not in data["dosimetry"]
     internal = to_internal(data, AZURION.parent)

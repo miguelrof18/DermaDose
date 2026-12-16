@@ -58,13 +58,7 @@
     }
   },
   "patient": {
-    "phantom_anchor": "shoulders",
-    "head_from_head_edge_mm": {"value": 0, "source": "No se usa con phantom_anchor \"shoulders\""},
-    "shoulders_from_head_edge_mm": {
-      "value": 400,
-      "source": "«Shoulder to table head distance» configurada en Radimetrics (hoja Calibración Radimetrics, C95)"
-    },
-    "_nota": "shoulders_from_head_edge_mm es supuesto (400 mm); con una TC registrada en el tablero no se usa. phantom_anchor \"head\" coloca el maniquí ICRP con la cabeza a head_from_head_edge_mm del borde; \"shoulders\" lo coloca por los hombros, como Radimetrics."
+    "_nota": "El maniquí ICRP se coloca siempre con el vértice de la cabeza alineado con el borde de cabecera del tablero. Para desplazarlo, «Mover paciente»."
   },
   "dosimetry": {
     "surface_factors": "spectral",

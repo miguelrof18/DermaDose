@@ -569,8 +569,7 @@ function renderTableCalibration(block) {
 const advancedProfileFields = new Set([
   "geometry.field_size_at", "beam.spectral_dataset",
   "table.transmission.t0", "table.transmission.kvp", "table.transmission.cu_mm",
-  "table.readings_to_motion", "table.reference", "table.mattress.material",
-  "patient.phantom_anchor", "patient.head_from_head_edge_mm"
+  "table.readings_to_motion", "table.reference", "table.mattress.material"
 ]);
 
 function profileDisclosure(label) {
@@ -591,7 +590,6 @@ function revealProfileField(row) {
 
 function profileSectionFor(field) {
   if (field === "table.reference") return "geometry";
-  if (field === "patient.shoulders_from_head_edge_mm") return "table";
   if (field === "table.transmission.model") return "beam";
   return field.startsWith("calibration.") ? "dosimetry" : field.split(".")[0];
 }
@@ -618,8 +616,6 @@ function buildProfileForm() {
       if (descriptor.path === "table.transmission.model") {
         renderProfileField(block, {...descriptor, label: "Modelo de transmisión de la mesa",
           choices: {chr: "Atenuación según la CHR", delorenzo: "Ajuste experimental de DeLorenzo"}});
-      } else if (descriptor.path === "patient.shoulders_from_head_edge_mm") {
-        renderProfileField(block, {...descriptor, label: "Distancia de los hombros al borde de la cabecera"});
       } else if (descriptor.path === "beam.hvl_measured") {
         measurements.id = "profile-chr";
         renderProfileField(measurements, descriptor);

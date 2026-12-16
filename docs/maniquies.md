@@ -44,20 +44,19 @@ mide 48 cm de vértice a talón en la malla (postura de la ICRP) frente a 51 cm 
 
 ## Colocación del maniquí en el tablero
 
-- **Cabeza–pies:** el extremo del cuerpo que entra primero queda en el borde de cabecera del
-  tablero: el vértice de la cabeza con la cabeza primero y los pies con los pies primero
-  (postura del RDSR). `patient.head_from_head_edge_mm` en el perfil o `--distancia-cabeza-mm`
-  lo separan del borde; 0 por defecto.
+- **Cabeza–pies:** el extremo más craneal de la malla (el vértice de la cabeza) queda alineado
+  con el borde de cabecera del tablero, siempre; con los pies primero (postura del RDSR), los pies.
+  No se configura en el perfil: para probar otra posición se usa «Mover paciente»
+  (desplazamiento longitudinal).
 - **Lateral:** centrado en el tablero (punto medio de su anchura).
 - **Vertical:** apoyado en la colchoneta por el punto más posterior del tronco, dentro de
   ±150 mm de la línea media. Los brazos colgando no cuentan: en el ICRP AM las manos quedan
   17 mm por debajo de las nalgas y, si apoyaran ellas, la espalda flotaría sobre la
   colchoneta. Se ignora además el 1 cm² más profundo, como en la comprobación de apoyo.
 
-Con `patient.phantom_anchor: "shoulders"` el maniquí se ancla por la parte superior de los hombros
-(el punto `posterior_shoulder_midline_mm` de su JSON) a `patient.shoulders_from_head_edge_mm` del borde
-de cabecera, en lugar de por la cabeza. Es como coloca Radimetrics sus maniquíes cuando se configura la
-«shoulder to table head distance»; lo usa el perfil `equipos/azurion_hemodinamica_1_radimetrics.json`.
+Los campos antiguos `patient.phantom_anchor`, `patient.head_from_head_edge_mm` y
+`patient.shoulders_from_head_edge_mm` (anclaje por los hombros, como Radimetrics) ya no se usan: un perfil
+que los traiga se acepta y se ignoran.
 
 Con la TC del paciente se mantiene la colocación por `registro_tc.json` o por el punto diana.
 

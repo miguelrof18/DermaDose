@@ -30,9 +30,7 @@
     }
   },
   "patient": {
-    "shoulders_from_head_edge_mm": 400,
-    "head_from_head_edge_mm": 0,
-    "phantom_anchor": "head"
+    "_nota": "El maniquí ICRP se coloca siempre con el vértice de la cabeza alineado con el borde de cabecera del tablero. Para desplazarlo, «Mover paciente»."
   },
   "dosimetry": {"surface_factors": "benmakhlouf_2011", "scatter_kernel": false}
 }

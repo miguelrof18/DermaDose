@@ -78,14 +78,8 @@
     "reference": null
   },
   "patient": {
-    "_ayuda": {
-      "shoulders_from_head_edge_mm": "Distancia del borde de cabecera del tablero a los hombros (mm); coloca el mapa en dirección cabeza-pies cuando la TC no está registrada en el tablero.",
-      "head_from_head_edge_mm": "Maniquí ICRP: distancia del vértice de la cabeza al borde del tablero (mm). 0: la cabeza toca el borde.",
-      "phantom_anchor": "Maniquí ICRP: \"head\" alinea la cabeza con el borde de cabecera (a head_from_head_edge_mm); \"shoulders\" coloca la parte superior de los hombros a shoulders_from_head_edge_mm, como Radimetrics."
-    },
-    "shoulders_from_head_edge_mm": 400,
-    "head_from_head_edge_mm": 0,
-    "phantom_anchor": "head"
+    "_ayuda": {},
+    "_nota": "El maniquí ICRP se coloca siempre con el vértice de la cabeza alineado con el borde de cabecera del tablero. Para desplazarlo, «Mover paciente»."
   },
   "dosimetry": {
     "_ayuda": {

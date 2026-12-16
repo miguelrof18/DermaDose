@@ -95,8 +95,8 @@ class Session:
         self.lock = threading.Lock()
         history_path = self.positions/HISTORY
         self.history = _read_json(history_path) if history_path.is_file() else []
-        # La posición 0 es siempre el caso tal como lo coloca el perfil (centrado, cabeza u hombros según
-        # phantom_anchor): se rehace en cada sesión. Las posiciones de prueba de un cálculo anterior del
+        # La posición 0 es siempre el caso tal como lo coloca el perfil (centrado, con la cabeza del maniquí en el
+        # borde de cabecera): se rehace en cada sesión. Las posiciones de prueba de un cálculo anterior del
         # caso ya no corresponden a él y salen de la lista.
         base_offset = self.audit.get("placement", {}).get("manual_offset") or {}
         base_time = (self.results/"auditoria"/"resultados.json.gz").stat().st_mtime
