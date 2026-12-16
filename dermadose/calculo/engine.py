@@ -421,6 +421,12 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         # Research table registration must not mutate the caller's configuration.
         equipment = replace(equipment, raw=deepcopy(equipment.raw))
         events = prepare_events(events, equipment)
+    from dermadose.entrada.research_policy import omit_negligible_invalid
+    total_rdsr_ka_r = float(sum(ev.ka_r_gy for ev in events))
+    events, omitted_events = omit_negligible_invalid(events, equipment)
+    for item in omitted_events:
+        progress(f"AVISO: evento {item['event_index']} omitido ({', '.join(item['invalid_distances'])}); "
+                 f"Ka,r {item['ka_r_gy'] * 1000:.4f} mGy, despreciable.")
     registration_pose = None
     if "ct_registration" in equipment.patient:
         from dermadose.geometria.reference_frames import check_registration_pose
@@ -591,7 +597,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
             if stage == "skin_dose" and equipment.surface_factor_provider is not None
             else "Quantity under the configured model assumptions; no clinical validation implied."),
         "stage": stage, "events": reports, "event_count": len(reports),
-        "total_rdsr_ka_r_gy": float(sum(ev.ka_r_gy for ev in events)),
+        "total_rdsr_ka_r_gy": total_rdsr_ka_r,
+        "omitted_events": omitted_events,
         "psd_point_gy": float(total[peak_index]),
         **{name: float(total[peak_index]) for name in _maximum_names(stage)},
         "psd_point_definition": {
@@ -623,6 +630,9 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
                         *_table_angle_warnings(events),
+                        *([f"{len(omitted_events)} evento(s) omitido(s) por geometría inválida con kerma despreciable "
+                           f"({sum(o['ka_r_gy'] for o in omitted_events) * 1000:.4f} mGy de Ka,r en total)"]
+                          if omitted_events else []),
                         "Mapa calculado sobre puntos de superficie; sin transporte Monte Carlo"] + (
                             [("Malla de caras de resolución desigual. La precisión física del registro requiere verificación independiente."
                               if equipment.registered_frames else

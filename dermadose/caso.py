@@ -508,6 +508,11 @@ def main(argv=None):
         print(f"Postura RDSR: {pose.get('position') or 'no determinada'} ({pose.get('status', 'sin datos')}).")
         print(f"TC → tablero: {placement['ct_to_table_status']}. Tablero → isocentro: {placement['room_reference_status']}.")
         prepared = prepare_events(fill_srp(events, equipment), equipment)
+        from dermadose.entrada.research_policy import omit_negligible_invalid
+        prepared, omitted = omit_negligible_invalid(prepared, equipment)
+        for item in omitted:
+            print(f"Aviso: evento {item['event_index']} omitido ({', '.join(item['invalid_distances'])}); "
+                  f"Ka,r {item['ka_r_gy'] * 1000:.4f} mGy, despreciable.")
         normalized = tuple(normalize(event, equipment) for event in prepared)
         for event in normalized:
             equipment.validate_event(event, 'skin_dose')
