@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- SID nula o ausente sin vecinos de la misma proyección (angulación usada una sola vez): se toma la del evento válido del mismo plano más próximo en el tiempo (±3 eventos), con constancia en `sid_recovery`.
 - SID nula o ausente en un evento: si los eventos próximos de la misma proyección no coinciden entre sí (el detector se movió) o solo hay uno, se toma la SID del más próximo en el tiempo, con constancia en la auditoría (`sid_recovery`, con el intervalo de valores vecinos) y en las suposiciones. La SID solo afecta al tamaño del campo en la piel.
 - Eventos del RDSR con geometría inválida (p. ej. SID = 0) que no se pueden recuperar: si su kerma de referencia es despreciable (< 0,1 mGy o < 0,1 % del total) se omiten en vez de detener el cálculo. Quedan en `omitted_events` del resumen, en las suposiciones y en la valoración del informe PDF, con su Ka,r. Con kerma no despreciable se sigue deteniendo.
 - Salas: «Seleccionar carpetas en Windows» permite elegir varias carpetas a la vez (arrastrando, o con Ctrl o Mayús) con el selector moderno de Windows, y las importa juntas. Con varias, un RDSR suelto en una de ellas toma el nombre de esa carpeta como identificador. Si el selector moderno falla, se abre el de una sola carpeta. También se pueden escribir varias rutas separadas por «;».

@@ -69,5 +69,28 @@ def test_sid_del_evento_mas_proximo_si_los_vecinos_no_coinciden():
     r = _recover_sid(eventos, 1)
     assert r["value_mm"] == 1104.8 and r["method"] == "nearest_event_same_projection"
     assert r["range_of_nearby_values_mm"] == [1104.8, 1194.9]
-    # Con otra proyección no se recupera.
-    assert _recover_sid([EvA("1", 1100., "1", primary_deg=40.), EvA("2", 0., "2")], 1) is None
+    # Con otra proyección se toma la del mismo plano; con otro plano, ninguna.
+    assert _recover_sid([EvA("1", 1100., "1", primary_deg=40.), EvA("2", 0., "2")], 1)["method"] == \
+        "nearest_event_same_plane_other_projection"
+    assert _recover_sid([EvA("1", 1100., "1", plane="B"), EvA("2", 0., "2")], 1) is None
+
+
+def test_sid_sin_vecinos_de_la_misma_proyeccion():
+    from dermadose.entrada.research_policy import _recover_sid
+
+    @dataclasses.dataclass(frozen=True)
+    class EvA:
+        uid: str
+        sid_mm: float
+        timestamp: str
+        primary_deg: float
+        secondary_deg: float
+        sod_mm: float = 810.
+        plane: str = "A"
+
+    # Caso real (HDD 18/09/2018, evento 93): angulación (-1°, -30°) usada solo en ese evento.
+    eventos = [EvA("92", 1194.9, "20180918120613", 5., -4.), EvA("93", 0., "20180918120640", -1., -30.),
+               EvA("94", 1122.2, "20180918120722", -1., -6.)]
+    r = _recover_sid(eventos, 1)
+    assert r["value_mm"] == 1194.9 and r["method"] == "nearest_event_same_plane_other_projection"
+    assert r["range_of_nearby_values_mm"] == [1122.2, 1194.9]

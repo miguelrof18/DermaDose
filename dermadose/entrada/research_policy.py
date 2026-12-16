@@ -53,7 +53,19 @@ def _recover_sid(events, index):
                     source_values_mm=[e.sid_mm for e in donors],
                     method='agreeing_nearby_events_same_plane')
     if not candidates:
-        return None
+        # Ningún vecino con la misma proyección (p. ej. una angulación usada una sola vez): se toma la SID
+        # del evento válido del mismo plano más próximo en el tiempo, entre los 3 anteriores y posteriores.
+        same_plane = [(j, events[j]) for j in range(max(0, index - 3), min(len(events), index + 4))
+                      if j != index and events[j].plane == event.plane and events[j].sid_mm is not None
+                      and math.isfinite(events[j].sid_mm) and events[j].sid_mm > event.sod_mm]
+        if not same_plane:
+            return None
+        nearest = min(same_plane, key=lambda item: (_seconds_apart(event, item[1], index, item[0]), item[0] < index))[1]
+        values = sorted({round(e.sid_mm, 1) for _, e in same_plane})
+        return dict(value_mm=nearest.sid_mm, original_mm=event.sid_mm,
+                    source_event_uids=[nearest.uid], source_values_mm=[nearest.sid_mm],
+                    range_of_nearby_values_mm=[values[0], values[-1]],
+                    method='nearest_event_same_plane_other_projection')
     # Los vecinos de la misma proyección no coinciden (el detector se movió, p. ej. entre 1195 y 1105 mm) o
     # solo hay uno: se toma el del evento más próximo en el tiempo. La SID solo cambia el tamaño del campo en
     # la piel (proporcional a 1/SID), no el kerma, así que la dosis por unidad de área no depende de ella.
@@ -230,7 +242,9 @@ def prepare_events(events, equipment):
                 updates['original'] = {**event.original, 'sid_recovery': recovery}
                 quality['sid_mm'] = ('estimated_from_agreeing_nearby_events'
                                      if recovery['method'] == 'agreeing_nearby_events_same_plane'
-                                     else 'estimated_from_nearest_event_same_projection')
+                                     else 'estimated_from_nearest_event_same_projection'
+                                     if recovery['method'] == 'nearest_event_same_projection'
+                                     else 'estimated_from_nearest_event_same_plane')
         if (research and profile.get('recover_missing_geometry', True) is True
                 and any(not _valid_distance(getattr(event, key)) for key in ('sod_mm', 'srp_mm'))):
             geometry = _recover_geometry(events, index - 1)

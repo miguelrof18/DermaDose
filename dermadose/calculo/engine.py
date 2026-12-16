@@ -633,8 +633,8 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         *([f"{len(omitted_events)} evento(s) omitido(s) por geometría inválida con kerma despreciable "
                            f"({sum(o['ka_r_gy'] for o in omitted_events) * 1000:.4f} mGy de Ka,r en total)"]
                           if omitted_events else []),
-                        *([f"SID nula o ausente en el RDSR en {n_sid} evento(s): se tomó la de eventos próximos de la misma "
-                           "proyección (solo cambia el tamaño del campo en la piel)"]
+                        *([f"SID nula o ausente en el RDSR en {n_sid} evento(s): se tomó la de eventos próximos del mismo "
+                           "plano (solo cambia el tamaño del campo en la piel)"]
                           if (n_sid := sum(1 for ev in events if str(ev.quality.get('sid_mm', '')).startswith('estimated_from'))) else []),
                         "Mapa calculado sobre puntos de superficie; sin transporte Monte Carlo"] + (
                             [("Malla de caras de resolución desigual. La precisión física del registro requiere verificación independiente."
