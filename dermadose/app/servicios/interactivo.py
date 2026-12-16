@@ -11,6 +11,16 @@ from dermadose.app.trabajos import JobConflict, checked_destination
 from .resultados import results_folder, contained_file
 
 
+def _assigned_profile(folder, path):
+    """¿Es ``path`` la versión del perfil asignada al caso (copia de la sala o asignación de la carpeta)?"""
+    from .casos import assigned_profile
+    try:
+        profile, _ = assigned_profile(folder)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return profile is not None and not path.is_symlink() and path.resolve() == profile.resolve()
+
+
 class AppSession(Session):
     def __init__(self, root, case_id, jobs, parallel, base_argv):
         results = results_folder(root, case_id)
@@ -39,6 +49,8 @@ class AppSession(Session):
         audit = json.loads(audit_path.read_text(encoding="utf-8"))
         for key in ("source_config", "rdsr"):
             path = Path(audit[key])
+            if key == "source_config" and _assigned_profile(results.parent, path):
+                continue    # perfil de la sala o asignado al caso: vive fuera de la carpeta del caso
             contained_file(results.parent, path)
         from hashlib import sha256
         expected = audit.get("source_config_sha256")

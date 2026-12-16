@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Visor 3D en la aplicación: «Descargar informe dosimétrico (PDF)» funciona (el visor se servía en un entorno aislado que bloqueaba las descargas y el enlace apuntaba a un archivo que la aplicación no sirve; si el caso no tiene PDF, se genera al pulsarlo). «Mover paciente» funciona en los procedimientos de sala: se rechazaba porque su perfil (la copia de la sala) está fuera de la carpeta del procedimiento.
 - Salas: un procedimiento anterior a la fecha de vigencia de todas las configuraciones de la sala ya no queda en «revisar» («No hay una configuración de sala vigente para la fecha del procedimiento»): se calcula con la configuración más antigua. Si la única configuración empieza después de hoy, la sala la muestra como perfil activo.
 - Salas: al guardar un perfil que usa una sala, la sala muestra un aviso «Se ha cambiado el perfil de esta sala» que se cierra con OK (con «Recalcularlos» si hay procedimientos calculados con la versión anterior). Sustituye al botón «Comprobar si el perfil ha cambiado», al aviso permanente de procedimientos desactualizados y a la pregunta al guardar el perfil. Registro de salas v5 (`salas.aviso_perfil`).
 - Salas: al abrir la aplicación, cada sala recibe la versión actual de su perfil si se editó antes (p. ej. guardado cuando aún no existía la actualización al guardar, o sin cambios que volver a guardar). Botón «Comprobar si el perfil ha cambiado» en la sala.
