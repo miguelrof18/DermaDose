@@ -662,6 +662,25 @@ def _valoracion(caso) -> tuple[str, str, bool]:
     return (base, "Por debajo de 2 Gy en toda la piel: no se esperan reacciones tisulares.", False)
 
 
+def _texto_omitidos(caso) -> str:
+    """Eventos del RDSR que no entraron en el cálculo por geometría inválida con kerma despreciable."""
+    omitidos = caso["res"].get("omitted_events") or []
+    if not omitidos:
+        return ""
+    total = len(caso["res"].get("events") or []) + len(omitidos)
+    nombres = {"sid_mm": "SID", "sod_mm": "distancia foco–isocentro", "srp_mm": "distancia foco–punto de referencia"}
+    partes = []
+    for o in omitidos:
+        malas = ", ".join(nombres.get(d.split("=")[0], d.split("=")[0]) + (" ausente" if d.endswith("None") else
+                          " = " + d.split("=")[1].replace(".", ",") + " mm") for d in o["invalid_distances"])
+        fraccion = o.get("fraction_of_total_ka_r")
+        partes.append(f"evento {o['event_index']} de {total} ({malas}; Ka,r {_num(o['ka_r_gy'] * 1000, 4)} mGy"
+                      + (f", {_num(fraccion * 100, 3)} % del total" if fraccion is not None else "") + ")")
+    plural = len(omitidos) > 1
+    return ("Se omitieron: " if plural else "Se omitió el ") + "; ".join(partes) + (
+        ": geometría inválida en el RDSR y kerma despreciable. Su contribución a la dosis en piel no supera ese kerma.")
+
+
 def _texto(v):
     return v if v not in (None, "") else NO_CONSTA
 
@@ -855,6 +874,9 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.texto(MARGEN + 0.12, "VALORACIÓN", size=7.5, peso="bold", color=GRIS, alto=0.16)
     h.parrafo(frase, size=9.5, peso="bold", x=MARGEN + 0.12, ancho=ANCHO - 0.24)
     h.parrafo(accion, size=9.5, x=MARGEN + 0.12, ancho=ANCHO - 0.24)
+    omitidos = _texto_omitidos(caso)
+    if omitidos:
+        h.parrafo(omitidos, size=7.5, color=GRIS, x=MARGEN + 0.12, ancho=ANCHO - 0.24, interlinea=1.3)
     if caso["psd"] >= UMBRAL_PIEL_GY:
         h.texto(MARGEN + 0.12, f"Recomendaciones según {REFERENCIA_VALORACION}.", size=7.5, color=GRIS,
                 estilo="italic")

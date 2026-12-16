@@ -62,6 +62,57 @@ def _valid_distance(value):
     return value is not None and math.isfinite(value) and value > 0
 
 
+# Eventos con geometría inválida que se omiten si su kerma es despreciable: por debajo de 0,1 mGy o del
+# 0,1 % del kerma de referencia total. Su dosis en piel no puede superar su kerma, así que el error que se
+# introduce al omitirlos está acotado por ese valor.
+NEGLIGIBLE_KA_R_GY = 1e-4
+NEGLIGIBLE_KA_R_FRACTION = 1e-3
+
+
+def _total_ka_r(events):
+    return sum(e.ka_r_gy for e in events if e.ka_r_gy is not None and math.isfinite(e.ka_r_gy) and e.ka_r_gy > 0)
+
+
+def negligible_kerma(event, total_gy):
+    ka = event.ka_r_gy
+    return (ka is not None and math.isfinite(ka) and ka >= 0
+            and (ka < NEGLIGIBLE_KA_R_GY or (total_gy > 0 and ka < NEGLIGIBLE_KA_R_FRACTION * total_gy)))
+
+
+def _invalid_distances(event, equipment):
+    """Distancias que normalize() no podría usar: ausentes sin valor en el perfil, o no positivas."""
+    geometry = equipment.geometry_for(event.plane) if hasattr(equipment, 'geometry_for') else {}
+    invalid = []
+    for name, key in (('sid_mm', 'source_to_detector_mm'), ('sod_mm', 'source_to_isocenter_mm'),
+                      ('srp_mm', 'source_to_irp_mm')):
+        value = getattr(event, name)
+        if value is None:
+            if not _valid_distance(geometry.get(key)):
+                invalid.append(f'{name}=None')
+        elif not math.isfinite(value) or value <= 0:
+            invalid.append(f'{name}={value}')
+    return invalid
+
+
+def omit_negligible_invalid(events, equipment):
+    """Separar los eventos con geometría inválida y kerma despreciable. Devuelve (eventos, omitidos)."""
+    events = tuple(events)
+    total = _total_ka_r(events)
+    kept, omitted = [], []
+    for index, event in enumerate(events, 1):
+        invalid = _invalid_distances(event, equipment)
+        if invalid and negligible_kerma(event, total):
+            omitted.append({'event_index': index, 'event_uid': event.uid, 'ka_r_gy': event.ka_r_gy,
+                            'fraction_of_total_ka_r': event.ka_r_gy / total if total else None,
+                            'invalid_distances': invalid,
+                            'reason': 'geometría inválida y kerma despreciable (< 0,1 mGy o < 0,1 % del total)'})
+        else:
+            kept.append(event)
+    if omitted and not kept:
+        raise InputError('Ningún evento tiene geometría válida.')
+    return tuple(kept), omitted
+
+
 def _recover_geometry(events, index):
     """Use bracketing events only when their recorded geometry agrees."""
     if not 0 < index < len(events) - 1:
@@ -136,6 +187,7 @@ def prepare_events(events, equipment):
             raise InputError("Sistema de lecturas de mesa incompatible con la referencia provisional.")
         if first_table is not None:
             equipment.geometry['table_origin_mm'] = list(first_table)
+    total_ka_r = _total_ka_r(events)
     for index, event in enumerate(events, 1):
         updates = {}
         quality = dict(event.quality)
@@ -171,6 +223,8 @@ def prepare_events(events, equipment):
             if name == 'srp_mm' and value is None and _valid_distance(geometry.get('source_to_irp_mm')):
                 continue    # normalize() takes the reference point from the profile
             if value is None or not math.isfinite(value) or value <= 0:
+                if negligible_kerma(event, total_ka_r):
+                    break      # se omitirá después (omit_negligible_invalid), con constancia en el informe
                 invalid = ', '.join(f'{key}={getattr(event, key)}' for key in ('sid_mm', 'sod_mm', 'srp_mm')
                                     if getattr(event, key) is None or not math.isfinite(getattr(event, key)) or getattr(event, key) <= 0)
                 raise InputError(
