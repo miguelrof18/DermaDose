@@ -28,6 +28,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `reference_point_from_isocenter_mm` | Punto de referencia de Ka,r medido desde el isocentro hacia el foco. | 150 (IEC 60601-2-43) |
 | | `field_size_at` | `detector` o `isocenter`: dónde da el RDSR el tamaño del campo. | `detector` |
 | | `collimation` | `rectangular` o `circular`. | `rectangular` |
+| | `field_from_kap` | `true`: si KAP/Ka,r indica un área irradiada menor (más de un 5 %) que la del campo que declara el RDSR, el campo se reduce, centrado y con su proporción, hasta esa área; la colimación con cortinillas o cuñas no siempre figura en la anchura y altura del RDSR. Queda en `original.field_scaled_to_kap` y en las suposiciones. `false`: campo declarado. | `true` |
 | | `angle_signs` | `[±1, ±1]`: signo de los ángulos primario y secundario frente al convenio DICOM (+1: detector a la izquierda del paciente y hacia la cabecera). | `[1, 1]` |
 | | `source_to_detector_mm` | Opcional, como la anterior (DCM 113750). | Del RDSR |
 | `beam` | `anode_angle_deg` | Ángulo del ánodo, de la placa del tubo o del manual de servicio. No se ajusta. | 12 |

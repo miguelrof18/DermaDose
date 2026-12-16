@@ -19,6 +19,7 @@
       "reference_point_from_isocenter_mm": "Distancia del punto de referencia (donde el equipo da Ka,r) al isocentro, hacia el foco (mm). Casi siempre 150 (IEC 60601-2-43).",
       "field_size_at": "Plano en el que el RDSR da el tamaño del campo: \"detector\" o \"isocenter\" (declaración de conformidad DICOM).",
       "collimation": "Forma del colimador: \"rectangular\" o \"circular\".",
+      "field_from_kap": "true (por defecto): si KAP/Ka,r indica un área irradiada menor que el campo que declara el RDSR (cuñas o cortinillas no descritas), el campo se reduce, centrado y con su proporción, hasta esa área. false: se usa siempre el campo declarado.",
       "angle_signs": "[1, 1] si un ángulo primario positivo es oblicua anterior izquierda y uno secundario positivo es craneal (convenio DICOM); -1 en el que vaya al revés.",
       "source_to_detector_mm": "Opcional, como source_to_isocenter_mm: solo si los RDSR no traen DCM 113750 (mm)."
     },
@@ -26,6 +27,7 @@
     "reference_point_from_isocenter_mm": 150,
     "field_size_at": "detector",
     "collimation": "rectangular",
+    "field_from_kap": true,
     "angle_signs": [1, 1],
     "source_to_detector_mm": null
   },

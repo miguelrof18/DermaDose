@@ -37,6 +37,10 @@ REFERENCE_POINTS = {
 }
 SRP_QUALITY = "from_reference_point_definition_113780"
 FIELD_QUALITY = "estimated_from_kap_over_ka_r"
+FIELD_SCALED_QUALITY = "scaled_to_kap_over_ka_r"
+# Margen antes de reducir el campo declarado: KAP y Ka,r del mismo equipo cuadran con el campo sin
+# colimar en un 3–11 % (Azurion de Gañán Mora et al. 2024, sin colimadores).
+FIELD_KAP_TOLERANCE = 0.05
 
 
 def _key(text: str) -> str:
@@ -138,6 +142,32 @@ def field_from_kap(ev: IrradiationEvent, shape: str, reference_distance_mm: floa
     return size_mm, audit
 
 
+def field_scaled_to_kap(ev: IrradiationEvent, shape: str, reference_distance_mm: float,
+                       srp_mm: float, tolerance: float = FIELD_KAP_TOLERANCE) -> tuple[float, float, dict] | None:
+    """Campo declarado reducido, con su proporción y su centro, hasta el área KAP/Ka,r.
+
+    El KAP es la integral del kerma en la sección del haz y no depende de la distancia: KAP/Ka,r es el
+    área irradiada en el punto de referencia. Si es menor que la del campo que declara el RDSR (anchura
+    y altura en el plano de colimación), el haz estaba más colimado de lo declarado (cuñas o cortinillas
+    que el RDSR no describe) y el campo se reduce. Nunca se agranda.
+    """
+    w, h = ev.field_width_mm, ev.field_height_mm
+    kap, ka_r = ev.kap_gy_m2, ev.ka_r_gy
+    if not all(_valid(v) for v in (w, h, kap, ka_r, reference_distance_mm, srp_mm)):
+        return None
+    factor = math.pi/4 if shape == "circular" else 1.
+    declared_irp_m2 = factor*float(w)*float(h)*1e-6*(float(srp_mm)/float(reference_distance_mm))**2
+    ratio = float(kap)/(float(ka_r)*declared_irp_m2)
+    if ratio >= 1. - tolerance:
+        return None
+    scale = math.sqrt(ratio)
+    audit = {"method": "declared_field_scaled_to_kap_over_ka_r", "kap_gy_m2": kap, "ka_r_gy": ka_r,
+             "declared_width_mm": w, "declared_height_mm": h, "declared_area_at_reference_point_m2": declared_irp_m2,
+             "kap_area_at_reference_point_m2": float(kap)/float(ka_r), "area_ratio": ratio, "linear_scale": scale,
+             "tolerance": tolerance, "assumption": "Colimación adicional centrada; se conserva la proporción del campo."}
+    return float(w)*scale, float(h)*scale, audit
+
+
 def assumptions(events) -> list[str]:
     """Plain-language hypotheses for the summary, one per substitution used."""
     out = []
@@ -154,4 +184,10 @@ def assumptions(events) -> list[str]:
     if field:
         out.append(f"Colimación ausente en {len(field)} evento(s): área del campo estimada como KAP/Ka,r "
                    "(haz uniforme), con la forma del perfil. El control KAP/área de esos eventos no es independiente.")
+    scaled = [ev for ev in events if ev.quality.get("field_size") == FIELD_SCALED_QUALITY]
+    if scaled:
+        ratios = sorted(ev.original["field_scaled_to_kap"]["area_ratio"] for ev in scaled)
+        median = ratios[len(ratios)//2]
+        out.append(f"Campo declarado mayor que el que indica KAP/Ka,r en {len(scaled)} evento(s): se reduce, centrado y con "
+                   f"su proporción, al área KAP/Ka,r (mediana {100*median:.0f} % del área declarada; colimación no descrita en el RDSR).")
     return out

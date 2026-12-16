@@ -36,7 +36,7 @@ RETIRED = {
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
 FIELDS = {
     "device": {"name", "institution", "manufacturer", "model", "notes"},
-    "geometry": {"source_to_isocenter_mm", "reference_point_from_isocenter_mm", "field_size_at", "collimation",
+    "geometry": {"source_to_isocenter_mm", "reference_point_from_isocenter_mm", "field_size_at", "collimation", "field_from_kap",
                  "angle_signs", "source_to_detector_mm"},
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
@@ -387,6 +387,9 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         raise InputError("Perfil: geometry.field_size_at debe ser 'detector' o 'isocenter'.")
     if geo["collimation"] not in ("rectangular", "circular"):
         raise InputError("Perfil: geometry.collimation debe ser 'rectangular' o 'circular'.")
+    field_from_kap = _value(geo.get("field_from_kap", True))
+    if not isinstance(field_from_kap, bool):
+        raise InputError("Perfil: geometry.field_from_kap debe ser true o false.")
     signs = geo["angle_signs"]
     if not (isinstance(signs, list) and len(signs) == 2 and all(s in (1, -1) for s in signs)):
         raise InputError("Perfil: geometry.angle_signs debe ser [±1, ±1].")
@@ -505,7 +508,8 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         "dose_medium": "water",
         "geometry": {"table_calibration": table, "source_to_isocenter_mm": sod, "source_to_detector_mm": sid,
                      "source_to_irp_mm": sod - ref if sod is not None else None, "field_reference": geo["field_size_at"],
-                     "collimation_shape": geo["collimation"], "rotation_order": "primary_then_secondary",
+                     "collimation_shape": geo["collimation"], "field_from_kap": field_from_kap,
+                     "rotation_order": "primary_then_secondary",
                      "isocenter_mm": [0, 0, 0], "table_coordinates": "legacy"},
         "factors": {"cf": _cf_factor(cal["cf"])},
         "table_attenuation": attenuation,
