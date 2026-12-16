@@ -671,14 +671,25 @@ def _texto_omitidos(caso) -> str:
     nombres = {"sid_mm": "SID", "sod_mm": "distancia foco–isocentro", "srp_mm": "distancia foco–punto de referencia"}
     partes = []
     for o in omitidos:
+        if o.get("ka_r_gy") is None:
+            partes.append(f"evento {o['event_index']} de {total} (sin kerma de referencia ni KAP: su dosis no se incluye)")
+            continue
         malas = ", ".join(nombres.get(d.split("=")[0], d.split("=")[0]) + (" ausente" if d.endswith("None") else
                           " = " + d.split("=")[1].replace(".", ",") + " mm") for d in o["invalid_distances"])
         fraccion = o.get("fraction_of_total_ka_r")
         partes.append(f"evento {o['event_index']} de {total} ({malas}; Ka,r {_num(o['ka_r_gy'] * 1000, 4)} mGy"
                       + (f", {_num(fraccion * 100, 3)} % del total" if fraccion is not None else "") + ")")
     plural = len(omitidos) > 1
+    despreciables = any(o.get("ka_r_gy") is not None for o in omitidos)
     return ("Se omitieron: " if plural else "Se omitió el ") + "; ".join(partes) + (
-        ": geometría inválida en el RDSR y kerma despreciable. Su contribución a la dosis en piel no supera ese kerma.")
+        ". Los de geometría inválida tienen kerma despreciable: su contribución a la dosis en piel no supera ese kerma."
+        if despreciables else ".")
+
+
+def _texto_completados(caso) -> str:
+    """Datos del RDSR completados (eventos próximos, perfil o relaciones físicas)."""
+    return " ".join(a for a in caso["res"].get("assumptions", [])
+                    if a.startswith("Datos ausentes o imposibles") or a.startswith("SID nula o ausente"))
 
 
 def _texto(v):
@@ -874,7 +885,7 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.texto(MARGEN + 0.12, "VALORACIÓN", size=7.5, peso="bold", color=GRIS, alto=0.16)
     h.parrafo(frase, size=9.5, peso="bold", x=MARGEN + 0.12, ancho=ANCHO - 0.24)
     h.parrafo(accion, size=9.5, x=MARGEN + 0.12, ancho=ANCHO - 0.24)
-    omitidos = _texto_omitidos(caso)
+    omitidos = " ".join(t for t in (_texto_omitidos(caso), _texto_completados(caso)) if t)
     if omitidos:
         h.parrafo(omitidos, size=7.5, color=GRIS, x=MARGEN + 0.12, ancho=ANCHO - 0.24, interlinea=1.3)
     if caso["psd"] >= UMBRAL_PIEL_GY:

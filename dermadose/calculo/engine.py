@@ -84,6 +84,11 @@ class Calculation:
 GEOMETRY_CACHE_BYTES = 256 * 2**20
 
 
+def _texto_huecos(events):
+    from dermadose.entrada.huecos import resumen, texto_resumen
+    return texto_resumen(resumen(events))
+
+
 def _table_angle_warnings(events):
     from dermadose.entrada.rdsr import table_angle_warnings
     return table_angle_warnings(events)
@@ -422,11 +427,10 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         equipment = replace(equipment, raw=deepcopy(equipment.raw))
         events = prepare_events(events, equipment)
     from dermadose.entrada.research_policy import omit_negligible_invalid
-    total_rdsr_ka_r = float(sum(ev.ka_r_gy for ev in events))
+    total_rdsr_ka_r = float(sum(ev.ka_r_gy for ev in events if ev.ka_r_gy is not None and math.isfinite(ev.ka_r_gy)))
     events, omitted_events = omit_negligible_invalid(events, equipment)
     for item in omitted_events:
-        progress(f"AVISO: evento {item['event_index']} omitido ({', '.join(item['invalid_distances'])}); "
-                 f"Ka,r {item['ka_r_gy'] * 1000:.4f} mGy, despreciable.")
+        progress(f"AVISO: evento {item['event_index']} omitido: {item['reason']}.")
     registration_pose = None
     if "ct_registration" in equipment.patient:
         from dermadose.geometria.reference_frames import check_registration_pose
@@ -630,9 +634,10 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         ("Paciente rígido registrado en el tablero. Mesa nivelada, sin giro y quieta durante cada evento."
                          if equipment.registered_frames else "Paciente rígido y centrado según configuración"),
                         *_table_angle_warnings(events),
-                        *([f"{len(omitted_events)} evento(s) omitido(s) por geometría inválida con kerma despreciable "
-                           f"({sum(o['ka_r_gy'] for o in omitted_events) * 1000:.4f} mGy de Ka,r en total)"]
+                        *([f"{len(omitted_events)} evento(s) omitido(s): "
+                           + "; ".join(f"evento {o['event_index']}, {o['reason']}" for o in omitted_events)]
                           if omitted_events else []),
+                        *([texto] if (texto := _texto_huecos(events)) else []),
                         *([f"SID nula o ausente en el RDSR en {n_sid} evento(s): se tomó la de eventos próximos del mismo "
                            "plano (solo cambia el tamaño del campo en la piel)"]
                           if (n_sid := sum(1 for ev in events if str(ev.quality.get('sid_mm', '')).startswith('estimated_from'))) else []),

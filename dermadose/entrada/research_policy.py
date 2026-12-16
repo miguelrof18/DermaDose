@@ -134,9 +134,15 @@ def omit_negligible_invalid(events, equipment):
     events = tuple(events)
     total = _total_ka_r(events)
     kept, omitted = [], []
+    unknown_dose_allowed = research_policy(getattr(equipment, 'raw', {}) or {}).get('allow_research_assumptions') is True
     for index, event in enumerate(events, 1):
         invalid = _invalid_distances(event, equipment)
-        if invalid and negligible_kerma(event, total):
+        kerma = event.ka_r_gy
+        if unknown_dose_allowed and (kerma is None or not math.isfinite(kerma) or kerma < 0):
+            omitted.append({'event_index': index, 'event_uid': event.uid, 'ka_r_gy': None,
+                            'fraction_of_total_ka_r': None, 'invalid_distances': invalid,
+                            'reason': 'sin kerma de referencia ni KAP para estimarlo: su dosis no se incluye'})
+        elif invalid and negligible_kerma(event, total):
             omitted.append({'event_index': index, 'event_uid': event.uid, 'ka_r_gy': event.ka_r_gy,
                             'fraction_of_total_ka_r': event.ka_r_gy / total if total else None,
                             'invalid_distances': invalid,
@@ -254,22 +260,17 @@ def prepare_events(events, equipment):
                         updates[key] = value
                         quality[key] = 'estimated_from_matching_bracketing_events'
                 updates['original'] = {**event.original, 'geometry_recovery': geometry}
-        geometry = equipment.geometry_for(event.plane) if hasattr(equipment, 'geometry_for') else {}
-        for name in _DISTANCE_FIELDS:
-            if name in updates:
-                continue
-            value = getattr(event, name)
-            if name == 'srp_mm' and value is None and _valid_distance(geometry.get('source_to_irp_mm')):
-                continue    # normalize() takes the reference point from the profile
-            if value is None or not math.isfinite(value) or value <= 0:
-                if negligible_kerma(event, total_ka_r):
-                    break      # se omitirá después (omit_negligible_invalid), con constancia en el informe
-                invalid = ', '.join(f'{key}={getattr(event, key)}' for key in ('sid_mm', 'sod_mm', 'srp_mm')
-                                    if getattr(event, key) is None or not math.isfinite(getattr(event, key)) or getattr(event, key) <= 0)
-                raise InputError(
-                    f'Evento {index}/{len(events)} (UID {event.uid}) con distancias inválidas: {invalid}. '
-                    f'Kerma de referencia: {event.ka_r_gy} Gy. No hay una recuperación admisible para estas distancias. '
-                    'Se necesitan distancias válidas del evento para continuar.')
         updates['quality'] = quality
         result.append(replace(event, **updates))
+    if research:
+        # Cualquier otro hueco (distancias, ángulos, mesa, campo, kVp, filtración, kerma): regla general.
+        from dermadose.entrada.huecos import rellenar
+        result = list(rellenar(result, equipment))
+    for index, event in enumerate(result, 1):
+        invalid = _invalid_distances(event, equipment)
+        if invalid and not negligible_kerma(event, total_ka_r):
+            raise InputError(
+                f'Evento {index}/{len(result)} (UID {event.uid}) con distancias inválidas: {", ".join(invalid)}. '
+                f'Kerma de referencia: {event.ka_r_gy} Gy. Ningún otro evento ni el perfil del equipo permiten '
+                'completarlas. Se necesitan distancias válidas del evento para continuar.')
     return tuple(result)
