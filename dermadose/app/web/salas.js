@@ -297,6 +297,17 @@ function renderRoom(container, room) {
   const config = document.createElement("p");
   config.textContent = (room.archivada ? "Sala archivada. " : "") +
     (current ? "Perfil activo: " + (current.perfil_nombre || "Nombre no disponible") + " · desde el " + roomDate(current.desde) : "Sin configuración vigente hoy.");
+  if (!room.archivada) {
+    const check = roomButton("Comprobar si el perfil ha cambiado", async () => {
+      const result = await jsonRequest(roomPath(room.id) + "/comprobar-perfil", "POST", {});
+      const changed = result.salas_actualizadas.filter(r => !r.ocupada);
+      byId("rooms-message").textContent = changed.length
+        ? "Perfil de la sala actualizado a su versión actual." : result.salas_actualizadas.length
+        ? "Hay un cálculo en curso: vuelve a comprobarlo cuando termine." : "La sala ya usa la versión actual de su perfil.";
+      await loadRooms();
+    });
+    config.append(" ", check);
+  }
   const versions = document.createElement("details");
   const versionTitle = document.createElement("summary");
   versionTitle.textContent = "Versiones de la configuración";
