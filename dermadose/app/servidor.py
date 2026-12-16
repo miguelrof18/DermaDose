@@ -138,6 +138,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reject_request("peticion_no_permitida", "Petición de modificación sin autorización local.")
         try:
             url = urlsplit(self.path)
+            if self.command == "POST" and url.path == "/api/sistema/seleccionar-carpetas":
+                from .selector_nativo import choose_folders
+                return self.send_json(choose_folders(self.read_json().get("ruta", "")))
             if self.command == "POST" and url.path == "/api/sistema/seleccionar-carpeta":
                 from .selector_nativo import choose_folder
                 return self.send_json(choose_folder(self.read_json().get("ruta", "")))
