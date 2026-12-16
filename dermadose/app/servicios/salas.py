@@ -2,7 +2,7 @@
 
 from collections import Counter
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 import json
 import logging
@@ -267,6 +267,11 @@ class Rooms:
                 con.execute("""UPDATE procedimientos SET perfil_calculo=(SELECT sha256 FROM versiones v WHERE v.id=procedimientos.version)
                                WHERE perfil_calculo IS NULL AND estado IN ('terminado','calculando')""")
                 con.execute("PRAGMA user_version=4")
+            if con.execute("PRAGMA user_version").fetchone()[0] < 5:
+                # v5: aviso en la sala cuando cambia su perfil, hasta que el usuario lo cierra.
+                if "aviso_perfil" not in {r[1] for r in con.execute("PRAGMA table_info(salas)")}:
+                    con.execute("ALTER TABLE salas ADD COLUMN aviso_perfil TEXT")
+                con.execute("PRAGMA user_version=5")
             with con:
                 yield con
         finally:
@@ -558,6 +563,8 @@ class Rooms:
                         stage.rename(current)
                         with self.connect(root) as con:
                             con.execute("UPDATE versiones SET sha256=? WHERE id=?", (digest, row["id"]))
+                            con.execute("UPDATE salas SET aviso_perfil=? WHERE id=?",
+                                        (datetime.now().isoformat(timespec="minutes"), row["sala"]))
                     except BaseException:
                         if current.exists():
                             shutil.rmtree(current)
@@ -569,6 +576,13 @@ class Rooms:
                     item["desactualizados"] = con.execute(OUTDATED_COUNT, (item["sala"],)).fetchone()[0]
         self.wake.set()
         return changed
+
+    def dismiss_profile_notice(self, root, identifier):
+        """Cerrar el aviso de perfil cambiado de la sala."""
+        with self.lock, self.connect(root) as con:
+            self.room(con, identifier)
+            con.execute("UPDATE salas SET aviso_perfil=NULL WHERE id=?", (identifier,))
+        return {}
 
     def recalculate_outdated(self, root, identifier):
         """Volver a calcular los procedimientos calculados con una versión anterior del perfil."""

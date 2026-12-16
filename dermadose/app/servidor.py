@@ -369,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
                             if type(calculate) is not bool:
                                 raise ValueError("La opción calcular debe ser una casilla.")
                             return self.send_json(rooms.enqueue(root, identifier, data.get("token"), calculate=calculate), 202)
+                        if action == "aviso-perfil-visto":
+                            return self.send_json(rooms.dismiss_profile_notice(root, identifier))
                         if action == "comprobar-perfil":
                             return self.send_json({"salas_actualizadas": rooms.refresh_profiles(root, identifier)})
                         if action == "recalcular-desactualizados":
