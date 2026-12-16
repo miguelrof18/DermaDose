@@ -31,6 +31,10 @@ from . import casos
 LOG = logging.getLogger(__name__)
 MARKER = "_dermadose_sala.json"
 RETRYABLE = {"error", "interrumpido", "cancelado"}
+# Calculados con una copia del perfil que ya no es la de su configuración (el perfil se editó después).
+OUTDATED = """FROM procedimientos p JOIN versiones v ON p.version=v.id
+    WHERE p.sala=? AND p.estado='terminado' AND p.perfil_calculo IS NOT NULL AND p.perfil_calculo<>v.sha256"""
+OUTDATED_COUNT = "SELECT count(*) " + OUTDATED
 
 
 SCHEMA = """
@@ -255,6 +259,13 @@ class Rooms:
                         INSERT INTO eventos_v3 SELECT uid, procedimiento FROM eventos;
                         DROP TABLE eventos; ALTER TABLE eventos_v3 RENAME TO eventos; COMMIT;""")
                 con.execute("PRAGMA user_version=3")
+            if con.execute("PRAGMA user_version").fetchone()[0] < 4:
+                # v4: huella del perfil con el que se calculó cada procedimiento, para avisar si el perfil cambia.
+                if "perfil_calculo" not in {r[1] for r in con.execute("PRAGMA table_info(procedimientos)")}:
+                    con.execute("ALTER TABLE procedimientos ADD COLUMN perfil_calculo TEXT")
+                con.execute("""UPDATE procedimientos SET perfil_calculo=(SELECT sha256 FROM versiones v WHERE v.id=procedimientos.version)
+                               WHERE perfil_calculo IS NULL AND estado IN ('terminado','calculando')""")
+                con.execute("PRAGMA user_version=4")
             with con:
                 yield con
         finally:
@@ -403,6 +414,7 @@ class Rooms:
                 version["perfil_nombre"] = self.profile_name(root, version["id"])
             counts = {row[0]: row[1] for row in con.execute(
                 "SELECT estado, count(*) FROM procedimientos WHERE sala=? GROUP BY estado", (identifier,))}
+            room["desactualizados"] = con.execute(OUTDATED_COUNT, (identifier,)).fetchone()[0]
             where = """p.sala=? AND (?='' OR p.estado=?) AND (?='' OR p.fecha>=?) AND (?='' OR p.fecha<=?)"""
             params = [identifier, state, state, since, since, until, until]
             keys = busqueda.terms(search)
@@ -460,14 +472,7 @@ class Rooms:
         opts = config.get("opciones", {})
         casos.option_args(opts)
         key = config.get("perfil")
-        try:
-            source = casos.profile_source(key, root)
-        except ValueError:
-            # Perfiles propios de la biblioteca de la carpeta de casos abierta: se copian enteros a la sala.
-            working = self.server.effective_preferences().get("carpeta_casos")
-            if not working:
-                raise
-            source = casos.profile_source(key, working)
+        source = self._profile_source(root, key)
         serial, station = (config.get(field, "") for field in ("serie", "estacion"))
         if any(not isinstance(v, str) or len(v) > 160 for v in (serial, station)):
             raise ValueError("Revisa los identificadores del equipo.")
@@ -481,6 +486,77 @@ class Rooms:
             con.execute("INSERT INTO versiones VALUES (?,?,?,?,?,?,?,?)",
                         (vid, identifier, since, key, serial.strip(), station.strip(), json.dumps(opts), sha256(raw).hexdigest()))
             stage.rename(home / vid)
+
+    def _profile_source(self, root, key):
+        """Perfil de la biblioteca: el de la carpeta de casos abierta (donde se editan, también las versiones
+        locales de los distribuidos) y, si no está ahí, el distribuido."""
+        working = self.server.effective_preferences().get("carpeta_casos")
+        if working:
+            try:
+                return casos.profile_source(key, working)
+            except ValueError:
+                pass
+        return casos.profile_source(key, root)
+
+    def refresh_profile(self, root, key):
+        """Llevar a las salas que usan el perfil ``key`` su versión actual. Devuelve las salas cambiadas con
+        cuántos procedimientos calculados quedan con el perfil anterior. No toca una configuración con un
+        procedimiento calculándose: se actualizará al guardar de nuevo el perfil."""
+        root = Path(root).resolve()
+        changed = []
+        with self.lock:
+            with self.connect(root) as con:
+                rows = [dict(r) for r in con.execute("""SELECT v.*, s.nombre FROM versiones v JOIN salas s ON v.sala=s.id
+                                                        WHERE v.perfil=? AND NOT s.archivada""", (key,))]
+            if not rows:
+                return []
+            source = self._profile_source(root, key)
+            home = room_area(root)
+            for row in rows:
+                with TemporaryDirectory(prefix=".version-", dir=home) as pending:
+                    stage = Path(pending) / "perfil"
+                    stage.mkdir()
+                    raw = casos.independent_profile(source, stage)
+                    digest = sha256(raw).hexdigest()
+                    if digest == row["sha256"]:
+                        continue
+                    with self.connect(root) as con:
+                        busy = con.execute("SELECT 1 FROM procedimientos WHERE version=? AND estado='calculando' LIMIT 1",
+                                           (row["id"],)).fetchone()
+                    if busy:
+                        changed.append({"sala": row["sala"], "nombre": row["nombre"], "ocupada": True})
+                        continue
+                    (stage / "equipo.json").write_bytes(raw)
+                    current = home / row["id"]
+                    if current.resolve() != current or current.is_symlink():
+                        raise PermissionError("La copia del perfil de la sala no es segura.")
+                    old = Path(pending) / "anterior"
+                    current.rename(old)
+                    try:
+                        stage.rename(current)
+                        with self.connect(root) as con:
+                            con.execute("UPDATE versiones SET sha256=? WHERE id=?", (digest, row["id"]))
+                    except BaseException:
+                        if current.exists():
+                            shutil.rmtree(current)
+                        old.rename(current)
+                        raise
+                    changed.append({"sala": row["sala"], "nombre": row["nombre"]})
+            with self.connect(root) as con:
+                for item in changed:
+                    item["desactualizados"] = con.execute(OUTDATED_COUNT, (item["sala"],)).fetchone()[0]
+        self.wake.set()
+        return changed
+
+    def recalculate_outdated(self, root, identifier):
+        """Volver a calcular los procedimientos calculados con una versión anterior del perfil."""
+        with self.lock, self.connect(root) as con:
+            if self.room(con, identifier)["archivada"]:
+                raise JobConflict("Reactiva la sala antes de recalcular.")
+            count = con.execute("UPDATE procedimientos SET estado='pendiente',mensaje='' WHERE id IN (SELECT p.id "
+                                + OUTDATED + ")", (identifier,)).rowcount
+        self.wake.set()
+        return {"encolados": count}
 
     def set_state(self, root, identifier, action):
         with self.lock, self.connect(root) as con:
@@ -905,8 +981,8 @@ class Rooms:
                 if row:
                     item = dict(row)
                     item["intento"] += 1
-                    con.execute("UPDATE procedimientos SET estado='calculando',intento=? WHERE id=?",
-                                (item["intento"], item["id"]))
+                    con.execute("UPDATE procedimientos SET estado='calculando',intento=?,perfil_calculo=? WHERE id=?",
+                                (item["intento"], item["perfil_sha256"], item["id"]))
                     con.execute("INSERT INTO intentos VALUES (?,?,NULL,'calculando',NULL)", (item["id"], item["intento"]))
                     return root, item
         return None

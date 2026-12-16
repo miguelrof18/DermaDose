@@ -303,6 +303,20 @@ function renderRoom(container, room) {
   versions.append(versionTitle, roomTable(["Desde", "Perfil", "Número de serie", "Estación DICOM"], room.versiones.map(v =>
     [roomDate(v.desde), v.perfil_nombre || "—", v.serie || "—", v.estacion || "—"])));
   identity.append(config);
+  if (room.desactualizados && !room.archivada) {
+    // El perfil de la sala se editó después de calcular estos procedimientos.
+    const outdated = document.createElement("div");
+    outdated.className = "room-outdated";
+    const text = document.createElement("span");
+    text.textContent = room.desactualizados + (room.desactualizados === 1 ? " procedimiento se calculó" : " procedimientos se calcularon") +
+      " con una versión anterior del perfil de la sala.";
+    outdated.append(text, roomButton("Recalcular con el perfil actual", async () => {
+      const result = await jsonRequest(roomPath(room.id) + "/recalcular-desactualizados", "POST", {});
+      byId("rooms-message").textContent = result.encolados + " procedimientos en cola para recalcular.";
+      await loadRooms();
+    }));
+    identity.append(outdated);
+  }
   const summary = document.createElement("div");
   summary.className = "room-counts";
   const totalCount = Object.values(room.recuentos).reduce((sum, n) => sum + n, 0);
