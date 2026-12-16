@@ -8,8 +8,12 @@ tablero) lleva el bloque::
     "maniqui": {"nombre": "ICRP_AF", "sexo": "F", "edad_min": 18, "edad_max": 120,
                 "peso_kg": 60, "talla_cm": 163}
 
-Por defecto son los adultos de la ICRP (Publicación 145): hombre (AM) y mujer (AF); sin
-sexo conocido se usa el hombre. El XCAT sigue en ``dermadose/data`` pero no entra en el
+Por defecto son los de referencia de la ICRP: adultos de la Publicación 145, hombre (AM) y
+mujer (AF), y pediátricos de la Publicación 156, niño y niña de 0 (recién nacido), 1, 5, 10 y
+15 años. Cada uno cubre un intervalo de edad [edad_min, edad_max), con los límites a medio
+camino entre edades de referencia: 0–0,5 · 0,5–3 · 3–7,5 · 7,5–12,5 · 12,5–18 · 18 en adelante
+(un niño de 9 u 11 años usa el de 10; uno de 13, el de 15). Sin sexo conocido se usa el
+masculino. El XCAT sigue en ``dermadose/data`` pero no entra en el
 catálogo (``"catalogo": false``): solo se usa con ``--mesh xcat``.
 
 Se buscan en ``dermadose/data``, en las carpetas de ``--maniquies`` y en las de la
@@ -18,7 +22,9 @@ mallas con licencia propia (ICRP 145, etc.) sin copiarlas en el repositorio.
 
 Regla de elección, en este orden:
 1. Solo maniquíes con anclaje de hombros (sin él no se pueden colocar).
-2. Con la edad del paciente dentro de su intervalo (por defecto, adulto: 18–120 años).
+2. Con la edad del paciente dentro de su intervalo [edad_min, edad_max) (por defecto, adulto:
+   18–120 años). Sin edad conocida solo entran los adultos, salvo que la talla (< 150 cm) o el
+   peso (< 40 kg) indiquen un niño: entonces entran todos y decide el tamaño.
 3. Del sexo del paciente, si se conoce; un maniquí sin sexo declarado vale para ambos
    pero cede ante uno del mismo sexo.
 4. El más próximo en peso y talla: distancia con 10 kg y 10 cm como unidad.
@@ -37,6 +43,9 @@ from dermadose import DATA_DIR
 MANIQUI_POR_DEFECTO = "icrp145_am.stl"   # sin sexo conocido: hombre adulto de la ICRP
 ESCALA_PESO_KG = 10.
 ESCALA_TALLA_CM = 10.
+# Sin edad conocida, solo se consideran maniquíes pediátricos si el tamaño lo indica.
+TALLA_NINO_CM = 150.
+PESO_NINO_KG = 40.
 
 
 def catalogo(carpetas=()) -> list[dict]:
@@ -69,6 +78,12 @@ def catalogo(carpetas=()) -> list[dict]:
     return out
 
 
+def _texto_edad(edad: float) -> str:
+    if edad < 1:
+        return f"{edad * 12:.0f} meses"
+    return f"{edad:.0f} años" if abs(edad - round(edad)) < 0.05 else f"{edad:.1f} años"
+
+
 def elegir(paciente: dict, carpetas=()) -> dict:
     """Maniquí para ``paciente`` (salida de ``entrada.paciente.datos_paciente``).
 
@@ -83,7 +98,7 @@ def elegir(paciente: dict, carpetas=()) -> dict:
     if sexo is None:
         # Sin sexo conocido se usa el hombre adulto, con aviso.
         avisos.append("Sexo del paciente desconocido (ni en el RDSR ni en datos_informe.json): se usa el "
-                      "maniquí de hombre adulto.")
+                      "maniquí masculino.")
         sexo = "M"
         if edad is None and peso is None and talla is None:
             defecto = next((m for m in lista if Path(m["stl"]).name == MANIQUI_POR_DEFECTO), lista[0])
@@ -91,12 +106,22 @@ def elegir(paciente: dict, carpetas=()) -> dict:
                     "avisos": avisos, "candidatos": [m["nombre"] for m in lista]}
     pool = lista
     if edad is not None:
-        dentro = [m for m in pool if m["edad_min"] <= edad <= m["edad_max"]]
+        dentro = [m for m in pool if m["edad_min"] <= edad < m["edad_max"]]
         if dentro:
             pool = dentro
-            criterios.append(f"edad {edad:.0f} años dentro del intervalo")
+            criterios.append(f"edad {_texto_edad(edad)} dentro del intervalo")
         else:
-            avisos.append(f"Ningún maniquí cubre la edad de {edad:.0f} años; se elige el más próximo en tamaño.")
+            avisos.append(f"Ningún maniquí cubre la edad de {_texto_edad(edad)}; se elige el más próximo en tamaño.")
+    else:
+        nino = (talla is not None and talla < TALLA_NINO_CM) or (peso is not None and peso < PESO_NINO_KG)
+        adultos = [m for m in pool if m["edad_min"] >= 18]
+        if adultos and not nino:
+            pool = adultos
+            criterios.append("edad desconocida: maniquíes adultos")
+        elif nino:
+            criterios.append("edad desconocida, tamaño de niño: todos los maniquíes")
+            avisos.append("Edad del paciente desconocida; por su talla o peso se elige entre todos los maniquíes, "
+                          "también los pediátricos. Indique la edad en datos_informe.json para afinar la elección.")
 
     if sexo is not None:
         mismo = [m for m in pool if m["sexo"] == sexo]

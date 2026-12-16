@@ -1,0 +1,40 @@
+{
+  "mesh_file": "icrp156_00m.stl",
+  "mesh_sha256": "730ac65a4c36ee6c7744e65e78dcf43294b6d6a056186059432b9fbf274bbfb1",
+  "coordinate_system": "LPS",
+  "length_unit": "mm",
+  "posterior_shoulder_midline_mm": [
+    0.7369533359991749,
+    53.47680193080132,
+    107.29438
+  ],
+  "landmark_definition": "Sección transversal a la altura del extremo superior de las cabezas humerales (z = 107.3 mm, grupo 1300 de húmeros). Punto medio entre los extremos laterales de la sección e intersección posterior con la piel (y máxima) a menos de 10 mm de ese punto medio.",
+  "source": "ICRP Publication 156, ficheros electrónicos, MRCP_00M.obj, grupo 12200_Skin_surface (superficie externa de la piel), cm -> mm, ejes LPS sin rotar.",
+  "source_obj_sha256": "e6ae3184fecf5bcb9696b0845e5631a21f8b36242f14fcc100eb3d7270055b9f",
+  "faces": 94972,
+  "volume_l": 3.3610036606510603,
+  "area_m2": 0.19906660335133985,
+  "height_mm": 481.34424,
+  "pelvis_top_z_mm": -37.47689,
+  "maniqui": {
+    "nombre": "ICRP156_00M",
+    "sexo": "M",
+    "edad_min": 0.0,
+    "edad_max": 0.5,
+    "edad_referencia": 0.0,
+    "peso_kg": 3.5,
+    "talla_cm": 51.0,
+    "fuente": "Estatura y masa de referencia de la ICRP (Publicación 89)"
+  },
+  "placement": "head_at_table_edge",
+  "refinement": {
+    "max_edge_mm": 5.0,
+    "original_faces": 85978,
+    "method": "bisección de las aristas de más de 5 mm (dermadose.geometria.mesh_processing.refine_mesh); conserva área y volumen; no añade detalle anatómico",
+    "face_area_mm2": {
+      "median": 1.51,
+      "p95": 6.06,
+      "max": 10.38
+    }
+  }
+}
