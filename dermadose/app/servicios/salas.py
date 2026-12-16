@@ -363,6 +363,26 @@ class Rooms:
                 self._materialize(root, item)
             except (OSError, ValueError, KeyError, TypeError, JobConflict):
                 LOG.warning("No se pudo llevar el procedimiento %s a la carpeta de su sala.", item["id"])
+        # Perfiles editados antes de que existiera la actualización al guardar, o mientras la aplicación estaba
+        # cerrada: las salas reciben su versión actual al abrir (la página de la sala ofrece recalcular).
+        self.refresh_profiles(root)
+
+    def refresh_profiles(self, root, identifier=None):
+        """refresh_profile para cada perfil de las salas (o de una sala). Devuelve las salas cambiadas."""
+        try:
+            with self.connect(root) as con:
+                keys = [r[0] for r in con.execute("""SELECT DISTINCT v.perfil FROM versiones v JOIN salas s ON v.sala=s.id
+                                                     WHERE NOT s.archivada AND (? IS NULL OR s.id=?)""", (identifier, identifier))]
+        except (OSError, sqlite3.Error):
+            LOG.warning("No se pudo leer el registro de salas para comprobar sus perfiles.")
+            return []
+        changed = []
+        for key in keys:
+            try:
+                changed.extend(self.refresh_profile(root, key))
+            except (OSError, ValueError, KeyError, TypeError, JobConflict) as exc:
+                LOG.warning("No se pudo comprobar el perfil %s de las salas: %s", key, exc)
+        return [c for c in changed if identifier is None or c["sala"] == identifier]
 
     @staticmethod
     def room(con, identifier):
