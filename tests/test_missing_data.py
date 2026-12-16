@@ -161,5 +161,6 @@ def test_missing_srp_reaches_profile_default_under_research_policy():
     ev = IrradiationEvent(uid="x", plane="single", sid_mm=1100., sod_mm=700., srp_mm=None, ka_r_gy=.01)
     out, = prepare_events([ev], _policy_equipment({"allow_research_assumptions": True}))
     assert out.srp_mm is None    # normalize() fills it from the profile afterwards
-    with pytest.raises(InputError, match="distancias inválidas"):
-        prepare_events([replace(ev, srp_mm=0.)], _policy_equipment({"allow_research_assumptions": True}))
+    # SRP = 0 (imposible): se toma la del perfil, con constancia.
+    out, = prepare_events([replace(ev, srp_mm=0.)], _policy_equipment({"allow_research_assumptions": True}))
+    assert out.srp_mm == 550. and out.original["recuperaciones"]["srp_mm"]["metodo"] == "perfil_del_equipo"

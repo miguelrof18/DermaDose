@@ -53,7 +53,19 @@ def _recover_sid(events, index):
                     source_values_mm=[e.sid_mm for e in donors],
                     method='agreeing_nearby_events_same_plane')
     if not candidates:
-        return None
+        # Ningún vecino con la misma proyección (p. ej. una angulación usada una sola vez): se toma la SID
+        # del evento válido del mismo plano más próximo en el tiempo, entre los 3 anteriores y posteriores.
+        same_plane = [(j, events[j]) for j in range(max(0, index - 3), min(len(events), index + 4))
+                      if j != index and events[j].plane == event.plane and events[j].sid_mm is not None
+                      and math.isfinite(events[j].sid_mm) and events[j].sid_mm > event.sod_mm]
+        if not same_plane:
+            return None
+        nearest = min(same_plane, key=lambda item: (_seconds_apart(event, item[1], index, item[0]), item[0] < index))[1]
+        values = sorted({round(e.sid_mm, 1) for _, e in same_plane})
+        return dict(value_mm=nearest.sid_mm, original_mm=event.sid_mm,
+                    source_event_uids=[nearest.uid], source_values_mm=[nearest.sid_mm],
+                    range_of_nearby_values_mm=[values[0], values[-1]],
+                    method='nearest_event_same_plane_other_projection')
     # Los vecinos de la misma proyección no coinciden (el detector se movió, p. ej. entre 1195 y 1105 mm) o
     # solo hay uno: se toma el del evento más próximo en el tiempo. La SID solo cambia el tamaño del campo en
     # la piel (proporcional a 1/SID), no el kerma, así que la dosis por unidad de área no depende de ella.
@@ -122,9 +134,15 @@ def omit_negligible_invalid(events, equipment):
     events = tuple(events)
     total = _total_ka_r(events)
     kept, omitted = [], []
+    unknown_dose_allowed = research_policy(getattr(equipment, 'raw', {}) or {}).get('allow_research_assumptions') is True
     for index, event in enumerate(events, 1):
         invalid = _invalid_distances(event, equipment)
-        if invalid and negligible_kerma(event, total):
+        kerma = event.ka_r_gy
+        if unknown_dose_allowed and (kerma is None or not math.isfinite(kerma) or kerma < 0):
+            omitted.append({'event_index': index, 'event_uid': event.uid, 'ka_r_gy': None,
+                            'fraction_of_total_ka_r': None, 'invalid_distances': invalid,
+                            'reason': 'sin kerma de referencia ni KAP para estimarlo: su dosis no se incluye'})
+        elif invalid and negligible_kerma(event, total):
             omitted.append({'event_index': index, 'event_uid': event.uid, 'ka_r_gy': event.ka_r_gy,
                             'fraction_of_total_ka_r': event.ka_r_gy / total if total else None,
                             'invalid_distances': invalid,
@@ -230,7 +248,9 @@ def prepare_events(events, equipment):
                 updates['original'] = {**event.original, 'sid_recovery': recovery}
                 quality['sid_mm'] = ('estimated_from_agreeing_nearby_events'
                                      if recovery['method'] == 'agreeing_nearby_events_same_plane'
-                                     else 'estimated_from_nearest_event_same_projection')
+                                     else 'estimated_from_nearest_event_same_projection'
+                                     if recovery['method'] == 'nearest_event_same_projection'
+                                     else 'estimated_from_nearest_event_same_plane')
         if (research and profile.get('recover_missing_geometry', True) is True
                 and any(not _valid_distance(getattr(event, key)) for key in ('sod_mm', 'srp_mm'))):
             geometry = _recover_geometry(events, index - 1)
@@ -240,22 +260,17 @@ def prepare_events(events, equipment):
                         updates[key] = value
                         quality[key] = 'estimated_from_matching_bracketing_events'
                 updates['original'] = {**event.original, 'geometry_recovery': geometry}
-        geometry = equipment.geometry_for(event.plane) if hasattr(equipment, 'geometry_for') else {}
-        for name in _DISTANCE_FIELDS:
-            if name in updates:
-                continue
-            value = getattr(event, name)
-            if name == 'srp_mm' and value is None and _valid_distance(geometry.get('source_to_irp_mm')):
-                continue    # normalize() takes the reference point from the profile
-            if value is None or not math.isfinite(value) or value <= 0:
-                if negligible_kerma(event, total_ka_r):
-                    break      # se omitirá después (omit_negligible_invalid), con constancia en el informe
-                invalid = ', '.join(f'{key}={getattr(event, key)}' for key in ('sid_mm', 'sod_mm', 'srp_mm')
-                                    if getattr(event, key) is None or not math.isfinite(getattr(event, key)) or getattr(event, key) <= 0)
-                raise InputError(
-                    f'Evento {index}/{len(events)} (UID {event.uid}) con distancias inválidas: {invalid}. '
-                    f'Kerma de referencia: {event.ka_r_gy} Gy. No hay una recuperación admisible para estas distancias. '
-                    'Se necesitan distancias válidas del evento para continuar.')
         updates['quality'] = quality
         result.append(replace(event, **updates))
+    if research:
+        # Cualquier otro hueco (distancias, ángulos, mesa, campo, kVp, filtración, kerma): regla general.
+        from dermadose.entrada.huecos import rellenar
+        result = list(rellenar(result, equipment))
+    for index, event in enumerate(result, 1):
+        invalid = _invalid_distances(event, equipment)
+        if invalid and not negligible_kerma(event, total_ka_r):
+            raise InputError(
+                f'Evento {index}/{len(result)} (UID {event.uid}) con distancias inválidas: {", ".join(invalid)}. '
+                f'Kerma de referencia: {event.ka_r_gy} Gy. Ningún otro evento ni el perfil del equipo permiten '
+                'completarlas. Se necesitan distancias válidas del evento para continuar.')
     return tuple(result)

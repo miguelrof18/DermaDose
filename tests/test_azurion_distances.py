@@ -18,14 +18,17 @@ def event(**kwargs):
         sod_mm=810., srp_mm=660., ka_r_gy=.00480598), **kwargs)
 
 
-def test_strict_error_identifies_event_and_keeps_nonzero_dose():
-    with pytest.raises(InputError, match=r'(?i)evento 2/2 .*sid_mm=0.*sod_mm=0.*srp_mm=0.*0.00480598'):
-        prepare_events([event(), event(sid_mm=0, sod_mm=0, srp_mm=0)], equipment())
+def test_distances_completed_from_other_event_and_recorded():
+    # Antes se detenía; ahora se completan con el otro evento del mismo plano y queda constancia.
+    first, second = prepare_events([event(), event(sid_mm=0, sod_mm=0, srp_mm=0)], equipment())
+    assert (second.sid_mm, second.sod_mm, second.srp_mm) == (996.7, 810., 660.)
+    assert second.ka_r_gy == .00480598
+    assert set(second.original['recuperaciones']) == {'sid_mm', 'sod_mm', 'srp_mm'}
 
 
-def test_old_research_policy_no_longer_replaces_distances():
+def test_sid_never_from_profile_nominal_value():
     original = event(sid_mm=0, sod_mm=None, srp_mm=0)
-    with pytest.raises(InputError, match='No hay una recuperación admisible'):
+    with pytest.raises(InputError, match=r'(?i)evento 1/1 .*sid_mm=0.*Ningún otro evento'):
         prepare_events([original], equipment('configured_research'))
     assert original.sid_mm == 0
     assert not original.quality

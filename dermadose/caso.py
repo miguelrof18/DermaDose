@@ -511,8 +511,7 @@ def main(argv=None):
         from dermadose.entrada.research_policy import omit_negligible_invalid
         prepared, omitted = omit_negligible_invalid(prepared, equipment)
         for item in omitted:
-            print(f"Aviso: evento {item['event_index']} omitido ({', '.join(item['invalid_distances'])}); "
-                  f"Ka,r {item['ka_r_gy'] * 1000:.4f} mGy, despreciable.")
+            print(f"Aviso: evento {item['event_index']} omitido: {item['reason']}.")
         normalized = tuple(normalize(event, equipment) for event in prepared)
         for event in normalized:
             equipment.validate_event(event, 'skin_dose')
