@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: «Comprobar si el perfil ha cambiado» y «Recalcular con el perfil actual» muestran su resultado (la recarga de la página borraba el mensaje al instante, y parecía que el botón no hacía nada).
 - Salas: al abrir la aplicación, cada sala recibe la versión actual de su perfil si se editó antes (p. ej. guardado cuando aún no existía la actualización al guardar, o sin cambios que volver a guardar). Botón «Comprobar si el perfil ha cambiado» en la sala.
 - Salas: al guardar un perfil, las salas que lo usan pasan a su versión nueva (la copia de la sala se actualiza) y la aplicación ofrece recalcular los procedimientos calculados con la anterior. La página de la sala avisa de los que quedan por recalcular, con un botón. Se registra la huella del perfil con que se calculó cada procedimiento (registro v4). Los perfiles de las salas se toman primero de la biblioteca de la carpeta de casos abierta, también las versiones locales de los distribuidos.
 - Salas: al importar se pueden elegir hasta 20 000 carpetas a la vez (antes 500). La petición de la vista previa admite hasta 8 MB (antes 64 KB, que con rutas largas de Windows limitaba a unas 400–600 carpetas) y el descarte de carpetas anidadas ya no compara todas con todas.

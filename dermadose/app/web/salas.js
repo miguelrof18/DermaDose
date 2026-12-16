@@ -301,10 +301,11 @@ function renderRoom(container, room) {
     const check = roomButton("Comprobar si el perfil ha cambiado", async () => {
       const result = await jsonRequest(roomPath(room.id) + "/comprobar-perfil", "POST", {});
       const changed = result.salas_actualizadas.filter(r => !r.ocupada);
+      // Recargar antes de escribir el mensaje: la recarga lo borra.
+      await loadRooms();
       byId("rooms-message").textContent = changed.length
         ? "Perfil de la sala actualizado a su versión actual." : result.salas_actualizadas.length
-        ? "Hay un cálculo en curso: vuelve a comprobarlo cuando termine." : "La sala ya usa la versión actual de su perfil.";
-      await loadRooms();
+        ? "Hay un cálculo en curso: vuelve a comprobarlo cuando termine." : "Comprobado: la sala ya usa la versión actual de su perfil.";
     });
     config.append(" ", check);
   }
@@ -323,8 +324,8 @@ function renderRoom(container, room) {
       " con una versión anterior del perfil de la sala.";
     outdated.append(text, roomButton("Recalcular con el perfil actual", async () => {
       const result = await jsonRequest(roomPath(room.id) + "/recalcular-desactualizados", "POST", {});
-      byId("rooms-message").textContent = result.encolados + " procedimientos en cola para recalcular.";
       await loadRooms();
+      byId("rooms-message").textContent = result.encolados + " procedimientos en cola para recalcular.";
     }));
     identity.append(outdated);
   }
