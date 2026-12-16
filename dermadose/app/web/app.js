@@ -421,6 +421,12 @@ async function nativeFolderPicker(initial) {
     body:JSON.stringify({ruta:initial || ""})
   });
 }
+async function nativeFoldersPicker(initial) {
+  return request("/api/sistema/seleccionar-carpetas", {
+    method:"POST", headers:{"X-DermaDose":"1", "Content-Type":"application/json"},
+    body:JSON.stringify({ruta:initial || ""})
+  });
+}
 byId("native-folder").onclick = async () => {
   const button = byId("native-folder");
   button.disabled = true;

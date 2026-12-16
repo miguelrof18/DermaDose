@@ -106,7 +106,8 @@ function roomImport(room) {
   const form = document.createElement("form");
   form.className = "room-import";
   body.append(form);
-  const path = roomField(form, "Carpeta exportada del PACS", "ruta", "", {required: true, placeholder: "Ruta local de la exportación"});
+  const path = roomField(form, "Carpetas exportadas del PACS", "ruta", "", {required: true, placeholder: "Ruta local de la exportación (varias, separadas por ;)"});
+  const pathList = () => path.value.split(";").map(item => item.trim().replace(/^"|"$/g, "")).filter(Boolean);
   const browseButton = button("Explorar carpetas");
   const directories = document.createElement("div");
   directories.className = "room-directories";
@@ -130,15 +131,16 @@ function roomImport(room) {
       report.replaceChildren();
     } catch (error) { byId("case-dialog-error").textContent = error.message; }
   }
-  browseButton.onclick = () => explore(path.value.trim().replace(/^"|"$/g, ""));
-  const native = button("Seleccionar carpeta en Windows");
+  browseButton.onclick = () => explore(pathList()[0] || "");
+  const native = button("Seleccionar carpetas en Windows");
+  native.title = "Puedes elegir varias carpetas: arrástralas con el ratón o usa Ctrl o Mayús.";
   native.className = "primary";
   native.onclick = async () => {
     native.disabled = true;
     try {
-      const data = await nativeFolderPicker(path.value);
-      if (data.ruta) {
-        path.value = data.ruta;
+      const data = await nativeFoldersPicker(pathList()[0] || "");
+      if (data.rutas && data.rutas.length) {
+        path.value = data.rutas.join("; ");
         directories.hidden = true;
         form.requestSubmit(preview);
       }
@@ -157,9 +159,9 @@ function roomImport(room) {
     report.textContent = "Importando…";
     let result, imported = {};
     try {
-      result = await jsonRequest(roomPath(room.id) + "/vista-previa", "POST", {
-        ruta: path.value.trim().replace(/^"|"$/g, "")
-      });
+      const paths = pathList();
+      result = await jsonRequest(roomPath(room.id) + "/vista-previa", "POST",
+        paths.length > 1 ? {rutas: paths} : {ruta: paths[0] || ""});
       const counts = result.recuentos;
       if (counts.pendiente || counts.revisar)
         imported = await jsonRequest(roomPath(room.id) + "/importar", "POST", {token: result.token, calcular: false});

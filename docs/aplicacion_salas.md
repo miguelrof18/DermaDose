@@ -29,3 +29,8 @@ Las pruebas iniciales usan datos sintéticos. Antes de usar el flujo con volumen
 ## Procedimientos repetidos
 
 Los repetidos se buscan solo dentro de la misma sala: si importas en una sala un procedimiento que ya está en ella, la vista previa lo marca como repetido y no se vuelve a importar. El mismo procedimiento sí se puede importar en otra sala sin errores. Como los resultados se guardan por nombre de carpeta, si el identificador ya existe en otra sala la carpeta nueva se llama `<identificador> (<sala>)`. La dosis acumulada lo sigue contando una sola vez.
+
+
+## Importar varias carpetas a la vez
+
+En el diálogo de importación, **Seleccionar carpetas en Windows** abre el selector de Windows, donde se pueden marcar varias carpetas arrastrando el ratón o con Ctrl o Mayús; al pulsar **Importar** se importan todas juntas. También se pueden escribir varias rutas en el campo, separadas por `;`. Con varias carpetas, el identificador de un RDSR suelto dentro de una de ellas es el nombre de esa carpeta; si está en una subcarpeta, el de la subcarpeta. Las carpetas elegidas que están dentro de otra elegida no se leen dos veces.

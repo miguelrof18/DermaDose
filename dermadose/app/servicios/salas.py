@@ -559,41 +559,62 @@ class Rooms:
             return "revisar", "Hay otro informe del mismo estudio. Comprueba si es una revisión o un procedimiento distinto."
         return None, ""
 
+    @staticmethod
+    def _sources(data):
+        """Carpetas que importar: una (``ruta``) o varias (``rutas``). Con varias, el identificador de un RDSR
+        suelto en una de ellas es el nombre de esa carpeta (no el del archivo), como si se hubieran exportado
+        juntas; las que están dentro de otra elegida se ignoran para no leerlas dos veces."""
+        paths = data.get("rutas")
+        if paths is None:
+            return [(absolute_folder(data.get("ruta")), None)]
+        if not isinstance(paths, list) or not paths or len(paths) > 500:
+            raise ValueError("Indica entre 1 y 500 carpetas.")
+        folders = []
+        for item in paths:
+            folder = absolute_folder(item)
+            if folder not in folders:
+                folders.append(folder)
+        folders = [f for f in folders if not any(f != o and f.is_relative_to(o) for o in folders)]
+        if len(folders) == 1:
+            return [(folders[0], None)]
+        return [(folder, folder.parent) for folder in folders]
+
     def preview(self, root, identifier, data):
-        directory = absolute_folder(data.get("ruta"))
+        sources = self._sources(data)
         with self.lock, self.connect(root) as con:
             if self.room(con, identifier)["archivada"]:
                 raise JobConflict("Reactiva la sala antes de importar.")
             versions = self.versions(con, identifier)
         records, skipped = [], 0
-        for path in directory.rglob("*"):
-            if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory):
-                continue
-            try:
-                # Detectar informes modificados durante la lectura de la vista previa.
-                before = path.stat()
-                report = read_report(path)
-                if report is None:
-                    skipped += 1
+        for directory, export_root in sources:
+            for path in directory.rglob("*"):
+                if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory):
                     continue
-                digest = file_hash(path)
-                after = path.stat()
-                if (before.st_mtime_ns, before.st_size) != (after.st_mtime_ns, after.st_size):
-                    raise OSError("Archivo modificado durante la lectura.")
-            except InvalidDicomError:
-                if path.suffix.lower() not in {".dcm", ".dicom"}:
-                    skipped += 1
-                    continue
-                report, digest = None, None
-            except (OSError, ValueError, TypeError, EOFError):
-                report, digest = None, None
-            if report:
-                version, message = identify(report, versions)
-                entry = {**report, "version": version, "mensaje": message}
-            else:
-                entry = {"uid": None, "estudio": None, "fecha": None, "descripcion": "", "eventos": [],
-                         "n_eventos": 0, "version": None, "mensaje": "No se pudo leer el archivo como RDSR."}
-            records.append({**entry, "ruta": str(path), "sha256": digest, "carpeta": case_folder_name(directory, path)})
+                try:
+                    # Detectar informes modificados durante la lectura de la vista previa.
+                    before = path.stat()
+                    report = read_report(path)
+                    if report is None:
+                        skipped += 1
+                        continue
+                    digest = file_hash(path)
+                    after = path.stat()
+                    if (before.st_mtime_ns, before.st_size) != (after.st_mtime_ns, after.st_size):
+                        raise OSError("Archivo modificado durante la lectura.")
+                except InvalidDicomError:
+                    if path.suffix.lower() not in {".dcm", ".dicom"}:
+                        skipped += 1
+                        continue
+                    report, digest = None, None
+                except (OSError, ValueError, TypeError, EOFError):
+                    report, digest = None, None
+                if report:
+                    version, message = identify(report, versions)
+                    entry = {**report, "version": version, "mensaje": message}
+                else:
+                    entry = {"uid": None, "estudio": None, "fecha": None, "descripcion": "", "eventos": [],
+                             "n_eventos": 0, "version": None, "mensaje": "No se pudo leer el archivo como RDSR."}
+                records.append({**entry, "ruta": str(path), "sha256": digest, "carpeta": case_folder_name(export_root or directory, path)})
         with self.lock, self.connect(root) as con:
             counts = Counter()
             issue_rows = []

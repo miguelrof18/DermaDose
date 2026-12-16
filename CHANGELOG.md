@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: «Seleccionar carpetas en Windows» permite elegir varias carpetas a la vez (arrastrando, o con Ctrl o Mayús) con el selector moderno de Windows, y las importa juntas. Con varias, un RDSR suelto en una de ellas toma el nombre de esa carpeta como identificador. Si el selector moderno falla, se abre el de una sola carpeta. También se pueden escribir varias rutas separadas por «;».
 - Salas: importar es un solo paso (se elige la carpeta y se importa, sin «Revisar carpeta»). Más rápido: cada archivo de la exportación se descarta mirando solo su cabecera DICOM si no es un informe de dosis, en vez de leerlo entero.
 - Salas: los repetidos se buscan solo en la misma sala. Importar en una sala un procedimiento que ya está en ella avisa en la vista previa; importarlo en otra sala no da error (si su identificador ya existe en otra sala, su carpeta se llama «<identificador> (<sala>)»). El registro pasa a la versión 3 (eventos por procedimiento).
 - Salas: «Eliminar sala» borra la sala por completo (procedimientos, RDSR importados, resultados, configuraciones y su carpeta), tras escribir su nombre. «Archivar sala» sigue disponible.
