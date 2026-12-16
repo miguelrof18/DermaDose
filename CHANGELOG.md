@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Salas: al importar se pueden elegir hasta 20 000 carpetas a la vez (antes 500). La petición de la vista previa admite hasta 8 MB (antes 64 KB, que con rutas largas de Windows limitaba a unas 400–600 carpetas) y el descarte de carpetas anidadas ya no compara todas con todas.
 - Regla general para datos ausentes o imposibles del RDSR (`dermadose/entrada/huecos.py`, perfiles de investigación): distancias, ángulos, posición de mesa, campo, kVp, filtración y kerma se completan con, por orden, el valor común del evento anterior y el posterior, el evento válido más próximo en el tiempo del mismo plano (misma proyección si la hay), el perfil del equipo (no para la SID), el punto de referencia a 150 mm del isocentro (IEC 60601-2-43) o Ka,r = KAP / área, y el evento más próximo de otro plano. Todo queda en `original.recuperaciones`, en las suposiciones y en el informe PDF. Un evento sin kerma ni KAP se omite con aviso (su dosis no se incluye). Cambia el comportamiento anterior, que se detenía.
 - SID nula o ausente sin vecinos de la misma proyección (angulación usada una sola vez): se toma la del evento válido del mismo plano más próximo en el tiempo (±3 eventos), con constancia en `sid_recovery`.
 - SID nula o ausente en un evento: si los eventos próximos de la misma proyección no coinciden entre sí (el detector se movió) o solo hay uno, se toma la SID del más próximo en el tiempo, con constancia en la auditoría (`sid_recovery`, con el intervalo de valores vecinos) y en las suposiciones. La SID solo afecta al tamaño del campo en la piel.

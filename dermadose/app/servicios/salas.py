@@ -70,6 +70,10 @@ _INVALIDOS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVADOS = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 
+# Carpetas que se pueden elegir a la vez al importar (cada ruta ocupa unos 100-200 bytes en la petición).
+MAX_IMPORT_FOLDERS = 20_000
+
+
 def case_folder_name(export_root, rdsr_path):
     """Identificador del procedimiento = nombre de su carpeta en la exportación del PACS (o del archivo, si el
     RDSR está suelto en la raíz). Se limpia para que sea un nombre de carpeta válido en Windows."""
@@ -567,14 +571,15 @@ class Rooms:
         paths = data.get("rutas")
         if paths is None:
             return [(absolute_folder(data.get("ruta")), None)]
-        if not isinstance(paths, list) or not paths or len(paths) > 500:
-            raise ValueError("Indica entre 1 y 500 carpetas.")
+        if not isinstance(paths, list) or not paths or len(paths) > MAX_IMPORT_FOLDERS:
+            raise ValueError(f"Indica entre 1 y {MAX_IMPORT_FOLDERS} carpetas; para más, elige la carpeta que las contiene.")
         folders = []
         for item in paths:
             folder = absolute_folder(item)
             if folder not in folders:
                 folders.append(folder)
-        folders = [f for f in folders if not any(f != o and f.is_relative_to(o) for o in folders)]
+        chosen = set(folders)       # descartar las que están dentro de otra elegida (sin comparar todas con todas)
+        folders = [f for f in folders if not any(parent in chosen for parent in f.parents)]
         if len(folders) == 1:
             return [(folders[0], None)]
         return [(folder, folder.parent) for folder in folders]
