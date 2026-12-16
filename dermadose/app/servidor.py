@@ -206,7 +206,12 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send_json(perfiles.read(root, identifier))
                         if self.command == "PUT":
                             data = self.read_json(1048576)
-                            return self.send_json(perfiles.save(root, identifier, data.get("datos"), data.get("modificado_al_abrir")))
+                            saved = perfiles.save(root, identifier, data.get("datos"), data.get("modificado_al_abrir"))
+                            # Las salas que usan este perfil pasan a su versión nueva; la página ofrece recalcular.
+                            key = identifier.split("/", 1)[1] if identifier.startswith("distribuido/") else identifier
+                            rooms_root = casos.rooms_root()
+                            self.server.rooms.activate(rooms_root)
+                            return self.send_json({**saved, "salas_actualizadas": self.server.rooms.refresh_profile(rooms_root, key)})
                         if self.command == "DELETE":
                             data = self.read_json()
                             perfiles.trash(root, identifier, data.get("modificado_al_abrir"))
@@ -364,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
                             if type(calculate) is not bool:
                                 raise ValueError("La opción calcular debe ser una casilla.")
                             return self.send_json(rooms.enqueue(root, identifier, data.get("token"), calculate=calculate), 202)
+                        if action == "recalcular-desactualizados":
+                            return self.send_json(rooms.recalculate_outdated(root, identifier), 202)
                         if action in {"pausar", "reanudar", "reactivar", "cancelar-pendientes"}:
                             return self.send_json(rooms.set_state(root, identifier, action))
                     if self.command == "POST" and len(segments) == 5:

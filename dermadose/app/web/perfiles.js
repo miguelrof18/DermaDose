@@ -852,6 +852,7 @@ byId("profile-save").onclick = async () => {
     byId("table-calibration")?.onstored();
     byId("profile-title").textContent = profileData.device?.name || record.id;
     showProfileValidation(record.validacion); byId("profile-validation-state").textContent = "Perfil guardado.";
+    await offerRoomRecalculation(record.salas_actualizadas || []);
   } catch (error) {
     if (epoch !== profileEpoch) return;
     byId("profile-message").textContent = error.message;
@@ -860,3 +861,25 @@ byId("profile-save").onclick = async () => {
 };
 window.addEventListener("dermadose:perfiles", () => loadProfilePage());
 loadProfilePage();
+
+
+// Salas que usan el perfil guardado: ya tienen la versión nueva; se ofrece recalcular lo calculado antes.
+async function offerRoomRecalculation(rooms) {
+  if (!rooms.length) return;
+  const busy = rooms.filter(r => r.ocupada).map(r => r.nombre);
+  const pending = rooms.filter(r => !r.ocupada && r.desactualizados > 0);
+  const updated = rooms.filter(r => !r.ocupada).map(r => "«" + r.nombre + "»");
+  let note = updated.length ? "Perfil actualizado también en " + (updated.length === 1 ? "la sala " : "las salas ") + updated.join(", ") + ". " : "";
+  if (busy.length) note += "No se actualizó en " + busy.join(", ") + " porque hay un cálculo en curso; vuelve a guardar el perfil cuando termine. ";
+  byId("profile-validation-state").textContent = "Perfil guardado. " + note;
+  if (!pending.length) return;
+  const total = pending.reduce((n, r) => n + r.desactualizados, 0);
+  if (!window.confirm(note + "\n\n" + total + (total === 1 ? " procedimiento se calculó" : " procedimientos se calcularon") +
+      " con la versión anterior del perfil. ¿Recalcularlos ahora?\n\n(Si no, podrás hacerlo después desde la página de la sala.)")) return;
+  let queued = 0;
+  for (const r of pending) {
+    const result = await jsonRequest("/api/salas/" + encodeURIComponent(r.sala) + "/recalcular-desactualizados", "POST", {});
+    queued += result.encolados;
+  }
+  byId("profile-validation-state").textContent = "Perfil guardado. " + note + queued + " procedimientos en cola para recalcular.";
+}

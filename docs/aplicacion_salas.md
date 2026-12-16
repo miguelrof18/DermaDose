@@ -34,3 +34,8 @@ Los repetidos se buscan solo dentro de la misma sala: si importas en una sala un
 ## Importar varias carpetas a la vez
 
 En el diálogo de importación, **Seleccionar carpetas en Windows** abre el selector de Windows, donde se pueden marcar varias carpetas arrastrando el ratón o con Ctrl o Mayús; al pulsar **Importar** se importan todas juntas. También se pueden escribir varias rutas en el campo, separadas por `;`. Con varias carpetas, el identificador de un RDSR suelto dentro de una de ellas es el nombre de esa carpeta; si está en una subcarpeta, el de la subcarpeta. Las carpetas elegidas que están dentro de otra elegida no se leen dos veces.
+
+
+## Editar el perfil de una sala
+
+Cada configuración de sala guarda una copia de su perfil. Al guardar ese perfil en **Perfiles**, la copia de todas las salas que lo usan se actualiza en el momento y la aplicación pregunta si recalcular los procedimientos que se calcularon con la versión anterior. Si se responde que no, la página de la sala muestra cuántos quedan con el perfil anterior y un botón **Recalcular con el perfil actual**. Una configuración con un procedimiento calculándose no se actualiza: vuelve a guardar el perfil cuando termine.

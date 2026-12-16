@@ -382,3 +382,4 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
 }
 .danger { border-color: #c0646a; color: #ffd9db; }
 .danger:hover:not(:disabled) { background: #6b2a30; }
+.room-outdated { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; margin:.5rem 0; padding:.5rem .75rem; border:1px solid #e0b44a; border-radius:6px; background:rgba(224,180,74,.12); }
