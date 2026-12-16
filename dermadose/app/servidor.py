@@ -356,7 +356,8 @@ class Handler(BaseHTTPRequestHandler):
                         if action == "eliminar-procedimientos":
                             return self.send_json(rooms.remove_procedures(root, identifier, self.read_json().get("ids")))
                         if action == "vista-previa":
-                            return self.send_json(rooms.preview(root, identifier, self.read_json()))
+                            # Hasta 20 000 rutas de carpetas: la petición puede pasar de los 64 KB habituales.
+                            return self.send_json(rooms.preview(root, identifier, self.read_json(limit=8 * 1024 * 1024)))
                         if action == "importar":
                             data = self.read_json()
                             calculate = data.get("calcular", False)
