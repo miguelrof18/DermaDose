@@ -225,7 +225,8 @@ function renderRoomList(container, rooms) {
   container.append(roomTable(["Sala", "Perfil activo", "Procedimientos", "Calculados", "Estado"], rooms.map(room => {
     const open = button(room.nombre);
     open.onclick = () => { location.hash = roomHash(room.id); };
-    return [open, room.perfil_nombre || "—", room.procedimientos, room.calculados, room.archivada ? "Archivada" : "Activa"];
+    const state = room.archivada ? "Archivada" : room.aviso_perfil ? "Activa · perfil cambiado" : "Activa";
+    return [open, room.perfil_nombre || "—", room.procedimientos, room.calculados, state];
   })));
 }
 
@@ -297,36 +298,33 @@ function renderRoom(container, room) {
   const config = document.createElement("p");
   config.textContent = (room.archivada ? "Sala archivada. " : "") +
     (current ? "Perfil activo: " + (current.perfil_nombre || "Nombre no disponible") + " · desde el " + roomDate(current.desde) : "Sin configuración vigente hoy.");
-  if (!room.archivada) {
-    const check = roomButton("Comprobar si el perfil ha cambiado", async () => {
-      const result = await jsonRequest(roomPath(room.id) + "/comprobar-perfil", "POST", {});
-      const changed = result.salas_actualizadas.filter(r => !r.ocupada);
-      byId("rooms-message").textContent = changed.length
-        ? "Perfil de la sala actualizado a su versión actual." : result.salas_actualizadas.length
-        ? "Hay un cálculo en curso: vuelve a comprobarlo cuando termine." : "La sala ya usa la versión actual de su perfil.";
-      await loadRooms();
-    });
-    config.append(" ", check);
-  }
   const versions = document.createElement("details");
   const versionTitle = document.createElement("summary");
   versionTitle.textContent = "Versiones de la configuración";
   versions.append(versionTitle, roomTable(["Desde", "Perfil", "Número de serie", "Estación DICOM"], room.versiones.map(v =>
     [roomDate(v.desde), v.perfil_nombre || "—", v.serie || "—", v.estacion || "—"])));
   identity.append(config);
-  if (room.desactualizados && !room.archivada) {
-    // El perfil de la sala se editó después de calcular estos procedimientos.
-    const outdated = document.createElement("div");
-    outdated.className = "room-outdated";
+  if (room.aviso_perfil && !room.archivada) {
+    // Aviso al volver a la sala tras guardar su perfil; se cierra con «OK».
+    const notice = document.createElement("div");
+    notice.className = "room-outdated";
     const text = document.createElement("span");
-    text.textContent = room.desactualizados + (room.desactualizados === 1 ? " procedimiento se calculó" : " procedimientos se calcularon") +
-      " con una versión anterior del perfil de la sala.";
-    outdated.append(text, roomButton("Recalcular con el perfil actual", async () => {
+    text.textContent = "Se ha cambiado el perfil de esta sala (" + roomDate(room.aviso_perfil.slice(0, 10)) + " " +
+      room.aviso_perfil.slice(11, 16) + "). Los cálculos nuevos usan la configuración modificada." +
+      (room.desactualizados ? " " + room.desactualizados + (room.desactualizados === 1 ? " procedimiento se calculó" :
+        " procedimientos se calcularon") + " con la anterior." : "");
+    notice.append(text);
+    if (room.desactualizados) notice.append(roomButton("Recalcularlos", async () => {
+      await jsonRequest(roomPath(room.id) + "/aviso-perfil-visto", "POST", {});
       const result = await jsonRequest(roomPath(room.id) + "/recalcular-desactualizados", "POST", {});
+      await loadRooms();
       byId("rooms-message").textContent = result.encolados + " procedimientos en cola para recalcular.";
+    }));
+    notice.append(roomButton("OK", async () => {
+      await jsonRequest(roomPath(room.id) + "/aviso-perfil-visto", "POST", {});
       await loadRooms();
     }));
-    identity.append(outdated);
+    identity.append(notice);
   }
   const summary = document.createElement("div");
   summary.className = "room-counts";

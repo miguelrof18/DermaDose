@@ -243,3 +243,16 @@ def test_procedure_before_first_configuration_uses_the_oldest():
     assert identify({**base, "fecha": "2025-07-01"}, versions)[0] == "antigua"
     assert identify({**base, "fecha": "2026-12-20"}, versions)[0] == "nueva"
     assert identify({**base, "fecha": "2018-09-18"}, [])[0] is None
+
+def test_profile_notice_is_set_on_change_and_dismissed(tmp_path):
+    import sqlite3
+    from dermadose.app.servicios.salas import Rooms
+    rooms = Rooms.__new__(Rooms)
+    from threading import RLock
+    rooms.lock, rooms.roots = RLock(), {}
+    with rooms.connect(tmp_path) as con:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 5
+        con.execute("INSERT INTO salas(id,nombre,aviso_perfil) VALUES ('s','Hemo 1','2026-12-16T16:40')")
+    assert rooms.dismiss_profile_notice(tmp_path, "s") == {}
+    with rooms.connect(tmp_path) as con:
+        assert con.execute("SELECT aviso_perfil FROM salas").fetchone()[0] is None
