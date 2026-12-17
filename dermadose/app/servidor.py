@@ -69,7 +69,9 @@ class AppServer(ThreadingHTTPServer):
         with self.lock:
             data = self.preferences.update(changes)
             self.overrides = {key: value for key, value in self.overrides.items() if key not in changes}
-            return {**data, **self.overrides}
+        if "paralelo" in changes and self.rooms:
+            self.rooms.wake.set()               # la cola de salas ajusta sus hilos
+        return {**data, **self.overrides}
 
 
 class Handler(BaseHTTPRequestHandler):
