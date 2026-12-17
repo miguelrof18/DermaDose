@@ -140,6 +140,8 @@ def save_interactive(calculation: Calculation, path: Path) -> None:
         definition = calculation.summary.get("registration_anchor_definition")
         anchor_text = {
             "posterior_shoulder_midline": "Anclaje TC–tablero: hombros, línea media posterior (piel)",
+            "shoulder_top_lateral_centre_posterior_back": ("Anclaje del maniquí: altura de los hombros, línea media, "
+                                                           "a la altura del apoyo de la espalda"),
             "support_surface_below_target": ("Apoyo en la colchoneta bajo el punto diana (registro estimado; "
                                              "no es un anclaje de hombros)"),
         }.get(definition, "Anclaje del registro TC–tablero")

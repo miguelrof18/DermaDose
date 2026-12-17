@@ -252,6 +252,17 @@ def support_adjustment(registration, vertices_lps, faces) -> dict:
         raise InputError("Malla inválida para comprobar el apoyo sobre la colchoneta.")
     triangles = (vertices @ transform[:3, :3].T + transform[:3, 3])[faces]
     band = base.get("support_lateral_half_width_mm")
+    region = base.get("support_region_ct")
+    if region is not None:
+        # Maniquí: apoyo en la espalda (franja central entre hombros y ombligo, en coordenadas de la malla);
+        # ni las manos de los brazos colgando ni los glúteos.
+        centre = vertices[faces].mean(axis=1)
+        keep = ((np.abs(centre[:, 0] - float(region["x_mid_mm"])) <= float(region["half_width_mm"]))
+                & (centre[:, 2] >= float(region["z_min_mm"])) & (centre[:, 2] <= float(region["z_max_mm"])))
+        if not np.any(keep):
+            raise InputError("Ninguna cara en la espalda del maniquí para el apoyo.")
+        triangles, faces = triangles[keep], faces[keep]
+        band = None
     if band is not None:
         # Maniquí: apoyo en el tronco; los brazos colgando no sostienen el cuerpo.
         keep = np.abs(triangles[:, :, 0].mean(axis=1)) <= float(band)
@@ -276,6 +287,7 @@ def support_adjustment(registration, vertices_lps, faces) -> dict:
         "tolerance_mm": SUPPORT_TOLERANCE_MM,
         "ignored_deepest_area_mm2": SUPPORT_OUTLIER_AREA_MM2,
         "lateral_half_width_mm": None if band is None else float(band),
+        "support_region_ct": region,
     }
     if abs(support_depth) > MAX_SUPPORT_SHIFT_MM:
         raise InputError(

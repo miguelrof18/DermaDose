@@ -33,9 +33,15 @@ from dermadose.salida.archivos import AUDITORIA, escribir_json
 
 
 TRUNK_HALF_WIDTH_MM = 150.
-# TC sin registro en el tablero o XCAT: distancia supuesta del borde de cabecera a los hombros
-# (--distancia-hombros-mm la cambia). Los maniquíes ICRP no la usan: van con la cabeza en el borde.
+# Distancia del borde de cabecera del tablero a los hombros (parte superior de las cabezas humerales,
+# línea media posterior) si el perfil no da patient.shoulders_from_head_edge_mm; --distancia-hombros-mm
+# la cambia en un cálculo. La usan los maniquíes (ICRP, XCAT) y la TC sin registro en el tablero.
 DEFAULT_SHOULDER_DISTANCE_MM = 400.
+# Apoyo del maniquí: la espalda, franja de ±BACK_HALF_WIDTH_MM de la línea media (escalada a la estatura)
+# entre los hombros y el ombligo; ni las manos ni los glúteos.
+BACK_HALF_WIDTH_MM = 100.
+REFERENCE_STATURE_MM = 1760.
+SHOULDER_TO_NAVEL_FRACTION = 0.23   # ICRP AM: 401 mm de 1760 mm, para maniquíes sin ombligo documentado
 
 
 class ExampleError(ValueError):
@@ -215,6 +221,33 @@ def _mesh_vertices_lps(mesh_path, metadata):
     return mesh_vertices_lps(np.asarray(mesh.vertices), metadata.get('coordinate_system'))
 
 
+def _back_region(vertices_lps, metadata) -> dict:
+    """Espalda del maniquí en coordenadas de la malla (LPS): franja central entre hombros y ombligo."""
+    v = np.asarray(vertices_lps, dtype=float)
+    stature = float(v[:, 2].max() - v[:, 2].min())
+    x_mid = .5*float(v[:, 0].min() + v[:, 0].max())
+    shoulder = metadata.get('posterior_shoulder_midline_mm')
+    z_top = float(shoulder[2]) if shoulder is not None else float(v[:, 2].max()) - .2*stature
+    navel = metadata.get('navel_section')
+    if isinstance(navel, str):
+        import ast
+        try:
+            navel = ast.literal_eval(navel)
+        except (ValueError, SyntaxError):
+            navel = None
+    z_low = float(navel['z_mm']) if isinstance(navel, dict) and navel.get('z_mm') is not None \
+        else z_top - SHOULDER_TO_NAVEL_FRACTION*stature
+    half = BACK_HALF_WIDTH_MM*min(1., stature/REFERENCE_STATURE_MM)
+    return {'x_mid_mm': x_mid, 'half_width_mm': half, 'z_min_mm': z_low, 'z_max_mm': z_top,
+            'definition': 'franja central de la espalda entre el ombligo y la parte superior de los hombros'}
+
+
+def _in_region(vertices_lps, region) -> np.ndarray:
+    v = np.asarray(vertices_lps, dtype=float)
+    return ((np.abs(v[:, 0] - region['x_mid_mm']) <= region['half_width_mm'])
+            & (v[:, 2] >= region['z_min_mm']) & (v[:, 2] <= region['z_max_mm']))
+
+
 def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad_mm=None,
                   shoulder_distance_mm=None, reference_event='kerma_weighted', allow_estimates=None, support_check=True,
                   manual_offset=None):
@@ -262,9 +295,10 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         return float(pad_mm), source
 
     def shoulders():
-        # Solo para una TC sin registro en el tablero o el XCAT (los maniquíes ICRP van por la cabeza).
         if shoulder_distance_mm is not None:
             return float(shoulder_distance_mm), 'explicit'
+        if readings.get('shoulder_to_head') is not None:
+            return float(readings['shoulder_to_head']), 'equipment_profile'
         return DEFAULT_SHOULDER_DISTANCE_MM, 'default_research_assumption'
 
 
@@ -283,37 +317,51 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         registration = resolve_registration_pose(registration, events, interactive=interactive, input_fn=input_fn)
         placement_status = 'explicit'
     elif audit['mesh_choice'] == 'phantom':
-        # Maniquí: cabeza en el borde de cabecera del tablero, centrado lateral y apoyado en
-        # la colchoneta por su punto más posterior (el ajuste de apoyo lo afina).
+        # Maniquí: hombros a shoulders_from_head_edge_mm del borde de cabecera (400 mm por defecto),
+        # centrado lateral y apoyado en la colchoneta por el punto más posterior de la espalda.
         require_estimates('la colocación del maniquí en el tablero')
         pad, pad_source = mattress()
-        vt = vertices_lps() @ rotation.T            # ejes del tablero, origen arbitrario
+        ct = vertices_lps()
+        vt = ct @ rotation.T                        # ejes del tablero, origen arbitrario
         x_mid = .5*(vt[:, 0].min() + vt[:, 0].max())
-        # Apoyo en el tronco: franja central de ±150 mm; las manos de los brazos colgando
-        # quedan más bajas que la espalda (17 mm en el ICRP AM) y no sostienen el cuerpo.
-        trunk = vt[np.abs(vt[:, 0] - x_mid) <= TRUNK_HALF_WIDTH_MM]
         head_first = float((rotation @ np.array([0., 0., 1.]))[2]) > 0
-        y_low = float(trunk[:, 1].max())             # y del tablero hacia abajo: punto más bajo del tronco
-        # El extremo de la malla más próximo al borde de cabecera del tablero (z_T máxima) queda
-        # justo en ese borde: el vértice de la cabeza con la cabeza primero (los pies, con los pies primero).
-        # Para desplazarlo se usa «Mover paciente» (desplazamiento longitudinal).
-        end_z = float(vt[:, 2].max())
+        region = _back_region(ct, metadata)
+        back = vt[_in_region(ct, region)]
+        if not len(back):
+            raise ExampleError('El maniquí no tiene piel en la región de la espalda para apoyarlo en la colchoneta.')
+        y_low = float(back[:, 1].max())             # y del tablero hacia abajo: punto más posterior de la espalda
+        shoulder = metadata.get('posterior_shoulder_midline_mm')
+        if head_first and shoulder is not None:
+            # Parte superior de los hombros (línea media posterior) a la distancia del perfil del borde de cabecera.
+            distance, distance_source = shoulders()
+            end_z = float((rotation @ np.asarray(shoulder, dtype=float))[2])
+            head_z = -distance
+            definition, where = 'shoulder_top_lateral_centre_posterior_back', \
+                f'Parte superior de los hombros a {distance:g} mm del borde de cabecera del tablero.'
+        else:
+            # Pies primero (o maniquí sin hombros documentados): el extremo más próximo a la cabecera, en el borde.
+            distance, distance_source = None, None
+            end_z, head_z = float(vt[:, 2].max()), 0.
+            definition, where = 'body_end_lateral_centre_posterior_back', \
+                ('Vértice de la cabeza' if head_first else 'Extremo de los pies') + ' en el borde de cabecera del tablero.'
         anchor_t_coords = np.array([x_mid, y_low, end_z])
         anchor = rotation.T @ anchor_t_coords
-        head_z = 0.
         registration = {'mesh_sha256': audit['mesh_sha256'], 'anchor_ct_lps_mm': anchor.tolist(),
                         'anchor_table_mm': [0., -pad, head_z], 'rotation_table_from_ct': rotation.tolist(),
-                        'anchor_definition': 'head_apex_lateral_centre_lowest_back',
-                        'support_lateral_half_width_mm': TRUNK_HALF_WIDTH_MM,
-                        'status': 'estimated_phantom_head_at_table_edge',
-                        'estimate': {'method': 'phantom_head_at_table_edge', 'mattress_mm': pad,
-                                     'mattress_source': pad_source, 'body_end_from_table_edge_mm': 0.,
+                        'anchor_definition': definition,
+                        'support_region_ct': region,
+                        'status': 'estimated_phantom_shoulders_from_head_edge' if distance is not None
+                                  else 'estimated_phantom_end_at_table_edge',
+                        'estimate': {'method': 'phantom_shoulders_from_head_edge', 'mattress_mm': pad,
+                                     'mattress_source': pad_source, 'shoulder_distance_mm': distance,
+                                     'shoulder_distance_source': distance_source,
                                      'head_first': head_first, 'intervention_pose': pose,
                                      'hypotheses': [f"Maniquí {audit.get('phantom')} de referencia, no la anatomía del paciente.",
-                                                    ('Vértice de la cabeza' if head_first else 'Extremo de los pies') +
-                                                    ' alineado con el borde de cabecera del tablero.',
+                                                    where,
                                                     'Centrado lateralmente en el tablero (punto medio de su anchura).',
-                                                    'Apoyado en la colchoneta por el punto más posterior del tronco (±150 mm de la línea media).']}}
+                                                    f"Apoyado en la colchoneta por el punto más posterior de la espalda "
+                                                    f"(±{region['half_width_mm']:.0f} mm de la línea media, entre hombros y ombligo); "
+                                                    "ni las manos ni los glúteos."]}}
         placement_status = registration['status']
         estimates.append(f"M_T<-C ({audit.get('phantom')})")
     elif audit['mesh_choice'] == 'xcat':

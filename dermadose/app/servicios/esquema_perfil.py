@@ -48,6 +48,7 @@ FIELDS = [
     field("patient.posture", "Postura si el RDSR no la indica", "select", optional=True, choices={
         "supine_head_first": "Supino, cabeza primero", "supine_feet_first": "Supino, pies primero",
         "prone_head_first": "Prono, cabeza primero", "prone_feet_first": "Prono, pies primero"}),
+    field("patient.shoulders_from_head_edge_mm", "Hombros al borde de cabecera", unit="mm", optional=True, source=True),
     field("dosimetry.surface_factors", "Retrodispersión y conversión a agua", "select", optional=True,
           choices={"spectral": "Benmakhlouf ponderado por el espectro del haz",
                    "benmakhlouf_2011": "Benmakhlouf: tablas publicadas (2011)"}),

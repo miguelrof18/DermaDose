@@ -30,8 +30,8 @@ GENERIC = PACKAGE_DATA/"perfil_generico.json"
 RETIRED = {
     "device": ("service",),
     "dosimetry": ("aluminium_fallback",),
-    # El maniquí ICRP se coloca siempre con el vértice de la cabeza en el borde de cabecera del tablero.
-    "patient": ("phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"),
+    # El maniquí se ancla siempre por los hombros (shoulders_from_head_edge_mm); estos ya no se usan.
+    "patient": ("phantom_anchor", "head_from_head_edge_mm"),
 }
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
 FIELDS = {
@@ -41,7 +41,7 @@ FIELDS = {
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
     "calibration": {"cf"},
     "table": {"size_mm", "readings_to_motion", "reference", "tabletop", "mattress", "transmission"},
-    "patient": set(),
+    "patient": {"shoulders_from_head_edge_mm"},
     "dosimetry": {"surface_factors", "scatter_kernel"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
@@ -367,9 +367,10 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
     tracked = {"geometry": ("source_to_isocenter_mm", "reference_point_from_isocenter_mm"),
                "beam": ("anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm"),
                "calibration": ("cf",),
-               "table": ("readings_to_motion", "reference")}
+               "table": ("readings_to_motion", "reference"),
+               "patient": ("shoulders_from_head_edge_mm",)}
     assumed = [f"{block}.{key}" for block, keys in tracked.items() for key in keys
-               if key in profile[block] and _source(profile[block][key]) is None]
+               if key in profile.get(block, {}) and _source(profile[block][key]) is None]
     assumed += _table_assumed(profile["table"])
     if "reference" not in profile["table"]:
         assumed.append("table.reference (ausente: se estima)")
@@ -404,7 +405,8 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
         "motion_matrix_i_per_mm": _value(tab["readings_to_motion"]),
         "motion_note": _source(tab["readings_to_motion"]) or "Supuesta: no se ha comprobado con desplazamientos conocidos.",
         "radimetrics": {"other_readings_mm": {
-            k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress_free),)
+            k: float(_value(v)) for k, v in (("anchura_del_colchon", mattress_free),
+                                             ("shoulder_to_head", pat.get("shoulders_from_head_edge_mm")))
             if v is not None}},
     }
     if tab.get("reference"):
