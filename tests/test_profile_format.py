@@ -142,16 +142,16 @@ def test_assigned_case_profile_matches_the_azurion_profile(tmp_path):
 
 
 def test_radimetrics_emulation_profile():
-    """Perfil para comparar con Radimetrics: 5 mm de carbono, sin colchoneta."""
+    """Perfil para comparar con Radimetrics: 6 mm de carbono, colchoneta de 65 mm que no atenúa."""
     path = ROOT/"equipos"/"azurion_hemodinamica_1_radimetrics.json"
     internal = to_internal(json.loads(path.read_text(encoding="utf8")), path.parent)
     att = internal["table_attenuation"]
-    assert att["thickness_mm"] == 5 and att["density_g_cm3"] == 1.78 and "mattress" not in att
+    assert att["thickness_mm"] == 6 and att["density_g_cm3"] == 1.78 and "mattress" not in att
     table = internal["geometry"]["table_calibration"]
     assert "phantom_anchor" not in table
-    assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
+    assert table["thickness_mm"] == 6        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
-    assert readings == {"anchura_del_colchon": 0, "shoulder_to_head": 300}
+    assert readings == {"anchura_del_colchon": 65, "shoulder_to_head": 300}
     assert internal["factors"]["cf"]["value"] == 1.0
     assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
@@ -215,3 +215,13 @@ def test_phantom_back_region_excludes_hands_and_buttocks():
     assert region["z_min_mm"] < deepest[2] < region["z_max_mm"]
     assert abs(deepest[0] - region["x_mid_mm"]) <= 100
     assert back[:, 1].max() < v[:, 1].max()      # el punto más posterior de toda la malla (una mano) queda fuera
+
+
+def test_mattress_without_attenuation_keeps_geometry():
+    """attenuates = false: la colchoneta coloca al paciente (65 mm) pero no atenúa."""
+    data = json.loads((ROOT/"equipos"/"azurion_hemodinamica_1_radimetrics.json").read_text(encoding="utf8"))
+    internal = to_internal(data, ROOT/"equipos")
+    assert internal["geometry"]["table_calibration"]["radimetrics"]["other_readings_mm"]["anchura_del_colchon"] == 65
+    assert "mattress" not in internal["table_attenuation"]
+    data["table"]["mattress"]["attenuates"] = {"value": "true", "source": "prueba"}
+    assert "mattress" in to_internal(data, ROOT/"equipos")["table_attenuation"]
