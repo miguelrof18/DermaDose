@@ -82,7 +82,7 @@ def test_mattress_and_generic_file():
     readings = internal["geometry"]["table_calibration"]["radimetrics"]["other_readings_mm"]
     assert readings["anchura_del_colchon"] == 65 and "colchoneta_bajo_carga" not in readings   # bajo carga: lo calcula el programa
     from dermadose.caso import MATTRESS_LOADED_FRACTION
-    assert MATTRESS_LOADED_FRACTION*65 == pytest.approx(39)
+    assert MATTRESS_LOADED_FRACTION*65 == pytest.approx(65)   # colchoneta rígida
     with pytest.raises(InputError, match="formato de mesa antiguo"):
         to_internal(completo({"table": {"mattress_mm": 65}}))
     sin_densidad = completo({}); del sin_densidad["table"]["tabletop"]["density_g_cm3"]

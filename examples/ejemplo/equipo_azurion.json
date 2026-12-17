@@ -37,7 +37,7 @@
       "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"
     },
     "reference": {
-      "isocenter_on_table_mm": [-232.5, -155.0, -202.5],
+      "isocenter_on_table_mm": [-232.5, 155.0, -202.5],
       "readings_mm": [88, 694, 887],
       "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
     },
