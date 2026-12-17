@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Hombros a **300 mm** del borde de cabecera: valor de `patient.shoulders_from_head_edge_mm` en todos los perfiles distribuidos y valor por defecto (antes 400 mm).
+- Perfiles de Hemodinámica 1 (y sus ejemplos): referencia lateral de la regla a **175 mm del borde derecho** (`isocenter_on_table_mm[0]` = −75 mm; antes −232,5, «17,5 mm»). Coincide con el programa de referencia `dosis_piel` v4.
 - `eventos.xlsx`: la columna `hvl_mm_al` se rellena con la primera CHR del haz de cada evento en el modelo de DermaDose (espectro con los kV del evento, el Al fijo del perfil, el Al que acompaña al Cu y el Cu del evento), la de los espectros con que se calculan el BSF, f y la mesa. Antes quedaba vacía. En el caso 2018-09-18 difiere en 0,1 mm Al (2 %) de la interpolación de las CHR medidas.
 - Colchoneta rígida: el paciente queda sobre todo el espesor de la colchoneta (`table.mattress.thickness_mm`, 65 mm en Hemodinámica 1), no sobre el 60 % (39 mm) como si se comprimiera. La atenuación de la colchoneta no cambia (depende de su masa). `--espesor-colchoneta-mm` sigue cambiándolo en un cálculo. **Cambia los resultados**: la espalda queda 26 mm más lejos del foco.
 - Perfiles, calibración de mesa: el «Cotejo Philips» de la altura se calcula como lectura de altura − y (lectura con la que el tablero está a la altura del isocentro; y es positiva si el isocentro queda bajo el tablero). Antes sumaba y: con la referencia corregida de Hemodinámica 1 (+155 mm) mostraba 1042 en vez de 732.

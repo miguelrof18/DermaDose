@@ -151,7 +151,7 @@ def test_radimetrics_emulation_profile():
     assert "phantom_anchor" not in table
     assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
-    assert readings == {"anchura_del_colchon": 0, "shoulder_to_head": 400}
+    assert readings == {"anchura_del_colchon": 0, "shoulder_to_head": 300}
     assert internal["factors"]["cf"]["value"] == 1.0
     assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
@@ -175,7 +175,7 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     assert set(data["table"]["transmission"]) == {"model"}
     assert "posture" not in data["patient"]
     assert not {"phantom_anchor", "head_from_head_edge_mm"} & set(data["patient"])
-    assert data["patient"]["shoulders_from_head_edge_mm"]["value"] == 400
+    assert data["patient"]["shoulders_from_head_edge_mm"]["value"] == 300
     assert {"surface_factors", "scatter_kernel"} <= set(data["dosimetry"])
     assert "aluminium_fallback" not in data["dosimetry"]
     internal = to_internal(data, AZURION.parent)

@@ -37,9 +37,9 @@
       "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"
     },
     "reference": {
-      "isocenter_on_table_mm": [-232.5, 155.0, -202.5],
+      "isocenter_on_table_mm": [-75.0, 155.0, -202.5],
       "readings_mm": [88, 694, 887],
-      "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
+      "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 175 mm del borde derecho (75 mm a la derecha del eje del tablero) y 155 mm sobre el tablero"
     },
     "tabletop": {
       "thickness_mm": {"value": 4, "source": "Espesor equivalente de carbono macizo (1,78 g/cm3) del tablero en sándwich de 30 mm; supuesto, coherente con los equivalentes de 0,3-1 mm Al que declaran los fabricantes. T0 depende de la CHR de cada evento (ec. de docs/configuracion.md)"},
@@ -55,7 +55,7 @@
     }
   },
   "patient": {
-    "shoulders_from_head_edge_mm": {"value": 400, "source": "Supuesto: hombros a 400 mm del borde de cabecera (como Radimetrics)"},
+    "shoulders_from_head_edge_mm": {"value": 300, "source": "Supuesto: hombros a 300 mm del borde de cabecera"},
     "_nota": "El maniquí se coloca con la parte superior de los hombros a shoulders_from_head_edge_mm del borde de cabecera del tablero, centrado y apoyado en la colchoneta por el punto más posterior de la espalda. Con los pies primero, los pies en el borde. Para desplazarlo, «Mover paciente»."
   },
   "dosimetry": {
