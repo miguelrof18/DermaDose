@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Perfiles: «La colchoneta atenúa» deja de ser un desplegable aparte. Junto al «Espesor de la colchoneta sin carga» hay ahora una casilla «Considerarla en el modelo de atenuación» (marcada por defecto) que guarda `table.mattress.attenuates`. Sin marcar, la colchoneta solo cuenta su espesor para colocar al paciente. El cálculo no cambia.
 - Salas: al abrir DermaDose, los procedimientos interrumpidos al cerrarse el programa (o por un apagado o reinicio) vuelven solos a la cola («Relanzado al abrir DermaDose»). No se relanzan los que ya se interrumpieron 3 veces, ni los cancelados ni los fallidos: siguen con «Reintentar».
 - Aplicación: mientras hay cálculos en la cola, Windows no suspende el equipo por inactividad (`SetThreadExecutionState`; la pantalla se puede apagar y la sesión bloquear). Al vaciarse la cola vuelve a poder suspenderse. Cerrar la tapa o suspender a mano sigue suspendiendo; el cálculo continúa al despertar.
 - Informe PDF: nueva métrica «Piel con 1 Gy o más» en la hoja resumen (ya estaba en la hoja 2) y área ≥ 1 Gy en el histograma dosis-área. Si se alcanza 1 Gy, los mapas de piel (hojas 1 y 2) dibujan la isodosis de 1 Gy (línea punteada), junto a las de 2 Gy (continua) y 3 Gy (discontinua), y la barra de color y el pie de figura la indican.
