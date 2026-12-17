@@ -82,6 +82,8 @@ def test_valoracion_dosis_muy_alta_y_sin_dosis(tmp_path):
 
 def test_leyenda_de_isodosis_solo_si_se_alcanzan():
     assert ip._texto_isodosis({"psd": 0.5}) == ""
+    assert ip._texto_isodosis({"psd": 1.3}) == " Isodosis de 1 Gy (punteada)."
+    assert ip._texto_isodosis({"psd": 3.2}) == " Isodosis de 1 Gy (punteada), 2 Gy (continua) y 3 Gy (discontinua)."
     assert "3 Gy" not in ip._texto_isodosis({"psd": 2.5}) and "2 Gy" in ip._texto_isodosis({"psd": 2.5})
     assert "3 Gy" in ip._texto_isodosis({"psd": 3.2})
 
