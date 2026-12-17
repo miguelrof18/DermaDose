@@ -349,7 +349,7 @@ def option_args(values):
     for key, flag in FLAGS.items():
         if key in values and type(values[key]) is not bool:
             raise ValueError(f"Valor no válido para {key}.")
-        if values.get(key, key == "visor"):
+        if values.get(key, False):
             args.append(flag)
     event = str(values.get("evento_referencia", ""))
     if event:

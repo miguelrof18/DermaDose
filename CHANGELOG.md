@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- Resultados: la malla de la superficie se guarda una sola vez por maniquí y colocación, en `_mallas/<huella>.npz` de la carpeta de casos (o `~/.dermadose/mallas`), y `mapa_dosis.npz` guarda solo la dosis y la huella SHA-256 de la malla (formato `dermadose-map-3`). Cada procedimiento pasa de unos 5,5 MB a 1 MB. Los resultados no cambian (2018-09-18 con la emulación de Radimetrics: 0,4381 Gy). Los mapas anteriores se siguen leyendo; `python -m dermadose.base CARPETA --compactar` pasa su malla a `_mallas`.
+- Aplicación: el visor 3D ya no se genera por defecto al calcular (unos 80 MB y casi un minuto por procedimiento). En «Mapa 3D», «Generar visor 3D» recalcula el procedimiento con el visor. La opción «Generar visor 3D al calcular» de la sala o del caso lo sigue generando siempre; las salas que ya la tenían marcada la conservan.
+- Se borran `dermadose/salida/xlsx.py` y `tests/test_eventos_excel.py`, que quedaron sin quitar al retirar `eventos.xlsx`.
 - Resultados: ya no se escribe `eventos.xlsx` (se retira el libro Excel de eventos y su escritor). Al recalcular un caso se borra el `eventos.xlsx` que hubiera en `resultados/`. `eventos.csv` no cambia, y los parámetros y factores por evento siguen en `auditoria/resultados.json.gz`.
 - Colchoneta: nuevo campo `table.mattress.attenuates` (true por defecto; «La colchoneta atenúa» en Perfiles). Con false solo cuenta su espesor para colocar al paciente. Perfil de emulación de Radimetrics: colchoneta de 65 mm que no atenúa (antes 0 mm), como en dosis_piel.
 - Perfil de emulación de Radimetrics: grosor del tablero (`table.size_mm`) de 30 a 6 mm. El espesor equivalente de carbono para la atenuación (`table.tabletop.thickness_mm`) pasa de 5 a 6 mm, como el programa de referencia dosis_piel.
