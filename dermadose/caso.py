@@ -48,9 +48,10 @@ class ExampleError(ValueError):
     pass
 
 
-# Espesor de la colchoneta bajo el paciente: el 60 % del espesor sin carga (compresión del 40 % de la
-# espuma bajo la espalda; supuesto). La atenuación no cambia al comprimirse: la masa por área es la misma.
-MATTRESS_LOADED_FRACTION = 0.6
+# Espesor de la colchoneta bajo el paciente respecto al espesor sin carga: la colchoneta se considera rígida
+# (no se comprime con el paciente), así que el paciente queda sobre su espesor completo.
+# --espesor-colchoneta-mm lo cambia en un cálculo.
+MATTRESS_LOADED_FRACTION = 1.0
 
 def read_json(path):
     data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
@@ -287,7 +288,7 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
             pad_mm, source = float(readings['colchoneta_bajo_carga']), 'equipment_profile_loaded_mattress'
         if pad_mm is None and readings.get('anchura_del_colchon') is not None:
             pad_mm = MATTRESS_LOADED_FRACTION*float(readings['anchura_del_colchon'])
-            source = 'computed_60_percent_of_unloaded_mattress'
+            source = 'rigid_mattress_full_thickness'
         if pad_mm is None or not math.isfinite(float(pad_mm)) or float(pad_mm) < 0:
             raise ExampleError('Falta el espesor de la colchoneta en el perfil del equipo: añada '
                                'table.mattress_mm (espesor sin carga, en mm; 0 sin colchoneta) o use '
