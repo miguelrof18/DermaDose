@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Perfil de emulación de Radimetrics: grosor del tablero (`table.size_mm`) de 30 a 6 mm. El espesor equivalente de carbono para la atenuación (`table.tabletop.thickness_mm`) pasa de 5 a 6 mm, como el programa de referencia dosis_piel.
 - Hombros a **300 mm** del borde de cabecera: valor de `patient.shoulders_from_head_edge_mm` en todos los perfiles distribuidos y valor por defecto (antes 400 mm).
 - Perfiles de Hemodinámica 1 (y sus ejemplos): referencia lateral de la regla a **175 mm del borde derecho** (`isocenter_on_table_mm[0]` = −75 mm; antes −232,5, «17,5 mm»). Coincide con el programa de referencia `dosis_piel` v4.
 - `eventos.xlsx`: la columna `hvl_mm_al` se rellena con la primera CHR del haz de cada evento en el modelo de DermaDose (espectro con los kV del evento, el Al fijo del perfil, el Al que acompaña al Cu y el Cu del evento), la de los espectros con que se calculan el BSF, f y la mesa. Antes quedaba vacía. En el caso 2018-09-18 difiere en 0,1 mm Al (2 %) de la interpolación de las CHR medidas.
