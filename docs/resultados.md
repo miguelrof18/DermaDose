@@ -9,12 +9,27 @@ Desde la versión 0.21.0 cada caso deja sus resultados en `CASO/resultados/`, co
 | `resumen.json` | Métricas principales en un nivel (la fila del caso en la base) |
 | `eventos.csv` | Un evento por fila: Ka,r, PKA, dosis máxima y dosis en el punto de la PSD |
 | `histograma_dosis_area.csv` | Histograma dosis-área acumulado: área que recibe al menos cada nivel de dosis (también en la tabla `hda` de la base y en `figuras/histograma_dosis_area.png`) |
-| `mapa_dosis.npz` | Mapa acumulado (float32) y malla (vértices y caras); `dermadose.salida.archivos.cargar_mapa` recupera puntos, normales y áreas |
+| `mapa_dosis.npz` | Mapa acumulado (float32) y huella de la malla (`mesh_sha256`); `dermadose.salida.archivos.cargar_mapa` junta la malla compartida y recupera puntos, normales y áreas |
 | `figuras/` | `mapa_3d.png`, `histograma_dosis_area.png` |
 | `auditoria/` | `resultados.json.gz` (todas las métricas, hipótesis y trazabilidad), `configuracion_efectiva.json`, `seleccion_entrada.json`, `diagnostico_geometria.json` |
-| `mapa_3d_interactivo.html` | Solo con `--visor` (hasta 70 MB) |
+| `mapa_3d_interactivo.html` | Solo con `--visor` (hasta 80 MB). En la aplicación no se genera por defecto: «Generar visor 3D» en Mapa 3D recalcula el procedimiento con el visor |
 
 Ya no se guardan los mapas de cada evento, `RESUMEN.md` ni `mapa_2d.png`.
+
+### Mallas compartidas (`_mallas`)
+
+La malla de la superficie (vértices y caras, unos 4,5 MB con el maniquí ICRP) es la misma en
+todos los casos calculados con el mismo maniquí y la misma colocación. Se guarda una sola vez,
+como `_mallas/<huella>.npz`, en la carpeta de casos (la primera carpeta por encima del caso que
+tiene `dermadose.sqlite` o ya un `_mallas`); si no hay ninguna, en `~/.dermadose/mallas`
+(`DERMADOSE_MALLAS` la cambia). Cada `mapa_dosis.npz` guarda solo la dosis y la huella SHA-256 de
+su malla, y al leerlo se comprueba que la malla encontrada es la misma. Una colocación distinta
+(otro perfil, «Mover paciente», la TC del paciente) es otra malla con otra huella. Los resultados
+no cambian: cada caso ocupa en torno a 1 MB en vez de 5,5 MB.
+
+Para llevar casos a otro ordenador hay que copiar también la carpeta `_mallas`; si falta, se
+rehace recalculando el caso. Los mapas antiguos, con la malla dentro, se siguen leyendo, y
+`--compactar` pasa su malla a `_mallas`.
 
 ## Base SQLite
 
@@ -46,7 +61,7 @@ antiguos a la organización compacta y exportar CSV:
 python -m dermadose.base CARPETA_DE_CASOS --compactar --csv
 ```
 
-`--compactar` borra el visor HTML y los mapas por evento de los casos antiguos; conserva el
+`--compactar` borra el visor HTML y los mapas por evento de los casos antiguos y lleva su malla a `_mallas`; conserva el
 CSV del histograma dosis-área.
 
 ## Dosis acumulada de un paciente

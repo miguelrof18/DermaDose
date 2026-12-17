@@ -81,7 +81,7 @@ async function editRoom(room = null, changeConfig = true) {
     config.append(options);
     const saved = previous?.opciones || {};
     const flags = {
-      informe: "Generar informe PDF", visor: "Generar visor 3D"
+      informe: "Generar informe PDF", visor: "Generar visor 3D al calcular"
     };
     for (const [key, label] of Object.entries(flags)) roomField(controls, label, key, saved[key] || false, {type: "checkbox"});
   }

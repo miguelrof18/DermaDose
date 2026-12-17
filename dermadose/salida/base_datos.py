@@ -226,7 +226,8 @@ def compactar_resultados(resultados: Path, *, quitar_visor: bool = True) -> int:
     """Pasa una carpeta de resultados de la organización anterior a la actual. Devuelve los bytes ahorrados.
 
     Comprime resultados.json en auditoria/, mueve allí los JSON de auditoría y las figuras a figuras/,
-    reescribe el mapa en float32 sin los mapas por evento y quita RESUMEN.md, mapa_2d.png y, con
+    reescribe el mapa en float32 sin los mapas por evento, lleva su malla a la carpeta ``_mallas``
+    compartida y quita RESUMEN.md, mapa_2d.png y, con
     ``quitar_visor``, el visor HTML (se regenera recalculando con --visor).
     """
     from dermadose.salida.archivos import AUDITORIA, FIGURAS, escribir_json
@@ -259,6 +260,16 @@ def compactar_resultados(resultados: Path, *, quitar_visor: bool = True) -> int:
                           for k in ("patient_points_mm", "normals", "area_mm2", "axis_rows", "axis_columns") if k in viejo})
         if "patient_coordinate_system" in viejo:
             nuevo["patient_coordinate_system"] = viejo["patient_coordinate_system"]
+        tmp = resultados/"mapa_dosis.tmp.npz"
+        np.savez_compressed(tmp, **nuevo)
+        tmp.replace(npz)
+        viejo = nuevo
+    if viejo.get("faces") is not None and viejo["faces"].size and "mesh_sha256" not in viejo:
+        # La malla pasa a la carpeta _mallas compartida y el mapa guarda solo su huella.
+        from dermadose.salida.archivos import _almacen_escritura, guardar_malla
+        huella = guardar_malla(_almacen_escritura(npz), viejo["vertices_mm"], viejo["faces"])
+        nuevo = {k: v for k, v in viejo.items() if k not in ("vertices_mm", "faces", "format")}
+        nuevo.update(mesh_sha256=np.asarray(huella), format=np.asarray("dermadose-map-3"))
         tmp = resultados/"mapa_dosis.tmp.npz"
         np.savez_compressed(tmp, **nuevo)
         tmp.replace(npz)

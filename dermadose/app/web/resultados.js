@@ -487,8 +487,8 @@ async function openResult(id) {
           container.append(controls);
           resultFrame(container, filesRoot + "/visor", "Mapa 3D · " + id);
         } else {
-          container.textContent = "Este cálculo no incluye un visor 3D. ";
-          const generate = button("Generar visor");
+          container.textContent = "El visor 3D se genera al pedirlo: se recalcula el procedimiento con el visor (tarda como un cálculo). ";
+          const generate = button("Generar visor 3D");
           generate.onclick = async () => {
             generate.disabled = true;
             try {

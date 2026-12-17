@@ -6,7 +6,7 @@ const reportFields = {
 };
 const calculationFields = {
   dispersion_fuera_campo: "Dispersión fuera del campo",
-  visor: "Generar visor 3D",
+  visor: "Generar visor 3D al calcular",
   informe: "Generar informe PDF"
 };
 const tableFields = {
@@ -326,7 +326,7 @@ async function openCase(id) {
   reportForm(report, detail.datos_informe, {procedimiento: detail.procedimiento, ...detail.sugerencias});
   const options = group(body, "Opciones de cálculo", true);
   for (const [key, label] of Object.entries(calculationFields)) {
-    field(options, label, key, detail.opciones[key] ?? (key === "visor" || key === "informe"), {type: "checkbox"});
+    field(options, label, key, detail.opciones[key] ?? (key === "informe"), {type: "checkbox"});
   }
   options.parentElement.open = true;
   showFactors(factors, detail.factores);
