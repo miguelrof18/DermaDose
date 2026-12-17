@@ -35,6 +35,9 @@ RETRYABLE = {"error", "interrumpido", "cancelado"}
 # reinicio), salvo los que ya se interrumpieron tantas veces: podría ser el propio cálculo el que
 # cierra el programa, y entonces se dejan para «Reintentar».
 MAX_INTERRUPCIONES = 3
+# Procedimientos de sala que se calculan a la vez: la preferencia «paralelo» de la aplicación,
+# acotada (cada cálculo ocupa del orden de 0,7 GB de memoria).
+MAX_SIMULTANEOS = 8
 RESUMED = "Relanzado al abrir DermaDose: se interrumpió al cerrarse el programa."
 # Calculados con una copia del perfil que ya no es la de su configuración (el perfil se editó después).
 OUTDATED = """FROM procedimientos p JOIN versiones v ON p.version=v.id
@@ -231,9 +234,24 @@ class Rooms:
         self.previews = {}
         self.wake = Event()
         self.stopping = Event()
-        self.active = None
-        self.thread = Thread(target=self._worker, name="dermadose-salas", daemon=True)
-        self.thread.start()
+        self.active = {}            # (carpeta, sala, procedimiento) -> trabajo en curso
+        self.workers = []
+        self._ensure_workers()
+
+    def _limit(self):
+        try:
+            value = int(self.server.effective_preferences().get("paralelo") or 1)
+        except Exception:
+            value = 1
+        return min(max(value, 1), MAX_SIMULTANEOS)
+
+    def _ensure_workers(self):
+        """Un hilo por procedimiento simultáneo; si se sube «paralelo», se añaden al vuelo."""
+        while len(self.workers) < self._limit() and not self.stopping.is_set():
+            thread = Thread(target=self._worker, args=(len(self.workers),),
+                            name=f"dermadose-salas-{len(self.workers)}", daemon=True)
+            self.workers.append(thread)
+            thread.start()
 
     @contextmanager
     def connect(self, root):
@@ -1009,8 +1027,8 @@ class Rooms:
                 raise FileNotFoundError("Procedimiento no encontrado.")
             if item[0] == "pendiente":
                 con.execute("UPDATE procedimientos SET estado='cancelado',mensaje='Cancelado antes de empezar.' WHERE id=?", (case_id,))
-            elif self.active and self.active[:3] == (Path(root).resolve(), identifier, case_id):
-                self.server.jobs.cancel(self.active[3])
+            elif (Path(root).resolve(), identifier, case_id) in self.active:
+                self.server.jobs.cancel(self.active[(Path(root).resolve(), identifier, case_id)])
             else:
                 raise JobConflict("El procedimiento no se está ejecutando o todavía está preparando sus archivos.")
 
@@ -1074,7 +1092,7 @@ class Rooms:
             con.execute("UPDATE procedimientos SET estado=?,mensaje=? WHERE id=?", (state, message, item["id"]))
             con.execute("UPDATE intentos SET estado=?,mensaje=? WHERE procedimiento=? AND numero=?",
                         (state, message, item["id"], item["intento"]))
-            self.active = None
+            self.active.pop((Path(root).resolve(), item["sala"], item["id"]), None)
 
     def _run(self, root, item):
         try:
@@ -1092,7 +1110,7 @@ class Rooms:
                 except JobConflict:
                     self._finish(root, item, "pendiente")
                     return
-                self.active = (root, item["sala"], item["id"], job["id"])
+                self.active[(Path(root).resolve(), item["sala"], item["id"])] = job["id"]
                 with self.connect(root) as con:
                     con.execute("UPDATE intentos SET trabajo=? WHERE procedimiento=? AND numero=?",
                                 (job["id"], item["id"], item["intento"]))
@@ -1110,9 +1128,14 @@ class Rooms:
             state = "interrumpido" if self.stopping.is_set() and result["estado"] != "terminado" else result["estado"]
             self._finish(root, item, state, result["error"] or result["fase"])
 
-    def _worker(self):
+    def _worker(self, index=0):
         while not self.stopping.is_set():
             try:
+                if index == 0:
+                    self._ensure_workers()
+                if index >= self._limit():      # «paralelo» bajó: este hilo espera
+                    self.stopping.wait(1)
+                    continue
                 with self.lock:
                     picked = self._claim()
                 if picked:
@@ -1126,7 +1149,8 @@ class Rooms:
             self.wake.clear()
 
     def join(self):
-        self.thread.join()
+        for thread in list(self.workers):
+            thread.join()
         for lease in self.roots.values():
             lease.close()
         self.roots.clear()

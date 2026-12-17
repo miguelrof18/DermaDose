@@ -39,3 +39,7 @@ En el diálogo de importación, **Seleccionar carpetas en Windows** abre el sele
 ## Editar el perfil de una sala
 
 Cada configuración de sala guarda una copia de su perfil. Al guardar ese perfil en **Perfiles**, la copia de todas las salas que lo usan se actualiza en el momento y, al volver a **Salas**, la sala muestra el aviso «Se ha cambiado el perfil de esta sala», con la fecha y la hora del cambio (en la lista de salas: «Activa · perfil cambiado»). El aviso se cierra con **OK**. Si hay procedimientos calculados con la versión anterior, lo indica y ofrece **Recalcularlos**. Una configuración con un procedimiento calculándose se actualiza al abrir de nuevo la aplicación.
+
+## Procedimientos a la vez
+
+La cola de salas calcula tantos procedimientos a la vez como indique «Procedimientos a la vez» en la página de salas (preferencia `paralelo` de la aplicación, de 1 a 8; por defecto 1, uno detrás de otro). El cambio se aplica sin reiniciar: los procedimientos que ya se están calculando terminan y los siguientes se reparten. Cada cálculo ocupa unos 0,7 GB de memoria (maniquí ICRP) y un núcleo del procesador la mayor parte del tiempo, así que conviene no pasar del número de núcleos menos uno ni de lo que permita la memoria libre. No acelera un procedimiento suelto, solo los lotes. `python -m dermadose.app --paralelo N` fija el valor al arrancar.

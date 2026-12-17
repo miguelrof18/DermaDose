@@ -209,12 +209,35 @@ function roomTable(headers, rows) {
   return outer;
 }
 
+// Procedimientos de sala que se calculan a la vez (preferencia «paralelo»). Cada cálculo ocupa
+// del orden de 0,7 GB de memoria; no conviene pasar del número de núcleos del ordenador menos uno.
+function parallelControl() {
+  const label = document.createElement("label");
+  label.className = "parallel-control";
+  label.textContent = "Procedimientos a la vez ";
+  const input = document.createElement("input");
+  input.type = "number"; input.min = "1"; input.max = "8"; input.step = "1"; input.id = "rooms-parallel";
+  input.title = "Cada cálculo ocupa unos 0,7 GB de memoria. Conviene no pasar del número de núcleos menos uno.";
+  label.append(input);
+  request("/api/preferencias").then(data => { input.value = data.paralelo || 1; }).catch(() => { input.value = 1; });
+  input.onchange = async () => {
+    const value = Math.min(8, Math.max(1, Math.round(Number(input.value) || 1)));
+    input.value = value;
+    try {
+      await request("/api/preferencias", {method: "PUT", headers: {"Content-Type": "application/json", "X-DermaDose": "1"},
+                                          body: JSON.stringify({paralelo: value})});
+      byId("rooms-message").textContent = `Se calcularán ${value} procedimiento${value === 1 ? "" : "s"} a la vez.`;
+    } catch (error) { byId("rooms-message").textContent = error.message; }
+  };
+  return label;
+}
+
 function renderRoomList(container, rooms) {
   const add = roomButton("Nueva sala", () => editRoom());
   add.className = "primary";
   const controls = document.createElement("div");
   controls.className = "toolbar";
-  controls.append(add);
+  controls.append(add, parallelControl());
   container.replaceChildren(controls);
   if (!rooms.length) {
     const empty = document.createElement("p");

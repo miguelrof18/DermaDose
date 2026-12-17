@@ -190,7 +190,8 @@ def clave_paciente(identificador) -> str | None:
 
 
 def _conectar(base: Path) -> sqlite3.Connection:
-    con = sqlite3.connect(base)
+    # Varios cálculos pueden registrarse a la vez: esperar al que escribe en vez de fallar.
+    con = sqlite3.connect(base, timeout=60)
     con.execute("PRAGMA foreign_keys = ON")
     # Bases de versiones anteriores: se añaden las columnas nuevas antes de crear los índices.
     existentes = {fila[1] for fila in con.execute("PRAGMA table_info(casos)")}
