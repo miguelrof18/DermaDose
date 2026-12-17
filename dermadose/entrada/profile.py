@@ -282,7 +282,9 @@ def _characterize_beam(profile: dict, own: dict) -> dict:
     if "fixed_filtration_mm_al" not in beam and beam.get("hvl_measured"):
         beam["fixed_filtration_mm_al"] = AL_FIJO_SUPUESTO_MM        # reserva si el ajuste no sale
         own_beam = {k: v for k, v in own_beam.items() if k != "fixed_filtration_mm_al"}
-    if "fixed_filtration_mm_al" in own_beam or not own_beam.get("hvl_measured"):
+    if ("fixed_filtration_mm_al" in own_beam or not own_beam.get("hvl_measured")
+            or own.get("dosimetry", {}).get("surface_factors") == "benmakhlouf_chr"):
+        # Benmakhlouf por CHR usa directamente las CHR medidas: no hace falta ajustar el Al fijo.
         record.update(origin="declarado en el perfil",
                       fixed_filtration_mm_al=_value(beam["fixed_filtration_mm_al"]),
                       fixed_filtration_source=_source(beam["fixed_filtration_mm_al"]) or "supuesto")
@@ -448,9 +450,17 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                    "aluminium_interpolation": "linear_between_families",
                    "provenance": "Benmakhlouf et al. 2011, tabla 3", **common}
         surface["aluminium_fallback"] = "nearest_family"
+    elif kind == "benmakhlouf_chr":
+        directory = PACKAGE_DATA/"benmakhlouf_2011"
+        if not beam.get("hvl_measured"):
+            raise InputError("Perfil: Benmakhlouf por CHR necesita las CHR medidas (beam.hvl_measured).")
+        surface = {"provider": "benmakhlouf_2011_hvl", "inherent_al_mm": fixed,
+                   "hvl_measured": [{"kvp": float(m["kvp"]), "cu_mm": float(m.get("cu_mm", 0.) or 0.),
+                                     "hvl_mm_al": float(m["hvl_mm_al"])} for m in beam["hvl_measured"]],
+                   "provenance": "Benmakhlouf et al. 2011, tabla 3, por CHR medida y lado del campo"}
     else:
-        raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral' o 'benmakhlouf_2011'.")
-    hvl_rows, hvl_warnings = _hvl_report(beam, directory)
+        raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral', 'benmakhlouf_2011' o 'benmakhlouf_chr'.")
+    hvl_rows, hvl_warnings = ([], []) if kind == "benmakhlouf_chr" else _hvl_report(beam, directory)
     characterization.update(surface_factors=kind, tables=str(directory),
                             tables_csv_sha256=_csv_sha256(directory) if kind == "spectral" else None)
     hvl_warnings = characterization.get("warnings", []) + hvl_warnings

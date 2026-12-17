@@ -53,7 +53,8 @@ FIELDS = [
     field("patient.shoulders_from_head_edge_mm", "Hombros al borde de cabecera", unit="mm", optional=True, source=True),
     field("dosimetry.surface_factors", "Retrodispersión y conversión a agua", "select", optional=True,
           choices={"spectral": "Benmakhlouf ponderado por el espectro del haz",
-                   "benmakhlouf_2011": "Benmakhlouf: tablas publicadas (2011)"}),
+                   "benmakhlouf_chr": "Benmakhlouf por CHR medida y tamaño de campo",
+                   "benmakhlouf_2011": "Benmakhlouf: tablas publicadas por kV, Al y Cu (2011)"}),
     field("dosimetry.scatter_kernel", "Retrodispersión fuera del campo", "kernel", optional=True),
 ]
 

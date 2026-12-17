@@ -321,13 +321,15 @@ def _model_hvl(ev: IrradiationEvent, equipment: Equipment) -> float | None:
     It is the HVL of the spectra behind the backscatter and table factors, not a
     measurement; None when the profile has no HVL data set or the beam is out of it.
     """
-    from dermadose.haz.table_attenuation import HVLTable, hvl_dataset_directory
+    from dermadose.haz.table_attenuation import hvl_table, hvl_dataset_directory
+    import json as _json
     sf = equipment.raw.get("surface_factors") or {}
     try:
-        directory = hvl_dataset_directory(sf, Path("."))
-        table = _HVL_TABLES.get(str(directory))
+        key = (_json.dumps(sf.get("hvl_measured"), sort_keys=True) if sf.get("provider") == "benmakhlouf_2011_hvl"
+               else str(hvl_dataset_directory(sf, Path("."))))
+        table = _HVL_TABLES.get(key)
         if table is None:
-            table = _HVL_TABLES[str(directory)] = HVLTable(directory)
+            table = _HVL_TABLES[key] = hvl_table(sf, Path("."))
         cu = float(ev.filtration_mm_cu or 0.)
         with_cu = float((equipment.raw.get("_table_attenuation") or {}).get("al_with_cu_mm", 0.) or 0.)
         al = float(sf["inherent_al_mm"]) + (with_cu if cu > 0 else 0.)
