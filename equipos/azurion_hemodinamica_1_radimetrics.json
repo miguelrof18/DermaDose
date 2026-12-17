@@ -49,8 +49,9 @@
       "density_g_cm3": {"value": 1.78, "source": "Radimetrics usa carbono de 1,78 g/cm3 (valor de Bayer); se mantiene para emularlo"}
     },
     "mattress": {
-      "thickness_mm": {"value": 0, "source": "Radimetrics no modela la colchoneta: ni su atenuación ni su espesor bajo el paciente"},
-      "density_g_cm3": {"value": 0.05, "source": "Sin efecto: la colchoneta vale 0 mm (Radimetrics no la modela)"},
+      "thickness_mm": {"value": 65, "source": "Caracterizacion_Azurion.xlsx, anchura del colchón. Solo geométrico: el paciente se coloca sobre sus 65 mm (colchoneta rígida), como en el programa de referencia dosis_piel"},
+      "density_g_cm3": {"value": 0.05, "source": "Sin efecto: attenuates = false"},
+      "attenuates": {"value": false, "source": "Radimetrics y dosis_piel no modelan la atenuación de la colchoneta: solo cuenta su espesor para colocar al paciente"},
       "material": "polyurethane"
     },
     "transmission": {

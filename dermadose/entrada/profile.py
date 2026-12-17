@@ -98,7 +98,7 @@ def load_profile(data: dict) -> dict:
 
 TABLE_SUBFIELDS = {
     "tabletop": {"thickness_mm", "density_g_cm3"},
-    "mattress": {"thickness_mm", "density_g_cm3", "material"},
+    "mattress": {"thickness_mm", "density_g_cm3", "material", "attenuates"},
     "transmission": {"model", "t0", "kvp", "cu_mm"},
 }
 
@@ -139,6 +139,13 @@ def _table_internal(table: dict) -> dict:
             tr["mattress_density_g_cm3"] = mat["density_g_cm3"]
         if "material" in mat:
             tr["mattress_material"] = mat["material"]
+        if "attenuates" in mat:
+            value = _value(mat["attenuates"])
+            if isinstance(value, str) and value.lower() in ("true", "false"):
+                value = value.lower() == "true"      # lo que guarda el desplegable del editor
+            if not isinstance(value, bool):
+                raise InputError("Perfil: table.mattress.attenuates debe ser true o false.")
+            tr["mattress_attenuates"] = value
     out["transmission"] = tr
     return out
 
@@ -483,8 +490,9 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                            provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
                            + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
         # La colchoneta se añade aquí, no con t0 (que ya la incluye si se midió sobre ella).
+        # attenuates = false: la colchoneta solo cuenta para colocar al paciente (su espesor), no atenúa.
         free = mattress_free
-        if free is not None and float(_value(free)) > 0:
+        if free is not None and float(_value(free)) > 0 and tr.get("mattress_attenuates", True):
             density = tr.get("mattress_density_g_cm3")
             attenuation["mattress"] = {
                 "free_thickness_mm": float(_value(free)),
