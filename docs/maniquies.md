@@ -46,7 +46,7 @@ mide 48 cm de vértice a talón en la malla (postura de la ICRP) frente a 51 cm 
 
 - **Cabeza–pies:** la parte superior de los hombros (punto `posterior_shoulder_midline_mm` del JSON
   del maniquí, a la altura de las cabezas humerales) queda a `patient.shoulders_from_head_edge_mm`
-  del borde de cabecera del tablero: 400 mm por defecto, como Radimetrics. `--distancia-hombros-mm`
+  del borde de cabecera del tablero: 300 mm por defecto. `--distancia-hombros-mm`
   lo cambia en un cálculo. Con los pies primero (postura del RDSR), los pies en el borde. Para
   probar otra posición se usa «Mover paciente».
 - **Lateral:** centrado en el tablero (punto medio de su anchura).

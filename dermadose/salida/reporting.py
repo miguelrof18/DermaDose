@@ -53,7 +53,7 @@ EXCEL_LEGEND = [
     ("angulo_secundario", "Grados, convenio DICOM: + craneal (detector hacia la cabeza)."),
     ("kvp", "Tensión del tubo (kV)."),
     ("cu_mm", "Filtro de cobre añadido (mm)."),
-    ("hvl_mm_al", "Vacío: DermaDose no calcula la CHR; usa kV, Al fijo del perfil y Cu del evento."),
+    ("hvl_mm_al", "Primera CHR (mm Al) del haz del evento en el modelo de DermaDose: espectro con los kV del evento, el Al fijo del perfil (más el Al que acompaña al Cu) y el Cu del evento. Es la CHR de los espectros con que se calculan el BSF, f y la mesa; no una medida. Vacía si el perfil no tiene conjunto de CHR."),
     ("sid_mm", "Distancia foco-detector (mm)."),
     ("sisod_mm", "Distancia foco-isocentro (mm)."),
     ("mesa_lateral_mm / mesa_longitudinal_mm / mesa_altura_mm",
@@ -113,7 +113,7 @@ def _excel_rows(calculation: Calculation) -> list[list]:
         rows.append([
             idx, _date(par.get("timestamp")), tipo, modo, None, PLANES.get(str(rep.get("plane")), rep.get("plane")),
             _num(par.get("primary_deg")), _num(par.get("secondary_deg")), _num(par.get("kvp")),
-            _num(par.get("filtration_mm_cu")), None, _num(par.get("sid_mm"), nd=1), _num(par.get("sod_mm"), nd=1),
+            _num(par.get("filtration_mm_cu")), _num(par.get("hvl_mm_al"), nd=2), _num(par.get("sid_mm"), nd=1), _num(par.get("sod_mm"), nd=1),
             _num(mesa.get("lateral")), _num(mesa.get("longitudinal")), _num(mesa.get("height")),
             _num(iso.get("left_mm"), nd=1), _num(iso.get("from_head_edge_mm"), nd=1), _num(iso.get("above_tabletop_mm"), nd=1),
             f"{w:.0f}x{h:.0f}" if w and h else None, origen,

@@ -159,7 +159,7 @@ def _table_assumed(table: dict) -> list[str]:
 
 def _mattress_free(table: dict):
     """table.mattress_mm: espesor de la colchoneta sin carga (mm). El espesor bajo el paciente no se
-    escribe: lo calcula el programa al colocar al paciente (caso.MATTRESS_LOADED_FRACTION)."""
+    escribe: lo fija el programa al colocar al paciente (caso.MATTRESS_LOADED_FRACTION: rígida, todo el espesor)."""
     value = table.get("mattress_mm")
     if isinstance(value, dict) and "value" not in value:
         raise InputError("Perfil: table.mattress_mm es ahora un único valor, el espesor de la colchoneta sin carga "

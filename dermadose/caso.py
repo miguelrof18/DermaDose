@@ -36,7 +36,7 @@ TRUNK_HALF_WIDTH_MM = 150.
 # Distancia del borde de cabecera del tablero a los hombros (parte superior de las cabezas humerales,
 # línea media posterior) si el perfil no da patient.shoulders_from_head_edge_mm; --distancia-hombros-mm
 # la cambia en un cálculo. La usan los maniquíes (ICRP, XCAT) y la TC sin registro en el tablero.
-DEFAULT_SHOULDER_DISTANCE_MM = 400.
+DEFAULT_SHOULDER_DISTANCE_MM = 300.
 # Apoyo del maniquí: la espalda, franja de ±BACK_HALF_WIDTH_MM de la línea media (escalada a la estatura)
 # entre los hombros y el ombligo; ni las manos ni los glúteos.
 BACK_HALF_WIDTH_MM = 100.
@@ -48,9 +48,10 @@ class ExampleError(ValueError):
     pass
 
 
-# Espesor de la colchoneta bajo el paciente: el 60 % del espesor sin carga (compresión del 40 % de la
-# espuma bajo la espalda; supuesto). La atenuación no cambia al comprimirse: la masa por área es la misma.
-MATTRESS_LOADED_FRACTION = 0.6
+# Espesor de la colchoneta bajo el paciente respecto al espesor sin carga: la colchoneta se considera rígida
+# (no se comprime con el paciente), así que el paciente queda sobre su espesor completo.
+# --espesor-colchoneta-mm lo cambia en un cálculo.
+MATTRESS_LOADED_FRACTION = 1.0
 
 def read_json(path):
     data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
@@ -287,7 +288,7 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
             pad_mm, source = float(readings['colchoneta_bajo_carga']), 'equipment_profile_loaded_mattress'
         if pad_mm is None and readings.get('anchura_del_colchon') is not None:
             pad_mm = MATTRESS_LOADED_FRACTION*float(readings['anchura_del_colchon'])
-            source = 'computed_60_percent_of_unloaded_mattress'
+            source = 'rigid_mattress_full_thickness'
         if pad_mm is None or not math.isfinite(float(pad_mm)) or float(pad_mm) < 0:
             raise ExampleError('Falta el espesor de la colchoneta en el perfil del equipo: añada '
                                'table.mattress_mm (espesor sin carga, en mm; 0 sin colchoneta) o use '
@@ -317,7 +318,7 @@ def place_patient(data, audit, events, *, interactive=False, input_fn=input, pad
         registration = resolve_registration_pose(registration, events, interactive=interactive, input_fn=input_fn)
         placement_status = 'explicit'
     elif audit['mesh_choice'] == 'phantom':
-        # Maniquí: hombros a shoulders_from_head_edge_mm del borde de cabecera (400 mm por defecto),
+        # Maniquí: hombros a shoulders_from_head_edge_mm del borde de cabecera (300 mm por defecto),
         # centrado lateral y apoyado en la colchoneta por el punto más posterior de la espalda.
         require_estimates('la colocación del maniquí en el tablero')
         pad, pad_source = mattress()
@@ -445,7 +446,7 @@ def main(argv=None):
     parser.add_argument('--espesor-colchoneta-mm', type=float, help='Espesor efectivo de la colchoneta bajo carga')
     parser.add_argument('--distancia-hombros-mm', type=float,
                         help='TC sin registro o XCAT: distancia del borde de cabecera del tablero a los hombros '
-                             '(400 mm por defecto). Los maniquíes ICRP van siempre con la cabeza en el borde')
+                             '(300 mm por defecto). Los maniquíes ICRP van siempre con la cabeza en el borde')
     parser.add_argument('--evento-referencia', default='kerma_weighted',
                         help="Evento para estimar t0/m0 si no hay marcador: kerma_weighted (posición de trabajo, "
                              "por defecto), first, max_kerma o su número")
