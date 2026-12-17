@@ -24,6 +24,119 @@ def _event_rows(calculation: Calculation) -> list[dict]:
     return rows
 
 
+EVENT_TYPES = {"P5-06000": "Fluoroscopy", "44491008": "Fluoroscopy", "113611": "Stationary Acquisition",
+               "113612": "Stepping Acquisition", "113613": "Rotational Acquisition"}
+PLANES = {"113622": "Single Plane", "113620": "Plane A (frontal)", "113621": "Plane B (lateral)"}
+
+
+def _date(text):
+    t = str(text or "")
+    if len(t) >= 14 and t[:14].isdigit():
+        return f"{t[0:4]}-{t[4:6]}-{t[6:8]} {t[8:10]}:{t[10:12]}:{t[12:14]}"
+    return text or None
+
+
+EXCEL_COLUMNS = ["evento", "fecha", "tipo", "modo", "protocolo", "plano", "angulo_primario", "angulo_secundario",
+                 "kvp", "cu_mm", "hvl_mm_al", "sid_mm", "sisod_mm", "mesa_lateral_mm", "mesa_longitudinal_mm",
+                 "mesa_altura_mm", "iso_x_mm", "iso_y_mm", "iso_z_mm", "campo_detector_mm", "origen_campo",
+                 "ka_rp_mgy", "dap_gycm2", "CF", "T_mesa", "modo_T", "BSF", "f", "dosis_max_evento_mgy",
+                 # Columnas adicionales de DermaDose, para rehacer la cuenta del máximo de cada evento.
+                 "f_distancia", "distancia_foco_piel_mm", "area_campo_piel_cm2", "campo_rdsr_mm", "dosis_en_psd_mgy"]
+EXCEL_LEGEND = [
+    ("evento", "Número de orden del evento en el RDSR."),
+    ("fecha", "Fecha y hora de inicio del evento."),
+    ("tipo", "Tipo de evento DICOM (fluoroscopia o adquisición)."),
+    ("modo", "fluoroscopia o adquisicion."),
+    ("protocolo", "Protocolo de adquisición, si el RDSR lo declara (DermaDose no lo lee aún: vacío)."),
+    ("plano", "Plano del equipo (Single Plane, Frontal, Lateral)."),
+    ("angulo_primario", "Grados, convenio DICOM: + OAI (detector a la izquierda del paciente)."),
+    ("angulo_secundario", "Grados, convenio DICOM: + craneal (detector hacia la cabeza)."),
+    ("kvp", "Tensión del tubo (kV)."),
+    ("cu_mm", "Filtro de cobre añadido (mm)."),
+    ("hvl_mm_al", "Vacío: DermaDose no calcula la CHR; usa kV, Al fijo del perfil y Cu del evento."),
+    ("sid_mm", "Distancia foco-detector (mm)."),
+    ("sisod_mm", "Distancia foco-isocentro (mm)."),
+    ("mesa_lateral_mm / mesa_longitudinal_mm / mesa_altura_mm",
+     "Lecturas de mesa tal como las escribe el RDSR (DICOM 113752, 113751, 113753)."),
+    ("iso_x_mm", "Isocentro sobre el tablero: hacia la izquierda del paciente desde el eje del tablero (mm)."),
+    ("iso_y_mm", "Isocentro sobre el tablero: desde el borde de cabecera hacia los pies (mm)."),
+    ("iso_z_mm", "Isocentro sobre el tablero: altura sobre la cara superior del tablero (mm)."),
+    ("campo_detector_mm", "Campo usado en el cálculo, anchura x altura en el plano del detector (mm)."),
+    ("origen_campo", "alto/ancho RDSR, o ajustado al área KAP/Ka,r cuando el RDSR declara un campo mayor."),
+    ("ka_rp_mgy", "Kerma en el punto de referencia intervencionista (mGy)."),
+    ("dap_gycm2", "Producto kerma-área (Gy·cm²)."),
+    ("CF", "Factor de calibración del kerma del equipo (perfil)."),
+    ("T_mesa", "Transmisión de mesa y colchoneta en el punto del máximo del evento (1 si el haz no la cruza)."),
+    ("modo_T", "mesa: el rayo que llega al máximo cruza el tablero; sin_mesa: no lo cruza."),
+    ("BSF", "Factor de retrodispersión en el punto del máximo."),
+    ("f", "Cociente de coeficientes de absorción agua/aire (μen/ρ) en el punto del máximo."),
+    ("dosis_max_evento_mgy", "Dosis máxima en piel de ese evento por sí solo (mGy)."),
+    ("f_distancia", "(distancia foco-PRI / distancia foco-piel)² en el punto del máximo."),
+    ("distancia_foco_piel_mm", "Distancia del foco al punto del máximo (mm)."),
+    ("area_campo_piel_cm2", "Área del campo a la profundidad del punto del máximo (cm²), la que entra en el BSF."),
+    ("campo_rdsr_mm", "Campo declarado en el RDSR antes de cualquier ajuste (mm)."),
+    ("dosis_en_psd_mgy", "Contribución del evento a la dosis en el punto de la PSD global (mGy)."),
+    ("Comprobación", "Sin núcleo de dispersión: dosis_max_evento = ka_rp · CF · f_distancia · T_mesa · BSF · f."),
+]
+
+
+def _num(x, scale=1., nd=None):
+    if x is None:
+        return None
+    try:
+        v = float(x)*scale
+    except (TypeError, ValueError):
+        return None
+    return round(v, nd) if nd is not None else v
+
+
+def _excel_rows(calculation: Calculation) -> list[list]:
+    psd = {c.get("event_uid"): c for c in (calculation.summary.get("global_psd_event_contributions") or [])
+           if isinstance(c, dict)}
+    rows = []
+    for idx, rep in enumerate(calculation.summary["events"], start=1):
+        par = rep.get("event_parameters") or {}
+        fac = rep.get("factors_at_maximum") or {}
+        mesa = par.get("table_readings_mm") or {}
+        iso = par.get("isocenter_on_tabletop") or {}
+        mode = par.get("mode")
+        tipo = EVENT_TYPES.get(str(mode), mode)
+        modo = "fluoroscopia" if tipo == "Fluoroscopy" else ("adquisicion" if tipo else None)
+        w, h = par.get("field_width_mm"), par.get("field_height_mm")
+        scaled = par.get("field_scaled_to_kap") or {}
+        declared = (scaled.get("declared_width_mm"), scaled.get("declared_height_mm")) if isinstance(scaled, dict) else (None, None)
+        if declared[0] is None:
+            declared = (w, h)
+        source = par.get("field_size_source")
+        origen = "ajustado a KAP/Ka,r" if source == "scaled_to_kap_over_ka_r" else ("alto/ancho RDSR" if w else source)
+        c = psd.get(rep["event_uid"], {})
+        rows.append([
+            idx, _date(par.get("timestamp")), tipo, modo, None, PLANES.get(str(rep.get("plane")), rep.get("plane")),
+            _num(par.get("primary_deg")), _num(par.get("secondary_deg")), _num(par.get("kvp")),
+            _num(par.get("filtration_mm_cu")), None, _num(par.get("sid_mm"), nd=1), _num(par.get("sod_mm"), nd=1),
+            _num(mesa.get("lateral")), _num(mesa.get("longitudinal")), _num(mesa.get("height")),
+            _num(iso.get("left_mm"), nd=1), _num(iso.get("from_head_edge_mm"), nd=1), _num(iso.get("above_tabletop_mm"), nd=1),
+            f"{w:.0f}x{h:.0f}" if w and h else None, origen,
+            _num(rep.get("ka_r_gy"), 1e3, 4), _num(rep.get("kap_gy_m2"), 1e4, 5),
+            _num(fac.get("cf"), nd=4), _num(fac.get("table_transmission"), nd=4),
+            None if not fac else ("mesa" if fac.get("table_crossed") else "sin_mesa"),
+            _num(fac.get("bsf"), nd=4), _num(fac.get("f_skin"), nd=4), _num(rep.get("maximum_gy"), 1e3, 4),
+            _num(fac.get("inverse_square"), nd=4), _num(fac.get("source_to_skin_mm"), nd=1),
+            _num(fac.get("field_area_at_skin_cm2"), nd=1),
+            f"{declared[0]:.0f}x{declared[1]:.0f}" if declared[0] and declared[1] else None,
+            _num(c.get("dose_at_global_psd_point_gy"), 1e3, 4)])
+    return rows
+
+
+def save_events_excel(calculation: Calculation, path: str | Path) -> Path:
+    """eventos.xlsx: una fila por evento con las entradas y los factores aplicados en su máximo."""
+    from dermadose.salida.xlsx import write_xlsx
+    widths = [7, 19, 21, 12, 10, 12] + [10]*13 + [14, 20] + [11]*14
+    legend = [[a, b] for a, b in EXCEL_LEGEND]
+    return write_xlsx(path, [("eventos", EXCEL_COLUMNS, _excel_rows(calculation), widths),
+                             ("leyenda", ["columna", "significado"], legend, [34, 110])])
+
+
 def save_results(calculation: Calculation, directory: str | Path, *, audit: dict, viewer: bool = False) -> dict[str, str]:
     """Guarda los resultados compactos del caso (organización en ``dermadose.salida.archivos``)."""
     from dermadose.salida.archivos import AUDITORIA, FIGURAS, escribir_json, guardar_mapa
@@ -51,7 +164,9 @@ def save_results(calculation: Calculation, directory: str | Path, *, audit: dict
         writer = csv.writer(stream)
         writer.writerow(["dose_threshold_gy", "area_at_least_cm2"])
         writer.writerows(zip(histogram["dose_gy"], histogram["area_at_least_cm2"]))
-    files = {"summary": json_path, "numeric_map": raw_path, "events": csv_path, "dose_area_csv": dah_path}
+    xlsx_path = save_events_excel(calculation, directory/"eventos.xlsx")
+    files = {"summary": json_path, "numeric_map": raw_path, "events": csv_path, "events_excel": xlsx_path,
+             "dose_area_csv": dah_path}
     if viewer:
         from dermadose.salida.interactive import save_interactive
         interactive_path = directory/"mapa_3d_interactivo.html"

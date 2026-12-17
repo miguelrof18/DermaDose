@@ -296,6 +296,7 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
     if scatter_audit is None:
         dose[mask] = kerma * correction
     idx = int(np.argmax(dose))
+    at_maximum = _factors_at(idx, mask, distance, components, geo)
     return dose, {
         "irradiated_cells": int(np.sum(mask)),
         "irradiated_area_cm2": float(np.sum(surface.area_mm2[mask])/100.),
@@ -306,7 +307,66 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
         "scatter_kernel": scatter_audit,
         "component_ranges": {name: [float(np.min(values)), float(np.max(values))]
                              for name, values in components.items()},
+        "at_maximum": at_maximum,
     }
+
+
+def _event_parameters(ev: IrradiationEvent, equipment: Equipment) -> dict:
+    """RDSR inputs as the engine used them, and the isocentre on the tabletop."""
+    from dermadose.geometria.placement import rdsr_readings
+    readings = None
+    try:
+        r = rdsr_readings(ev)
+        readings = None if r is None else [float(x) for x in r]
+    except Exception:
+        readings = None
+    iso = None
+    frames = equipment.registered_frames
+    if frames is not None:
+        try:
+            t = np.asarray(frames.table_origin_i(ev), dtype=float)  # table origin in I (left, down, head)
+            iso = {"left_mm": float(-t[0]), "from_head_edge_mm": float(t[2]), "above_tabletop_mm": float(t[1])}
+        except Exception:
+            iso = None
+    original = ev.original or {}
+    scaled = original.get("field_scaled_to_kap")
+    return {"timestamp": ev.timestamp, "mode": ev.mode, "kvp": ev.kvp, "filtration_mm_cu": ev.filtration_mm_cu,
+            "primary_deg": ev.primary_deg, "secondary_deg": ev.secondary_deg,
+            "sid_mm": ev.sid_mm, "sod_mm": ev.sod_mm, "srp_mm": ev.srp_mm,
+            "table_readings_mm": {"longitudinal": readings[0], "lateral": readings[1], "height": readings[2]}
+            if readings is not None and len(readings) == 3 else None,
+            "isocenter_on_tabletop": iso,
+            "field_width_mm": ev.field_width_mm, "field_height_mm": ev.field_height_mm,
+            "field_size_source": ev.quality.get("field_size"), "field_scaled_to_kap": scaled}
+
+
+def _factors_at(idx: int, mask: np.ndarray, distance: np.ndarray, components: dict, geo: Projection) -> dict | None:
+    """Factors applied at one skin cell (the event maximum), for the per-event table.
+
+    Components are stored over the irradiated cells; the table transmission only
+    over those whose ray crosses the tabletop (1 elsewhere).
+    """
+    if not mask[idx]:
+        return None
+    k = int(np.count_nonzero(mask[:idx]))
+    table = geo.table_intersection_mask[mask]
+
+    def value(name):
+        values = components.get(name)
+        if values is None:
+            return None
+        values = np.asarray(values, dtype=float)
+        return float(values) if values.ndim == 0 else float(values[min(k, len(values)-1)])
+
+    crossed = bool(table[k])
+    transmission = 1.
+    if crossed and "table_transmission" in components:
+        t = np.asarray(components["table_transmission"], dtype=float)
+        transmission = float(t) if t.ndim == 0 else float(t[int(np.count_nonzero(table[:k]))])
+    return {"cf": value("cf"), "table_crossed": crossed, "table_transmission": transmission,
+            "bsf": value("bsf"), "f_skin": value("f_skin"), "inverse_square": value("inverse_square"),
+            "beam_profile": value("beam_profile"), "source_to_skin_mm": float(distance[k]),
+            "field_area_at_skin_cm2": float(geo.field_area_cm2[idx])}
 
 
 def _kernel_dose(ev, equipment, surface, geo, factors, context, primary_in_field, fskin, kernel, cache) -> dict:
@@ -517,6 +577,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
             subreports.append(sub)
         idx = int(np.argmax(event_map))
         illuminated = bool(np.any(event_map))
+        at_max = max(subreports, key=lambda x: x.get("maximum_gy", 0.)).get("at_maximum") if subreports else None
         total_rays += event_rays
         total_pairs += event_pairs
         reports.append({"event_uid": ev.uid, "plane": ev.plane, "ka_r_gy": ev.ka_r_gy,
@@ -547,7 +608,9 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         "surface_factor_audit_per_sample": [x.get("surface_factor_audit") for x in subreports],
                         "scatter_kernel_per_sample": [x.get("scatter_kernel") for x in subreports]
                         if stage == "skin_dose" and equipment.scatter_kernel is not None else None,
-                        "factor_ranges_per_sample": [x.get("component_ranges", {}) for x in subreports]})
+                        "factor_ranges_per_sample": [x.get("component_ranges", {}) for x in subreports],
+                        "factors_at_maximum": at_max if illuminated else None,
+                        "event_parameters": _event_parameters(ev, equipment)})
         # Accumulate in event order (same summation order as before) and keep
         # each event map sparsely: no events-by-surface matrix is allocated.
         total += event_map
