@@ -500,7 +500,7 @@ function renderTableCalibration(block) {
       const [x,y,z] = profileValue(r.isocenter_on_table_mm);
       const [l,t,h] = profileValue(r.readings_mm);
       summary.textContent += "\nCotejo Philips, f\u00f3rmulas estimadas en mm \u00b7 Lateral " + format(b-t-z) +
-        " \u00b7 Longitudinal " + format(x+get("size_mm")[1]/2-l) + " \u00b7 Altura " + format(h+y) + ".";
+        " \u00b7 Longitudinal " + format(x+get("size_mm")[1]/2-l) + " \u00b7 Altura " + format(h-y) + ".";
     }
   };
   function pending() {
