@@ -40,9 +40,9 @@
       "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"
     },
     "reference": {
-      "isocenter_on_table_mm": [-232.5, -155.0, -202.5],
+      "isocenter_on_table_mm": [-232.5, 155.0, -202.5],
       "readings_mm": [88, 694, 887],
-      "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho y 155 mm sobre el tablero"
+      "source": "Calibración con regla de Radimetrics (hoja Calibración Radimetrics): isocentro a 202,5 mm de la cabecera, 17,5 mm del borde derecho. Altura: con la lectura 732 el tablero está a la altura del isocentro y la lectura crece hacia arriba, así que con 887 el tablero queda 155 mm por encima del isocentro (isocentro 155 mm bajo el tablero)"
     },
     "tabletop": {
       "thickness_mm": {"value": 5, "source": "Espesor equivalente de carbono macizo del tablero que se configurará también en Radimetrics (Configuración → Equipos → Dosis máxima en piel → Mesas de paciente). Sustituye los 30 mm de la hoja Calibración Radimetrics (D6), que son el grosor físico del tablero en sándwich: con el modelo de Radimetrics, exp(-mu(CHR)·rho·d) con carbono de 1,78 g/cm3, 30 mm darían T = 0,31-0,39, frente a 0,82-0,85 con 5 mm (≈1 mm Al a 100 kVp, CHR 3,6 mm Al)"},
