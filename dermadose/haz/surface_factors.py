@@ -227,9 +227,85 @@ class EventSurfaceFactors:
             ] + ([] if square else ['Rectangular field replaced by equal-area square; not validated by source.'])})
 
 
+class HVLSurfaceFactors:
+    """k_BS y k_f de la tabla 3 de Benmakhlouf et al. (2011) buscados por CHR y lado del campo.
+
+    La CHR de cada evento sale de las CHR medidas del tubo (``hvl_measured``), interpoladas en kVp
+    y Cu. Para cada lado tabulado, los factores se interpolan linealmente en la CHR (los haces de
+    la tabla con la misma CHR se promedian); entre lados, linealmente en el lado. Así la tabla
+    sirve para cualquier filtrado cuya CHR esté en su rango (1,78–12,48 mm Al), aunque su Al y su
+    Cu no coincidan con los haces tabulados. Fuera de ese rango de CHR no se extrapola; el lado
+    del campo se acota a los tabulados (5–35 cm) y se anota.
+    """
+    def __init__(self, spec, dataset):
+        from dermadose.haz.table_attenuation import MeasuredHVLTable
+        allowed = {'provider', 'inherent_al_mm', 'hvl_measured', 'provenance', 'target', 'field_shape_policy',
+                   'out_of_domain', 'incident_kerma_basis', 'quality_basis', 'allow_water_phantom_approximation',
+                   'aluminium_policy'}
+        if set(spec) - allowed:
+            raise InputError(f'Opciones de surface_factors desconocidas: {sorted(set(spec)-allowed)}.')
+        self.spec = dict(spec)
+        self.dataset = dataset
+        self.hvl = MeasuredHVLTable(spec.get('hvl_measured'))
+        spec3 = dataset.metadata['tables']['clinical']
+        content = dataset.directory.joinpath(spec3['file']).read_bytes()
+        rows = list(csv.DictReader(io.StringIO(content.decode('utf-8'))))
+        self.data_sha256 = dataset.metadata['files_sha256'][spec3['file']]
+        self.sides = sorted({float(r['field_side_cm']) for r in rows})
+        self.curves = {}
+        for side in self.sides:
+            by_hvl = {}
+            for r in rows:
+                if float(r['field_side_cm']) == side:
+                    by_hvl.setdefault(float(r['hvl1_mm_al']), []).append((float(r['k_bs']), float(r['k_f'])))
+            h = np.array(sorted(by_hvl))
+            self.curves[side] = (h, np.array([np.mean([v[0] for v in by_hvl[x]]) for x in h]),
+                                 np.array([np.mean([v[1] for v in by_hvl[x]]) for x in h]))
+        self.hvl_range = (max(c[0][0] for c in self.curves.values()), min(c[0][-1] for c in self.curves.values()))
+
+    def factors(self, hvl_mm_al, side_cm):
+        side = np.clip(np.asarray(side_cm, dtype=float), self.sides[0], self.sides[-1])
+        kb = np.array([np.interp(hvl_mm_al, c[0], c[1]) for c in (self.curves[s] for s in self.sides)])
+        kf = np.array([np.interp(hvl_mm_al, c[0], c[2]) for c in (self.curves[s] for s in self.sides)])
+        return np.interp(side, self.sides, kb), np.interp(side, self.sides, kf)
+
+    def evaluate_event(self, event, field_area_cm2):
+        if event.filtration_mm_cu is None or event.quality.get('filtration_mm_cu') == 'missing_filter_information':
+            raise InputError(f'Evento {event.uid}: filtración desconocida; no se supone cero.')
+        try:
+            hvl = self.hvl.at(event.kvp, event.filtration_mm_cu)
+        except InputError as exc:
+            raise InputError(f'Evento {event.uid}: {exc}') from exc
+        lo, hi = self.hvl_range
+        if not lo - 1e-9 <= hvl <= hi + 1e-9:
+            raise InputError(f'Evento {event.uid}: CHR {hvl:.2f} mm Al fuera de la tabla 3 de Benmakhlouf '
+                             f'({lo:g}–{hi:g} mm Al); no se extrapola.')
+        area = np.asarray(field_area_cm2, dtype=float)
+        side = np.sqrt(area)
+        kb, kf = self.factors(hvl, side)
+        clamped = bool(np.any((side < self.sides[0]) | (side > self.sides[-1])))
+        if area.size == 1:
+            kb, kf = float(np.ravel(kb)[0]), float(np.ravel(kf)[0])
+        return FactorPair(kb, kf, {
+            'dataset_id': self.dataset.metadata['dataset_id'], 'dataset_version': self.dataset.metadata['version'],
+            'source': self.dataset.metadata['source'], 'table': self.dataset.metadata['tables']['clinical']['source_table'],
+            'data_sha256': self.data_sha256, 'lookup': 'hvl_and_field_side',
+            'event_uid': event.uid, 'hvl_mm_al': hvl, 'hvl_source': 'beam.hvl_measured (kVp y Cu del evento)',
+            'hvl_extrapolated_in_kvp': self.hvl.extrapolated(event.kvp, event.filtration_mm_cu),
+            'field_side_clamped_to_table': clamped, 'configuration': {k: v for k, v in self.spec.items() if k != 'hvl_measured'},
+            'source_nodes': [], 'source_quality_flags': [], 'medium': 'water',
+            'formalism': self.dataset.metadata['formalism'], 'clinical_validation': False,
+            'approximations': [
+                'Tabla 3 de Benmakhlouf buscada por CHR: haces con la misma CHR y distinto espectro se tratan igual.',
+                'Water phantom central-axis factors applied locally to patient surface; no anatomical transport.',
+                'Rectangular field replaced by equal-area square.']})
+
+
 def make_event_provider(spec, *, base_directory=Path('.')):
     if not isinstance(spec, dict):
         raise InputError('surface_factors debe ser un objeto de configuración.')
+    if spec.get('provider') == 'benmakhlouf_2011_hvl':
+        return HVLSurfaceFactors(spec, benmakhlouf_2011())
     if spec.get('provider') == 'benmakhlouf_2011':
         if 'dataset_directory' in spec:
             raise InputError('Los datos publicados no se sustituyen; utilizar provider=tabulated_water para datos propios.')

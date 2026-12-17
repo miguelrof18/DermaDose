@@ -44,7 +44,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `mattress` | Colchoneta: `thickness_mm`, espesor sin carga (mm; 0 si no hay; la colchoneta se considera rígida: el paciente queda sobre todo su espesor; `--espesor-colchoneta-mm` lo cambia en un cálculo); `density_g_cm3`, densidad de la espuma sin comprimir (0,05 si falta); `material` (`polyurethane`). `attenuates` (true por defecto): con false la colchoneta no atenúa y solo cuenta su espesor para colocar al paciente (perfil de emulación de Radimetrics). | 50 mm |
 | | `transmission` | `model`: `chr` (atenuación exponencial según la CHR de cada evento y el camino 1/cos θ, con el tablero y la colchoneta anteriores) o `delorenzo` (ajuste genérico de DeLorenzo et al., 2018, sin datos de la sala). Si se mide la transmisión con haz perpendicular, `t0` a `kvp` y `cu_mm`: sustituye a `tabletop.thickness_mm` y ya incluye la colchoneta. Solo una `t0` medida, con su origen, cuenta como transmisión caracterizada. | `chr` |
 | `patient` | `shoulders_from_head_edge_mm` | Distancia del borde de cabecera del tablero a la parte superior de los hombros del maniquí (mm). El maniquí queda centrado y apoyado en la colchoneta por el punto más posterior de la espalda. Con los pies primero, los pies en el borde. `phantom_anchor` y `head_from_head_edge_mm` de perfiles antiguos se ignoran. `--distancia-hombros-mm` la cambia en un cálculo. | 300 mm |
-| `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo) o `benmakhlouf_2011` (tabla 3 de Benmakhlouf et al.). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
+| `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo), `benmakhlouf_chr` (tabla 3 de Benmakhlouf et al. buscada por la CHR medida y el lado del campo) o `benmakhlouf_2011` (tabla 3 buscada por kV, Al y Cu). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
 | | `scatter_kernel` | `false`, `true` o `{enabled, shape, margin_mm, grid_mm, length_cm}` (el objeto con `"enabled": false` deja el núcleo apagado y sus opciones a la vista; `--dispersion-fuera-campo` lo enciende en un cálculo y conserva esas opciones): reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
 
 La colocación automática usa la postura codificada en el RDSR. Si falta, supone decúbito supino con cabeza primero (HFS) y registra la suposición. En perfiles antiguos que indiquen `patient.posture`, ese valor se usa cuando falta la postura del RDSR.
@@ -125,6 +125,7 @@ dice por qué.
 |---|---|---|
 | Sin CHR | Tabla 3 de Benmakhlouf | El declarado o, si no hay, 2,5 mm (supuesto) |
 | CHR sin ángulo del ánodo, o `surface_factors = "benmakhlouf_2011"` | Tabla 3 de Benmakhlouf | Estimado con las CHR que da la propia tabla (2,5–5,1 mm), interpolando entre familias |
+| `surface_factors = "benmakhlouf_chr"` | Tabla 3 de Benmakhlouf buscada por CHR y lado del campo | No se necesita: la CHR de cada evento se interpola en kV y Cu entre las `hvl_measured`, que también dan la CHR de la atenuación de la mesa |
 | Ángulo y CHR, pero sin SpekPy o con CHR que no se reproducen (más del 10 %) | Tabla 3 de Benmakhlouf | Estimado con las CHR de la tabla |
 | CHR que tampoco reproduce la tabla | Tabla 3 de Benmakhlouf | 2,5 mm (supuesto) |
 | Ángulo y CHR, con SpekPy | Tablas del espectro del tubo | Ajustado con SpekPy |
@@ -170,3 +171,14 @@ solo lado de la colimación, o faltan KAP o Ka,r, el cálculo se detiene. En los
 eventos con el campo estimado, el control KAP/área deja de ser independiente y
 se marca así en `irp_verification`.
 
+
+### Benmakhlouf por CHR (`benmakhlouf_chr`)
+
+La tabla 3 de Benmakhlouf et al. (2011) solo tabula unos pocos haces (2,5, 3,1, 4,1 y 5,1 mm de Al, con pocos filtros de Cu). Buscarla por kV, Al y Cu (`benmakhlouf_2011`) falla con haces que no están en ella: en el Azurion de Hemodinámica 1 (4,27 mm de Al fijo y 1 mm de Al con cada filtro de Cu) ningún haz con cobre está tabulado. Con `benmakhlouf_chr`:
+
+- La CHR de cada evento se interpola linealmente en kV, para cada filtro de Cu medido, y linealmente en Cu entre filtros, a partir de `beam.hvl_measured`. Fuera de las tensiones medidas se prolonga linealmente, con la pendiente de las dos tensiones extremas, hasta 10 kV (con medidas de 60 a 120 kV, de 50 a 130 kV: la escopia del Azurion llega a 55 kV), y queda anotado en la auditoría de cada evento; más allá, o fuera de los filtros de Cu medidos, el cálculo se detiene.
+- k_BS y k_f se interpolan linealmente en la CHR para cada lado de campo tabulado (los haces de la tabla con la misma CHR se promedian) y después linealmente en el lado (cuadrado de igual área). La tabla cubre CHR de 1,78 a 12,48 mm Al; fuera, el cálculo se detiene. Un lado de campo fuera de 5–35 cm se acota al más próximo y queda anotado en la auditoría.
+- La atenuación de la mesa y la colchoneta usan esas mismas CHR medidas.
+- No necesita SpekPy ni el ángulo del ánodo.
+
+En los 6 RDSR de Hemodinámica 1, la PSD queda entre un 0,0 % y un 2,0 % por debajo de la del modelo espectral (mediana 1,1 %).

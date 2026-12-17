@@ -271,6 +271,95 @@ def delorenzo_factor(hvl: HVLTable, fixed_al_mm: float, al_with_cu_mm: float = 0
 PACKAGE_DATA = DATA_DIR
 
 
+class MeasuredHVLTable:
+    """CHR medidas del haz (beam.hvl_measured) como función de (kVp, Cu); mismo uso que ``HVLTable``.
+
+    Para cada filtro de Cu medido se interpola linealmente en kVp y, entre filtros, linealmente en
+    Cu. El Al total no interviene: ya está en la medida. En kVp se prolonga linealmente (con la
+    pendiente de las dos tensiones extremas) hasta ``margin_kvp`` fuera de las tensiones medidas
+    (escopia a 55 kV con medidas desde 60 kV); más allá, y fuera de los filtros medidos, no extrapola.
+    """
+    MARGIN_KVP = 10.
+
+    def __init__(self, rows, margin_kvp: float = MARGIN_KVP):
+        self.margin_kvp = float(margin_kvp)
+        lines: dict[float, dict[float, float]] = {}
+        for r in rows or []:
+            try:
+                kvp, cu, h = float(r["kvp"]), float(r.get("cu_mm", 0.) or 0.), float(r["hvl_mm_al"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise InputError("beam.hvl_measured: cada fila necesita kvp, cu_mm y hvl_mm_al.") from exc
+            if not (kvp > 0 and cu >= 0 and h > 0):
+                raise InputError("beam.hvl_measured: valores no válidos.")
+            lines.setdefault(cu, {})[kvp] = h
+        self.lines = {cu: (np.array(sorted(v)), np.array([v[k] for k in sorted(v)]))
+                      for cu, v in sorted(lines.items()) if len(v) >= 2}
+        if not self.lines:
+            raise InputError("Se necesitan CHR medidas a dos tensiones al menos para un mismo filtro de Cu.")
+        self.families = {}  # compatibilidad con HVLTable (familias de Al): no aplica
+        self.dataset = "CHR medidas del perfil (beam.hvl_measured)"
+
+    def _line(self, cu, kvp):
+        kv, h = self.lines[cu]
+        m = self.margin_kvp
+        if not kv[0] - m - 1e-9 <= kvp <= kv[-1] + m + 1e-9:
+            return None
+        if kvp < kv[0]:
+            return float(h[0] + (kvp - kv[0])*(h[1] - h[0])/(kv[1] - kv[0]))
+        if kvp > kv[-1]:
+            return float(h[-1] + (kvp - kv[-1])*(h[-1] - h[-2])/(kv[-1] - kv[-2]))
+        return float(np.interp(kvp, kv, h))
+
+    def extrapolated(self, kvp, cu_mm=0.) -> bool:
+        """True si la CHR de (kVp, Cu) sale de prolongar fuera de las tensiones medidas."""
+        kvs = [kv for kv, _ in self.lines.values()]
+        return not all(kv[0] - 1e-9 <= float(kvp) <= kv[-1] + 1e-9 for kv in kvs)
+
+    def at(self, kvp: float, cu_mm: float, total_al_mm: float | None = None) -> float:
+        kvp, cu = float(kvp), float(cu_mm or 0.)
+        cus = np.array(sorted(self.lines))
+        exact = cus[np.isclose(cus, cu, atol=1e-9)]
+        if exact.size:
+            v = self._line(float(exact[0]), kvp)
+            if v is None:
+                raise InputError(f"Sin CHR medida para {kvp:g} kV y {cu:g} mm Cu (más de {self.margin_kvp:g} kV fuera de las "
+                                 "tensiones medidas); no se extrapola.")
+            return v
+        lower, upper = cus[cus < cu], cus[cus > cu]
+        if not lower.size or not upper.size:
+            raise InputError(f"Sin CHR medida para {cu:g} mm Cu (fuera de los filtros medidos); no se extrapola.")
+        c0, c1 = float(lower[-1]), float(upper[0])
+        v0, v1 = self._line(c0, kvp), self._line(c1, kvp)
+        if v0 is None or v1 is None:
+            raise InputError(f"Sin CHR medida para {kvp:g} kV y {cu:g} mm Cu; no se extrapola.")
+        w = (cu - c0)/(c1 - c0)
+        return (1 - w)*v0 + w*v1
+
+    def grid(self, fixed_al_mm: float = 0., al_with_cu_mm: float = 0.):
+        kvp = sorted({float(k) for kv, _ in self.lines.values() for k in kv})
+        kvp = sorted({kvp[0] - self.margin_kvp, *kvp, kvp[-1] + self.margin_kvp})
+        ok_k = [k for k in kvp if self._safe(k, 0.)]
+        ok_c = [c for c in sorted(self.lines) if all(self._safe(k, c) for k in ok_k)]
+        if len(ok_k) < 2 or len(ok_c) < 2 or ok_c[0] != 0.:
+            raise InputError("Las CHR medidas no forman una rejilla (sin Cu y con Cu, a dos tensiones al menos).")
+        return np.array(ok_k), np.array(ok_c), np.array([[self.at(k, c) for c in ok_c] for k in ok_k])
+
+    def _safe(self, kvp, cu) -> bool:
+        try:
+            self.at(kvp, cu)
+            return True
+        except InputError:
+            return False
+
+
+def hvl_table(surface_factors: dict, base_directory: Path):
+    """CHR del modelo: las medidas si el proveedor las usa (Benmakhlouf por CHR); si no, las del conjunto de tablas."""
+    sf = surface_factors or {}
+    if sf.get("provider") == "benmakhlouf_2011_hvl":
+        return MeasuredHVLTable(sf.get("hvl_measured"))
+    return HVLTable(hvl_dataset_directory(sf, base_directory))
+
+
 def hvl_dataset_directory(surface_factors: dict, base_directory: Path) -> Path:
     """Directory whose spectra (or Benmakhlouf Table 3) give the HVL of the profile's beams."""
     sf = surface_factors or {}
@@ -313,7 +402,7 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
         raise InputError("table_attenuation requiere procedencia.")
     if spec["model"] == "delorenzo_2018":
         sf = data.get("surface_factors") or {}
-        hvl = HVLTable(hvl_dataset_directory(sf, base_directory))
+        hvl = hvl_table(sf, base_directory)
         factor = delorenzo_factor(hvl, float(sf["inherent_al_mm"]), float(spec.get("al_with_cu_mm", 0.)))
         factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
         factors["table_total"] = factor
@@ -340,8 +429,7 @@ def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm:
                            mattress: dict | None = None) -> dict:
     """Copy of ``profile`` with table_normal/table_angular replaced by the HVL ``table_total`` factor."""
     sf = profile.get("surface_factors") or {}
-    directory = hvl_dataset_directory(sf, base_directory)
-    hvl = HVLTable(directory)
+    hvl = hvl_table(sf, base_directory)
     fixed_al = float(sf["inherent_al_mm"])
     ref_al = fixed_al + (al_with_cu_mm if cu_ref > 0 else 0.)
     if (thickness_mm is None) == (t0_reference is None):
