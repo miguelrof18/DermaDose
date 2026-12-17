@@ -34,7 +34,7 @@
     "_nota": "Nominal, sin medir (por eso el programa lo avisa como supuesto): es el componente que más pesa en la incertidumbre de la PSD (10 %, k = 1). Al medirlo, escriba {\"value\": CF, \"source\": \"...\"} o una lista por tensión."
   },
   "table": {
-    "size_mm": {"value": [3160, 500, 30], "source": "Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics"},
+    "size_mm": {"value": [3160, 500, 6], "source": "Caracterizacion_Azurion.xlsx, hoja Calibración Radimetrics (largo y ancho); grosor del tablero 6 mm"},
     "readings_to_motion": {
       "value": [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
       "source": "Columnas: lecturas longitudinal, lateral y altura (DCM 113751–113753). Signos comprobados con RDSR externos; ganancia unidad dentro de ±1 cm"
