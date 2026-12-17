@@ -4,6 +4,8 @@
         informe_dosimetrico.pdf       informe para la historia clínica
         resumen.json                  métricas principales, planas (una fila de la base de datos)
         eventos.csv                   un evento por fila: parámetros, kerma y dosis en la PSD
+        eventos.xlsx                  un evento por fila: entradas del RDSR, isocentro sobre el tablero
+                                      y factores (CF, T, BSF, f, distancia) en el máximo del evento
         histograma_dosis_area.csv     área que recibe al menos cada nivel de dosis
         mapa_dosis.npz                mapa acumulado (float32) y malla (vértices y caras)
         figuras/                      mapa_3d.png, histograma_dosis_area.png
