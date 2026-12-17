@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Colchoneta: nuevo campo `table.mattress.attenuates` (true por defecto; «La colchoneta atenúa» en Perfiles). Con false solo cuenta su espesor para colocar al paciente. Perfil de emulación de Radimetrics: colchoneta de 65 mm que no atenúa (antes 0 mm), como en dosis_piel.
 - Perfil de emulación de Radimetrics: grosor del tablero (`table.size_mm`) de 30 a 6 mm. El espesor equivalente de carbono para la atenuación (`table.tabletop.thickness_mm`) pasa de 5 a 6 mm, como el programa de referencia dosis_piel.
 - Hombros a **300 mm** del borde de cabecera: valor de `patient.shoulders_from_head_edge_mm` en todos los perfiles distribuidos y valor por defecto (antes 400 mm).
 - Perfiles de Hemodinámica 1 (y sus ejemplos): referencia lateral de la regla a **175 mm del borde derecho** (`isocenter_on_table_mm[0]` = −75 mm; antes −232,5, «17,5 mm»). Coincide con el programa de referencia `dosis_piel` v4.

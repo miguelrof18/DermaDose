@@ -40,6 +40,8 @@ FIELDS = [
     field("table.mattress.density_g_cm3", "Densidad de la espuma sin comprimir", unit="g/cm³", optional=True, source=True),
     field("table.mattress.material", "Material de la colchoneta", "select", optional=True,
           choices={"polyurethane": "Poliuretano"}),
+    field("table.mattress.attenuates", "La colchoneta atenúa", "select", optional=True,
+          choices={"true": "Sí (atenuación según su masa)", "false": "No (solo su espesor, para colocar al paciente)"}),
     field("table.transmission.model", "Modelo de transmisión", "select", source=True,
           choices={"chr": "Atenuación según la CHR", "delorenzo": "Ajuste de DeLorenzo"}),
     field("table.transmission.t0", "Transmisión medida T₀", optional=True, source=True),
