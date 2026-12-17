@@ -251,6 +251,7 @@ function renderProfileField(parent, descriptor) {
     readValue = () => type === "number" ? profileNumber(input.value) : input.value;
     const flush = () => profileEdit(path, () => write(readValue()));
     if (type === "select") input.onchange = flush; else input.oninput = flush;
+    if (descriptor.toggle) renderProfileToggle(controls, descriptor.toggle);
   }
   if (source && path.startsWith("beam.")) {
     const origin = profileDisclosure("Referencia de las medidas");
@@ -262,6 +263,20 @@ function renderProfileField(parent, descriptor) {
     };
 
   }
+}
+
+// Casilla a la derecha de un campo (p. ej. «Considerarla en el modelo de atenuación» junto al espesor de
+// la colchoneta). Guarda true/false en su ruta; conserva la referencia si el valor la tenía.
+function renderProfileToggle(controls, toggle) {
+  controls.classList.add("profile-inline");
+  const stored = profileValue(profileGet(profileData, toggle.path));
+  const checked = stored == null ? toggle.default : stored === true || String(stored).toLowerCase() === "true";
+  const box = profileInput(controls, toggle.label, checked, {checkbox: true});
+  box.onchange = () => profileEdit(toggle.path, () => {
+    const previous = profileGet(profileData, toggle.path);
+    profileSet(toggle.path, previous && typeof previous === "object" && !Array.isArray(previous)
+      ? {...previous, value: box.checked} : box.checked);
+  });
 }
 
 function renderBeamAction(record) {

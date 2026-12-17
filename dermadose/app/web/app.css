@@ -106,6 +106,7 @@ td:last-child button + button { margin-left: .35rem; }
 .profile-field details { color: #a9b9cd; margin-bottom: .6rem; font-size: 12px; }
 .profile-controls { display: grid; gap: .5rem; }
 .profile-controls[hidden] { display: none; }
+.profile-controls.profile-inline { grid-template-columns: minmax(8rem, 14rem) auto; align-items: center; justify-content: start; gap: 1rem; }
 .profile-field label, #profile-form > details > label { display: grid; gap: .3rem; margin: .3rem 0; }
 .profile-field label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .5rem; }
 #profile-form > details > label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .5rem; }
