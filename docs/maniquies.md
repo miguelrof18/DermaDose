@@ -44,18 +44,21 @@ mide 48 cm de vértice a talón en la malla (postura de la ICRP) frente a 51 cm 
 
 ## Colocación del maniquí en el tablero
 
-- **Cabeza–pies:** el extremo más craneal de la malla (el vértice de la cabeza) queda alineado
-  con el borde de cabecera del tablero, siempre; con los pies primero (postura del RDSR), los pies.
-  No se configura en el perfil: para probar otra posición se usa «Mover paciente»
-  (desplazamiento longitudinal).
+- **Cabeza–pies:** la parte superior de los hombros (punto `posterior_shoulder_midline_mm` del JSON
+  del maniquí, a la altura de las cabezas humerales) queda a `patient.shoulders_from_head_edge_mm`
+  del borde de cabecera del tablero: 400 mm por defecto, como Radimetrics. `--distancia-hombros-mm`
+  lo cambia en un cálculo. Con los pies primero (postura del RDSR), los pies en el borde. Para
+  probar otra posición se usa «Mover paciente».
 - **Lateral:** centrado en el tablero (punto medio de su anchura).
-- **Vertical:** apoyado en la colchoneta por el punto más posterior del tronco, dentro de
-  ±150 mm de la línea media. Los brazos colgando no cuentan: en el ICRP AM las manos quedan
-  17 mm por debajo de las nalgas y, si apoyaran ellas, la espalda flotaría sobre la
-  colchoneta. Se ignora además el 1 cm² más profundo, como en la comprobación de apoyo.
+- **Vertical:** apoyado en la colchoneta por el punto más posterior de la **espalda**: la franja
+  de ±100 mm de la línea media (menos en los maniquíes pediátricos, en proporción a la estatura)
+  entre el ombligo y la parte superior de los hombros. No cuentan las manos de los brazos
+  colgando, que en el ICRP AM son el punto más posterior de toda la malla, ni los glúteos. En el
+  ICRP AM el apoyo queda en la región dorsal, unos 12 cm bajo los hombros. Se ignora además el
+  1 cm² más profundo, como en la comprobación de apoyo. Sin ombligo documentado (maniquíes de la
+  Publicación 156) la franja baja hasta el 23 % de la estatura bajo los hombros.
 
-Los campos antiguos `patient.phantom_anchor`, `patient.head_from_head_edge_mm` y
-`patient.shoulders_from_head_edge_mm` (anclaje por los hombros, como Radimetrics) ya no se usan: un perfil
+Los campos antiguos `patient.phantom_anchor` y `patient.head_from_head_edge_mm` ya no se usan: un perfil
 que los traiga se acepta y se ignoran.
 
 Con la TC del paciente se mantiene la colocación por `registro_tc.json` o por el punto diana.

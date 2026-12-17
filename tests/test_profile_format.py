@@ -151,18 +151,19 @@ def test_radimetrics_emulation_profile():
     assert "phantom_anchor" not in table
     assert table["thickness_mm"] == 5        # la geometría usa el espesor de la transmisión
     readings = table["radimetrics"]["other_readings_mm"]
-    assert readings == {"anchura_del_colchon": 0}
+    assert readings == {"anchura_del_colchon": 0, "shoulder_to_head": 400}
     assert internal["factors"]["cf"]["value"] == 1.0
     assert internal["geometry"]["source_to_isocenter_mm"] is None   # se lee del RDSR
 
 
 def test_retired_phantom_anchor_fields_are_ignored():
-    """El maniquí va siempre con la cabeza en el borde: los campos antiguos de anclaje se aceptan y no se usan."""
-    old = to_internal(completo({"patient": {"phantom_anchor": "shoulders", "head_from_head_edge_mm": 30,
-                                            "shoulders_from_head_edge_mm": 400}}))
+    """El maniquí se ancla siempre por los hombros: phantom_anchor y head_from_head_edge_mm se aceptan y no se usan."""
+    old = to_internal(completo({"patient": {"phantom_anchor": "head", "head_from_head_edge_mm": 30,
+                                            "shoulders_from_head_edge_mm": 350}}))
     table = old["geometry"]["table_calibration"]
     assert "phantom_anchor" not in table
-    assert set(table["radimetrics"]["other_readings_mm"]) <= {"anchura_del_colchon"}
+    assert table["radimetrics"]["other_readings_mm"]["shoulder_to_head"] == 350
+    assert "head_to_edge" not in table["radimetrics"]["other_readings_mm"]
 
 
 def test_room_profile_lists_every_option_and_keeps_kernel_off():
@@ -173,7 +174,8 @@ def test_room_profile_lists_every_option_and_keeps_kernel_off():
     assert set(data["table"]["mattress"]) == {"thickness_mm", "density_g_cm3", "material"}
     assert set(data["table"]["transmission"]) == {"model"}
     assert "posture" not in data["patient"]
-    assert not {"phantom_anchor", "head_from_head_edge_mm", "shoulders_from_head_edge_mm"} & set(data["patient"])
+    assert not {"phantom_anchor", "head_from_head_edge_mm"} & set(data["patient"])
+    assert data["patient"]["shoulders_from_head_edge_mm"]["value"] == 400
     assert {"surface_factors", "scatter_kernel"} <= set(data["dosimetry"])
     assert "aluminium_fallback" not in data["dosimetry"]
     internal = to_internal(data, AZURION.parent)
@@ -197,3 +199,19 @@ def test_distributed_profiles_are_standalone(tmp_path):
         assert to_internal(json.loads(copy.read_text(encoding="utf8")), tmp_path)["validation_status"]
     with pytest.raises(InputError, match="completo e independiente"):
         to_internal({"extends": "no_existe.json"}, tmp_path)
+
+
+def test_phantom_back_region_excludes_hands_and_buttocks():
+    """El apoyo del maniquí es la espalda: ni las manos (brazos colgando) ni los glúteos."""
+    import trimesh
+    import numpy as np
+    from dermadose.caso import _back_region, _in_region
+    data = ROOT/"dermadose"/"data"
+    meta = json.loads((data/"icrp145_am.json").read_text(encoding="utf8"))
+    v = np.asarray(trimesh.load_mesh(str(data/"icrp145_am.stl"), process=False).vertices)
+    region = _back_region(v, meta)
+    back = v[_in_region(v, region)]
+    deepest = back[np.argmax(back[:, 1])]
+    assert region["z_min_mm"] < deepest[2] < region["z_max_mm"]
+    assert abs(deepest[0] - region["x_mid_mm"]) <= 100
+    assert back[:, 1].max() < v[:, 1].max()      # el punto más posterior de toda la malla (una mano) queda fuera

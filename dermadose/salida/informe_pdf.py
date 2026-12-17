@@ -263,7 +263,7 @@ def _localizacion(caso):
     else:
         cara = "Costado izquierdo" if n[0] > 0 else "Costado derecho"
     ancla = res.get("registration_anchor_patient_mm")
-    hombros = ancla is not None and res.get("registration_anchor_definition") == "posterior_shoulder_midline"
+    hombros = ancla is not None and res.get("registration_anchor_definition") in ("posterior_shoulder_midline", "shoulder_top_lateral_centre_posterior_back")
     medio_x = float(ancla[0]) if hombros else float((P[:, 0].min() + P[:, 0].max())/2)
     dx = p[0] - medio_x                                    # LPS: +x hacia la izquierda del paciente
     lado = "" if abs(dx) < 30 else (" izquierda" if dx > 0 else " derecha")

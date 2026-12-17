@@ -30,7 +30,8 @@
     }
   },
   "patient": {
-    "_nota": "El maniquí ICRP se coloca siempre con el vértice de la cabeza alineado con el borde de cabecera del tablero. Para desplazarlo, «Mover paciente»."
+    "shoulders_from_head_edge_mm": {"value": 400, "source": "Supuesto: hombros a 400 mm del borde de cabecera (como Radimetrics)"},
+    "_nota": "El maniquí se coloca con la parte superior de los hombros a shoulders_from_head_edge_mm del borde de cabecera del tablero, centrado y apoyado en la colchoneta por el punto más posterior de la espalda. Con los pies primero, los pies en el borde. Para desplazarlo, «Mover paciente»."
   },
   "dosimetry": {"surface_factors": "benmakhlouf_2011", "scatter_kernel": false}
 }
