@@ -30,6 +30,11 @@ import numpy as np
 # en piel es el indicador principal; los demás solo orientan si no se dispone de ella.
 NIVELES = {"psd_gy": 3.0, "ka_r_gy": 5.0, "kap_gy_cm2": 500.0, "escopia_min": 60.0}
 UMBRAL_PIEL_GY = 2.0          # eritema transitorio (Balter et al., Radiology 2010)
+ISODOSIS_1GY = 1.0
+# Isodosis que se dibujan en los mapas (solo las que se alcanzan): nivel, estilo de línea y nombre.
+ISODOSIS = ((ISODOSIS_1GY, (0, (1.2, 1.4)), "punteada"),
+            (UMBRAL_PIEL_GY, "solid", "continua"),
+            (NIVELES["psd_gy"], (0, (3.5, 1.8)), "discontinua"))
 
 # Escala de color del visor HTML (salida/interactive.py y reporting.py).
 PALETA = [(0.00, "#2ca25f"), (0.33, "#ffe34d"), (0.67, "#fb8c00"), (1.00, "#d7191c")]
@@ -363,13 +368,13 @@ def _dibujar_mapa(ax, img, sombra, extent, vmax, titulo=None):
     col = cmap(np.clip(np.nan_to_num(img)/vmax, 0, 1)); col[..., :3] *= (0.80 + 0.20*s[..., None])
     rgba[con] = col[con]
     ax.imshow(rgba, origin="lower", extent=extent, interpolation="nearest")
-    # Isodosis de 2 y 3 Gy: líneas nítidas con halo blanco, sobre un mapa suavizado ~3 mm para que no se dentren.
+    # Isodosis de 1, 2 y 3 Gy: líneas nítidas con halo blanco, sobre un mapa suavizado ~3 mm para que no se dentren.
     from matplotlib import patheffects
     suave = ndimage.gaussian_filter(np.nan_to_num(img), 1.5)
     X = extent[0] + (np.arange(img.shape[1]) + .5)*(extent[1] - extent[0])/img.shape[1]
     Z = extent[2] + (np.arange(img.shape[0]) + .5)*(extent[3] - extent[2])/img.shape[0]
     halo = [patheffects.Stroke(linewidth=2.6, foreground="white"), patheffects.Normal()]
-    for nivel, estilo in ((UMBRAL_PIEL_GY, "solid"), (NIVELES["psd_gy"], (0, (3.5, 1.8)))):
+    for nivel, estilo, _ in ISODOSIS:
         if suave.max() >= nivel:
             cs = ax.contour(X, Z, suave, levels=[nivel], colors=TINTA, linewidths=1.1, linestyles=[estilo], zorder=4)
             cs.set(path_effects=halo)
@@ -403,7 +408,7 @@ def _barra(fig, rect, vmax, etiqueta="Dosis en piel (Gy)"):
     cb = fig.colorbar(cm.ScalarMappable(norm=colors.Normalize(0, vmax), cmap=_cmap()), cax=cax)
     cb.outline.set_linewidth(0.4); cb.ax.tick_params(labelsize=7.5, width=0.4, length=2)
     cb.ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, p: f"{v:g}".replace(".", ",")))
-    for nivel, estilo in ((UMBRAL_PIEL_GY, "-"), (NIVELES["psd_gy"], "--")):
+    for nivel, estilo, _ in ISODOSIS:
         if vmax >= nivel:
             cb.ax.axhline(nivel, color=TINTA, lw=1.0, ls=estilo)
     cb.set_label(etiqueta, fontsize=8)
@@ -444,11 +449,13 @@ def _figura_hda(ax, caso):
     ax.fill_between(u[ok], 1, area[ok], color="#d5dade", lw=0)
     ax.plot(u[ok], area[ok], color=TINTA, lw=0.9)
     ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, p: f"{v:g}".replace(".", ",")))
-    if vmax >= UMBRAL_PIEL_GY:
-        ax.axvline(UMBRAL_PIEL_GY, color=TINTA, lw=0.8, ls="-")
-        ax.text(UMBRAL_PIEL_GY, 1.15, " 2 Gy", fontsize=7.5, color=TINTA, va="bottom")
+    for nivel, estilo, _ in ISODOSIS[:2]:
+        if vmax >= nivel:
+            ax.axvline(nivel, color=TINTA, lw=0.8, ls=estilo)
+            ax.text(nivel, 1.15, f" {nivel:g} Gy", fontsize=7.5, color=TINTA, va="bottom")
     irr = caso["area_irradiada"]
-    ax.text(0.97, 0.95, f"Área irradiada: {_num(irr, 0)} cm²\nÁrea ≥ 2 Gy: {_num(caso['areas'][2.0], 0)} cm²",
+    ax.text(0.97, 0.95, f"Área irradiada: {_num(irr, 0)} cm²\nÁrea ≥ 1 Gy: {_num(caso['areas'][1.0], 0)} cm²\n"
+            f"Área ≥ 2 Gy: {_num(caso['areas'][2.0], 0)} cm²",
             transform=ax.transAxes, fontsize=7.5, color=GRIS, ha="right", va="top", linespacing=1.4)
     ax.set_xlabel("Dosis en piel, D (Gy)", fontsize=8.5)
     ax.set_ylabel("Área con dosis ≥ D (cm²)", fontsize=8.5)
@@ -791,6 +798,7 @@ def _estimacion(caso):
              ("", loc["detalle"] if loc else ""),
              ("Superficie irradiada", f"{_num(caso['area_irradiada'], 0)} cm²"),
              ("Dosis media en esa superficie", _num(sm.get("dmean_gy"), 2, "Gy")),
+             ("Piel con 1 Gy o más", f"{_num(caso['areas'][1.0], 0)} cm²"),
              ("Piel con 2 Gy o más", f"{_num(caso['areas'][2.0], 0)} cm²"),
              ("Piel con 3 Gy o más", f"{_num(caso['areas'][3.0], 0)} cm²")]
     return filas
@@ -798,11 +806,11 @@ def _estimacion(caso):
 
 def _texto_isodosis(caso):
     """Leyenda de las isodosis, solo de las que se alcanzan."""
-    if caso["psd"] >= NIVELES["psd_gy"]:
-        return " Isodosis de 2 Gy (continua) y 3 Gy (discontinua)."
-    if caso["psd"] >= UMBRAL_PIEL_GY:
-        return " Isodosis de 2 Gy (línea continua)."
-    return ""
+    partes = [f"{_num(nivel, 0)} Gy ({nombre})" for nivel, _, nombre in ISODOSIS if caso["psd"] >= nivel]
+    if not partes:
+        return ""
+    lista = partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + " y " + partes[-1]
+    return f" Isodosis de {lista}."
 
 
 def _mapa_posterior(fig, h, caso, vistas, x0, y0, alto, ancho_max):
