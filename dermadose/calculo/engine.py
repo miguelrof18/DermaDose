@@ -9,6 +9,7 @@ import time
 from collections import OrderedDict
 
 import numpy as np
+from pathlib import Path
 
 from dermadose.entrada.config import Equipment
 from dermadose.domain import InputError, IrradiationEvent
@@ -311,6 +312,30 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
     }
 
 
+_HVL_TABLES: dict = {}
+
+
+def _model_hvl(ev: IrradiationEvent, equipment: Equipment) -> float | None:
+    """First HVL (mm Al) of the event beam in the model DermaDose uses (kVp, profile Al, event Cu).
+
+    It is the HVL of the spectra behind the backscatter and table factors, not a
+    measurement; None when the profile has no HVL data set or the beam is out of it.
+    """
+    from dermadose.haz.table_attenuation import HVLTable, hvl_dataset_directory
+    sf = equipment.raw.get("surface_factors") or {}
+    try:
+        directory = hvl_dataset_directory(sf, Path("."))
+        table = _HVL_TABLES.get(str(directory))
+        if table is None:
+            table = _HVL_TABLES[str(directory)] = HVLTable(directory)
+        cu = float(ev.filtration_mm_cu or 0.)
+        with_cu = float((equipment.raw.get("_table_attenuation") or {}).get("al_with_cu_mm", 0.) or 0.)
+        al = float(sf["inherent_al_mm"]) + (with_cu if cu > 0 else 0.)
+        return float(table.at(float(ev.kvp), cu, al))
+    except Exception:
+        return None
+
+
 def _event_parameters(ev: IrradiationEvent, equipment: Equipment) -> dict:
     """RDSR inputs as the engine used them, and the isocentre on the tabletop."""
     from dermadose.geometria.placement import rdsr_readings
@@ -331,6 +356,7 @@ def _event_parameters(ev: IrradiationEvent, equipment: Equipment) -> dict:
     original = ev.original or {}
     scaled = original.get("field_scaled_to_kap")
     return {"timestamp": ev.timestamp, "mode": ev.mode, "kvp": ev.kvp, "filtration_mm_cu": ev.filtration_mm_cu,
+            "hvl_mm_al": _model_hvl(ev, equipment),
             "primary_deg": ev.primary_deg, "secondary_deg": ev.secondary_deg,
             "sid_mm": ev.sid_mm, "sod_mm": ev.sod_mm, "srp_mm": ev.srp_mm,
             "table_readings_mm": {"longitudinal": readings[0], "lateral": readings[1], "height": readings[2]}
