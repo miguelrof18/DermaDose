@@ -12,6 +12,7 @@ import sys
 from threading import RLock, Thread, Event
 from uuid import uuid4
 
+from .energia import SinSuspension
 from .rutas import extended_path
 
 ACTIVE = {"en_cola", "ejecutando"}
@@ -96,8 +97,10 @@ def publish(folder, staging):
 
 
 class Jobs:
-    def __init__(self, build_command=command, publish_results=publish):
+    def __init__(self, build_command=command, publish_results=publish, awake=None):
         self.build_command = build_command
+        # Mientras haya trabajos, Windows no suspende el equipo por inactividad.
+        self.awake = awake if awake is not None else SinSuspension()
         self.publish_results = publish_results
         self.lock = RLock()
         self.pending = deque()
@@ -145,6 +148,10 @@ class Jobs:
             self.running[job.id] = thread
             job.estado, job.inicio, job.fase = "ejecutando", now(), "Preparando entradas"
             thread.start()
+        self._keep_awake()
+
+    def _keep_awake(self):
+        self.awake.set(not self.closed and bool(self.running or any(not job.cancelled for job in self.pending)))
 
     def _run(self, job):
         from .servicios.casos import working_root
@@ -307,6 +314,7 @@ class Jobs:
                 self.pending.remove(job)
                 job.estado, job.fin, job.fase = "cancelado", now(), "Cancelado"
                 job.done.set()
+                self._keep_awake()
             elif job.process is not None and job.process.poll() is None:
                 if os.name == "nt":
                     subprocess.run(["taskkill", "/T", "/F", "/PID", str(job.process.pid)], capture_output=True,
@@ -326,6 +334,7 @@ class Jobs:
             for job in list(self.history.values()):
                 self.cancel(job.id)
             threads = list(self.running.values())
+            self.awake.set(False)
         for thread in threads:
             thread.join()
 

@@ -31,6 +31,11 @@ from . import casos
 LOG = logging.getLogger(__name__)
 MARKER = "_dermadose_sala.json"
 RETRYABLE = {"error", "interrumpido", "cancelado"}
+# Al abrir la aplicación se relanzan los cálculos interrumpidos por cerrarla (o por un apagado o
+# reinicio), salvo los que ya se interrumpieron tantas veces: podría ser el propio cálculo el que
+# cierra el programa, y entonces se dejan para «Reintentar».
+MAX_INTERRUPCIONES = 3
+RESUMED = "Relanzado al abrir DermaDose: se interrumpió al cerrarse el programa."
 # Calculados con una copia del perfil que ya no es la de su configuración (el perfil se editó después).
 OUTDATED = """FROM procedimientos p JOIN versiones v ON p.version=v.id
     WHERE p.sala=? AND p.estado='terminado' AND p.perfil_calculo IS NOT NULL AND p.perfil_calculo<>v.sha256"""
@@ -305,6 +310,10 @@ class Rooms:
                     con.execute("""UPDATE procedimientos SET estado='interrumpido',
                                 mensaje='El programa se cerró durante el cálculo. Puedes reintentarlo.'
                                 WHERE estado='calculando'""")
+                    con.execute("""UPDATE procedimientos SET estado='pendiente', mensaje=?
+                                WHERE estado='interrumpido' AND (SELECT COUNT(*) FROM intentos i
+                                      WHERE i.procedimiento=procedimientos.id AND i.estado='interrumpido') < ?""",
+                                (RESUMED, MAX_INTERRUPCIONES))
             except Exception:
                 lease.close()
                 raise
