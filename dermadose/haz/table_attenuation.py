@@ -276,13 +276,15 @@ class MeasuredHVLTable:
 
     Para cada filtro de Cu medido se interpola linealmente en kVp y, entre filtros, linealmente en
     Cu. El Al total no interviene: ya está en la medida. En kVp se prolonga linealmente (con la
-    pendiente de las dos tensiones extremas) hasta ``margin_kvp`` fuera de las tensiones medidas
-    (escopia a 55 kV con medidas desde 60 kV); más allá, y fuera de los filtros medidos, no extrapola.
+    pendiente de las dos tensiones extremas) hasta 15 kV por debajo y 10 kV por encima.
+    Un margen explícito sigue siendo simétrico. No se prolonga en Cu.
     """
     MARGIN_KVP = 10.
+    LOWER_MARGIN_KVP = 15.
 
-    def __init__(self, rows, margin_kvp: float = MARGIN_KVP):
-        self.margin_kvp = float(margin_kvp)
+    def __init__(self, rows, margin_kvp: float | None = None):
+        self.margin_kvp = self.MARGIN_KVP if margin_kvp is None else float(margin_kvp)
+        self.lower_margin_kvp = self.LOWER_MARGIN_KVP if margin_kvp is None else self.margin_kvp
         lines: dict[float, dict[float, float]] = {}
         for r in rows or []:
             try:
@@ -301,11 +303,11 @@ class MeasuredHVLTable:
 
     def _line(self, cu, kvp):
         kv, h = self.lines[cu]
-        m = self.margin_kvp
-        if not kv[0] - m - 1e-9 <= kvp <= kv[-1] + m + 1e-9:
+        if not kv[0] - self.lower_margin_kvp - 1e-9 <= kvp <= kv[-1] + self.margin_kvp + 1e-9:
             return None
         if kvp < kv[0]:
-            return float(h[0] + (kvp - kv[0])*(h[1] - h[0])/(kv[1] - kv[0]))
+            value = float(h[0] + (kvp - kv[0])*(h[1] - h[0])/(kv[1] - kv[0]))
+            return value if kvp > 0 and np.isfinite(value) and value > 0 else None
         if kvp > kv[-1]:
             return float(h[-1] + (kvp - kv[-1])*(h[-1] - h[-2])/(kv[-1] - kv[-2]))
         return float(np.interp(kvp, kv, h))
@@ -322,8 +324,8 @@ class MeasuredHVLTable:
         if exact.size:
             v = self._line(float(exact[0]), kvp)
             if v is None:
-                raise InputError(f"Sin CHR medida para {kvp:g} kV y {cu:g} mm Cu (más de {self.margin_kvp:g} kV fuera de las "
-                                 "tensiones medidas); no se extrapola.")
+                raise InputError(f"Sin CHR válida para {kvp:g} kV y {cu:g} mm Cu. Márgenes máximos: "
+                                 f"{self.lower_margin_kvp:g} kV por debajo y {self.margin_kvp:g} kV por encima.")
             return v
         lower, upper = cus[cus < cu], cus[cus > cu]
         if not lower.size or not upper.size:
@@ -337,11 +339,15 @@ class MeasuredHVLTable:
 
     def grid(self, fixed_al_mm: float = 0., al_with_cu_mm: float = 0.):
         kvp = sorted({float(k) for kv, _ in self.lines.values() for k in kv})
+        lower = kvp[0] - self.lower_margin_kvp
         kvp = sorted({kvp[0] - self.margin_kvp, *kvp, kvp[-1] + self.margin_kvp})
         ok_k = [k for k in kvp if self._safe(k, 0.)]
         ok_c = [c for c in sorted(self.lines) if all(self._safe(k, c) for k in ok_k)]
         if len(ok_k) < 2 or len(ok_c) < 2 or ok_c[0] != 0.:
             raise InputError("Las CHR medidas no forman una rejilla (sin Cu y con Cu, a dos tensiones al menos).")
+        # Conservar el nodo anterior y todas las columnas de Cu ya disponibles.
+        if lower < ok_k[0] and all(self._safe(lower, c) for c in ok_c):
+            ok_k.insert(0, lower)
         return np.array(ok_k), np.array(ok_c), np.array([[self.at(k, c) for c in ok_c] for k in ok_k])
 
     def _safe(self, kvp, cu) -> bool:
