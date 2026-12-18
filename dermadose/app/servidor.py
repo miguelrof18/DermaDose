@@ -19,7 +19,7 @@ from .trabajos import ACTIVE, JobConflict, Jobs
 
 ASSETS = {"/geometria-referencia.png": ("geometria-referencia.png", "image/png"),
           "/salas.js": ("salas.js", "text/javascript"), "/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"),
-          "/app.js": ("app.js", "text/javascript"), "/casos.js": ("casos.js", "text/javascript"),
+          "/app.js": ("app.js", "text/javascript"),
           "/resultados.js": ("resultados.js", "text/javascript"), "/perfiles.js": ("perfiles.js", "text/javascript")}
 LOG = logging.getLogger(__name__)
 
