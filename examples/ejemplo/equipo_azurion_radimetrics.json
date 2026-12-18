@@ -63,7 +63,7 @@
     "_nota": "El maniquí se coloca con la parte superior de los hombros a shoulders_from_head_edge_mm del borde de cabecera del tablero, centrado y apoyado en la colchoneta por el punto más posterior de la espalda. Con los pies primero, los pies en el borde. Para desplazarlo, «Mover paciente»."
   },
   "dosimetry": {
-    "surface_factors": "spectral",
+    "surface_factors": "benmakhlouf_chr",
     "scatter_kernel": false,
     "_notas": "Radimetrics no reparte la retrodispersión hacia los bordes: scatter_kernel debe seguir en false para la comparación."
   }
