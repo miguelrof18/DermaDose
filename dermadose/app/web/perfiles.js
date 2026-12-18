@@ -490,7 +490,7 @@ function renderTableCalibration(block) {
     text.textContent = [
       "Arco a 0\u00b0/0\u00b0. Coloca el cero en el borde de cabecera y aumenta hacia los pies.",
       "Arco a 0\u00b0/0\u00b0. Coloca el cero en el borde derecho del paciente en dec\u00fabito supino y mide hacia su izquierda.",
-      "Proyecci\u00f3n lateral a 90\u00b0, secundario a 0\u00b0. Mide en vertical desde la cara superior del tablero, sin colchoneta, hacia arriba."
+      "Proyecci\u00f3n lateral a 90\u00b0, secundario a 0\u00b0. Mide en vertical desde la cara superior del tablero, sin colchoneta, hacia arriba. Si el isocentro queda por debajo de esa cara, escribe la distancia en negativo (p. ej., \u2212155)."
     ][i];
     card.append(h, guide, text);
     const ruler = profileInput(card, "Regla (mm) \u00b7 " + title, initial?.[i], {numeric:true});
@@ -557,7 +557,8 @@ function renderTableCalibration(block) {
       if (!order) throw new Error("Revisa los sentidos de la mesa.");
       const [length,w] = get("size_mm");
       const [head,right,up] = cards.map(c => profileNumber(c.ruler.value));
-      if (!(length > 0 && w > 0 && head >= 0 && head <= length && right >= 0 && right <= w && up >= 0))
+      // La altura puede ser negativa: isocentro por debajo de la cara superior del tablero.
+      if (!(length > 0 && w > 0 && head >= 0 && head <= length && right >= 0 && right <= w && Number.isFinite(up)))
         throw new Error("Comprueba las medidas de la regla y las dimensiones del tablero en mm.");
       const raw = [];
       cards.forEach((c,i) => { raw[order[i]] = profileNumber(c.image.value); });
