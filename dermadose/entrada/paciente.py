@@ -12,7 +12,9 @@ import math
 from pathlib import Path
 
 SEXOS = {"m": "M", "male": "M", "varon": "M", "varón": "M", "hombre": "M", "masculino": "M", "h": "M",
-         "f": "F", "female": "F", "mujer": "F", "femenino": "F"}
+         "f": "F", "female": "F", "mujer": "F", "femenino": "F",
+         # Código numérico (ISO/IEC 5218, el de muchos sistemas de historia clínica): 1 hombre, 2 mujer.
+         "1": "M", "2": "F"}
 # Códigos de TID 10030 (y sus equivalentes antiguos) para cada magnitud.
 EDAD = {("DCM", "121033")}
 SEXO = {("DCM", "121032")}
@@ -24,10 +26,14 @@ UNIDADES_TALLA = {"cm": 1., "m": 100., "mm": .1, "[in_i]": 2.54}
 
 
 def sexo(valor) -> str | None:
-    """'M', 'F' o None a partir de un texto libre o un código DICOM."""
+    """'M', 'F' o None a partir de un texto libre, un código DICOM o el código numérico 1 (hombre) / 2 (mujer)."""
     if valor in (None, ""):
         return None
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)                       # 1.0 / 2.0 de una hoja de cálculo
     texto = str(valor).strip().lower()
+    if texto in ("1.0", "2.0"):
+        texto = texto[0]
     return SEXOS.get(texto) or (SEXOS.get(texto[:1]) if len(texto) == 1 else None)
 
 

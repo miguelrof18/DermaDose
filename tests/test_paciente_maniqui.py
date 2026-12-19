@@ -9,6 +9,10 @@ from dermadose.geometria import maniquies
 
 def test_conversiones():
     assert sexo("Mujer") == "F" and sexo("M") == "M" and sexo("varón") == "M" and sexo("") is None
+    # Código numérico: 1 hombre, 2 mujer (texto, número o número con decimales de una hoja de cálculo).
+    assert sexo("1") == "M" and sexo("2") == "F" and sexo(1) == "M" and sexo(2.0) == "F" and sexo(" 2 ") == "F"
+    assert sexo("0") is None and sexo("9") is None and sexo(3) is None
+    assert datos_paciente(None, {"sexo": "2"})["sexo"] == "F"
     assert edad_anios("045Y") == 45 and edad_anios("6M") == 0.5 and edad_anios(63) == 63.0
     assert edad_anios("62 años") == 62
 
