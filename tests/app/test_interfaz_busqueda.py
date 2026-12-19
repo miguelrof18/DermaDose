@@ -28,15 +28,15 @@ def test_search_ui(app, tmp_path):
         page.set_default_timeout(6000)
         urls = []
         page.on("request", lambda request: urls.append(request.url))
-        for view, selector, target in [("casos", "#case-search", "#case-rows"), ("salas/" + room, "#room-search", "#rooms-content table")]:
-            page.goto(f"http://127.0.0.1:{app.server_port}/#/" + view)
-            field = page.locator(selector)
-            for name, query in [("uno", "012-uno"), ("dos", clave_paciente("012-dos"))]:
-                field.fill(query)
-                pw.expect(page.locator(target).last).to_contain_text(name)
-                pw.expect(page.locator(target).last).not_to_contain_text("dos" if name == "uno" else "uno")
-            field.fill("")
-            pw.expect(page.locator(target).last).to_contain_text("uno")
-            pw.expect(page.locator(target).last).to_contain_text("dos")
+        page.goto(f"http://127.0.0.1:{app.server_port}/#/salas/{room}")
+        field = page.locator("#room-search")
+        target = page.locator("#rooms-content table").last
+        for name, query in [("uno", "012-uno"), ("dos", clave_paciente("012-dos"))]:
+            field.fill(query)
+            pw.expect(target).to_contain_text(name)
+            pw.expect(target).not_to_contain_text("dos" if name == "uno" else "uno")
+        field.fill("")
+        pw.expect(target).to_contain_text("uno")
+        pw.expect(target).to_contain_text("dos")
         assert not any("012-uno" in u or clave_paciente("012-dos") in u for u in urls)
         browser.close()

@@ -302,7 +302,7 @@ async function loadResults() {
     }
     byId("results-message").textContent = !data.hay_base ? "Todavía no hay casos calculados en esta carpeta."
       : data.total ? "" : "No hay resultados que coincidan con los filtros.";
-    byId("results-goto-cases").hidden = data.hay_base;
+    byId("results-goto-rooms").hidden = data.hay_base;
     syncChoices("sala", data.opciones.sala);
     resultMetrics(byId("results-summary"), [
       ["Casos", data.total], ["Con seguimiento", data.resumen.seguimiento],
