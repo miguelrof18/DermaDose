@@ -24,7 +24,7 @@ def test_measured_hvl_interpolates_in_kvp_and_cu_without_extrapolating():
     assert t.at(80, .4) == pytest.approx(7.34)
     assert t.at(90, .4) == pytest.approx((7.34 + 8.6)/2)
     assert t.at(80, .25) == pytest.approx((5.39 + 7.34)/2)
-    # Hasta 15 kV por debajo de las tensiones medidas se prolonga con la pendiente extrema.
+    # Hasta 20 kV por debajo de las tensiones medidas se prolonga con la pendiente extrema.
     assert t.at(55, 0) == pytest.approx(2.83 - 5*(3.76 - 2.83)/20)
     assert t.extrapolated(55) and not t.extrapolated(80)
     with pytest.raises(InputError):
@@ -32,7 +32,7 @@ def test_measured_hvl_interpolates_in_kvp_and_cu_without_extrapolating():
     with pytest.raises(InputError):
         t.at(80, .9)
     kvp, cu, h = t.grid()
-    assert list(cu) == [0., .1, .4] and list(kvp) == [45, 50, 60, 80, 100, 120, 130] and h.shape == (7, 3)
+    assert list(cu) == [0., .1, .4] and list(kvp) == [40, 45, 50, 60, 80, 100, 120, 130] and h.shape == (8, 3)
 
 
 def test_works_for_copper_beams_that_table_3_lacks_by_filtration():
@@ -68,16 +68,18 @@ def test_low_kvp_fluoroscopy(model):
                                     "hvl_measured": rows})
     options = {"thickness_mm": 6.} if model is table_total_factor else {}
     new = model(provider.hvl, 4.27, **options)
-    old = model(MeasuredHVLTable(rows, margin_kvp=10), 4.27, **options)
+    previous = MeasuredHVLTable(rows)
+    previous.lower_margin_kvp = 15.
+    old = model(previous, 4.27, **options)
     assert new["grid"][1:] == old["grid"]
     factor = Factor.from_dict("table_total", new)
-    for k in (45, 47, 48, 49, 50):
+    for k in (40, 44, 45, 47, 48, 49, 50):
         for cu in (0., .1, .25, .4, .9):
             pair = provider.evaluate_event(_evento(k, cu), 100.)
             assert pair.audit["hvl_extrapolated_in_kvp"]
             t = factor.evaluate(kvp=k, filtration_mm_cu=cu, table_angle_deg=20., field_area_cm2=100.)
             assert 0 < float(t) <= 1
-    for k in (44.99, 130.01):
+    for k in (39.99, 130.01):
         with pytest.raises(InputError):
             provider.hvl.at(k, .4)
         with pytest.raises(InputError):
@@ -94,3 +96,15 @@ def test_invalid_extension_keeps_existing_copper_columns():
     assert table.at(50, .9) == pytest.approx(.5)
     kvp, cu, _ = table.grid()
     assert kvp[0] == 50 and .9 in cu
+
+
+def test_preserve_45_when_40_would_give_nonpositive_hvl():
+    table = MeasuredHVLTable(CHR + [
+        {"kvp": 60, "cu_mm": .9, "hvl_mm_al": 3.},
+        {"kvp": 80, "cu_mm": .9, "hvl_mm_al": 6.5},
+        {"kvp": 120, "cu_mm": .9, "hvl_mm_al": 11.}])
+    assert table.grid()[0][0] == 45
+    with pytest.raises(InputError):
+        table.at(40, .9)
+    limited = MeasuredHVLTable(CHR, margin_kvp=10)
+    assert limited.grid()[0][0] == 50
