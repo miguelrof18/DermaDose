@@ -276,11 +276,11 @@ class MeasuredHVLTable:
 
     Para cada filtro de Cu medido se interpola linealmente en kVp y, entre filtros, linealmente en
     Cu. El Al total no interviene: ya está en la medida. En kVp se prolonga linealmente (con la
-    pendiente de las dos tensiones extremas) hasta 15 kV por debajo y 10 kV por encima.
+    pendiente de las dos tensiones extremas) hasta 20 kV por debajo y 10 kV por encima.
     Un margen explícito sigue siendo simétrico. No se prolonga en Cu.
     """
     MARGIN_KVP = 10.
-    LOWER_MARGIN_KVP = 15.
+    LOWER_MARGIN_KVP = 20.
 
     def __init__(self, rows, margin_kvp: float | None = None):
         self.margin_kvp = self.MARGIN_KVP if margin_kvp is None else float(margin_kvp)
@@ -339,15 +339,17 @@ class MeasuredHVLTable:
 
     def grid(self, fixed_al_mm: float = 0., al_with_cu_mm: float = 0.):
         kvp = sorted({float(k) for kv, _ in self.lines.values() for k in kv})
-        lower = kvp[0] - self.lower_margin_kvp
+        minimum = kvp[0]
         kvp = sorted({kvp[0] - self.margin_kvp, *kvp, kvp[-1] + self.margin_kvp})
         ok_k = [k for k in kvp if self._safe(k, 0.)]
         ok_c = [c for c in sorted(self.lines) if all(self._safe(k, c) for k in ok_k)]
         if len(ok_k) < 2 or len(ok_c) < 2 or ok_c[0] != 0.:
             raise InputError("Las CHR medidas no forman una rejilla (sin Cu y con Cu, a dos tensiones al menos).")
-        # Conservar el nodo anterior y todas las columnas de Cu ya disponibles.
-        if lower < ok_k[0] and all(self._safe(lower, c) for c in ok_c):
-            ok_k.insert(0, lower)
+        # Conservar los nodos a −10 y −15 kV y todas las columnas de Cu anteriores.
+        for margin in (15., self.lower_margin_kvp):
+            lower = minimum - margin
+            if lower < ok_k[0] and all(self._safe(lower, c) for c in ok_c):
+                ok_k.insert(0, lower)
         return np.array(ok_k), np.array(ok_c), np.array([[self.at(k, c) for c in ok_c] for k in ok_k])
 
     def _safe(self, kvp, cu) -> bool:
