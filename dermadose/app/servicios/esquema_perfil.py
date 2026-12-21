@@ -13,7 +13,6 @@ def field(path, label, kind="number", unit="", optional=False, source=False, **k
 
 FIELDS = [
     field("device.name", "Nombre de la sala", "text"),
-    field("device.institution", "Centro y servicio", "text", optional=True),
     field("device.manufacturer", "Fabricante", "text"), field("device.model", "Modelo", "text"),
     field("device.notes", "Notas del equipo", "text", optional=True),
     field("geometry.reference_point_from_isocenter_mm", "Punto de referencia desde el isocentro", unit="mm", source=True),

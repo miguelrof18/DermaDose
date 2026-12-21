@@ -111,3 +111,15 @@ def test_boton_del_visor_lleva_el_informe(tmp_path):
 ])
 def test_procedimiento_con_nrd(texto, clave):
     assert ip._tipo_nrd(texto) == clave
+
+
+def test_hora_de_fin_y_logos():
+    """La identificación lleva la hora de fin (último evento más su duración) y los logos se instalan con el paquete."""
+    from datetime import datetime
+    caso = {"rdsr": {}, "equipo": {}, "eventos": [
+        {"t": datetime(2020, 1, 1, 10, 0), "duracion_s": 60},
+        {"t": datetime(2020, 1, 1, 10, 30), "duracion_s": 150}]}
+    campos = dict((k, v) for fila in ip._identificacion(caso, {}) for k, v, _ in fila)
+    assert campos["Hora de inicio"] == "10:00" and campos["Hora de fin"] == "10:32"
+    assert abs(sum(f for _, _, f in ip._identificacion(caso, {})[0]) - 1) < 1e-9
+    assert (ip.LOGOS/"scs.png").is_file() and (ip.LOGOS/"valdecilla.png").is_file()

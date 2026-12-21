@@ -2,6 +2,13 @@
 
 ## Sin publicar
 
+### Informe dosimétrico
+
+- Cabecera con los logos del Servicio Cántabro de Salud y del Hospital Universitario Marqués de Valdecilla y el «Servicio de Radiofísica y Protección Radiológica», sobre una línea azul. El informe lo emite siempre el servicio de física: desaparece el campo «Centro y servicio» del perfil de la sala y la opción `--centro`.
+- Pie de página: «Informe dosimétrico del procedimiento intervencionista», el identificador del informe, la fecha de emisión y «Página x de y».
+- La identificación del procedimiento incluye la hora de fin (último evento más su duración).
+- La valoración ya no muestra avisos sobre datos del RDSR completados u omitidos (p. ej., SID nula); pasan a una nota técnica al final de la hoja II.
+
 - Perfiles, calibración de la mesa: la altura del isocentro medida con la regla puede ser negativa (isocentro por debajo de la cara superior del tablero, como en Hemodinámica 1: −155 mm). Antes «Aplicar calibración» la rechazaba con «Comprueba las medidas de la regla…», aunque el perfil guardado ya tuviera ese valor.
 - Salas: la cola calcula varios procedimientos a la vez. «Procedimientos a la vez» (1–8, por defecto 1) en la página de salas; se guarda en la preferencia `paralelo` y se aplica sin reiniciar. Cada cálculo ocupa unos 0,7 GB de memoria. La base `dermadose.sqlite` espera hasta 60 s a que otro cálculo termine de registrarse en vez de fallar.
 - Factores de retrodispersión y agua/aire: nueva opción `dosimetry.surface_factors = "benmakhlouf_chr"` («Benmakhlouf por CHR medida y tamaño de campo» en Perfiles). Busca la tabla 3 de Benmakhlouf et al. (2011) por la CHR de cada evento, interpolada entre las CHR medidas del perfil, y el lado del campo, en vez de por kV, Al y Cu, así que sirve aunque el filtrado del tubo no coincida con ningún haz tabulado (con `benmakhlouf_2011`, el Azurion de Hemodinámica 1 fallaba con cualquier filtro de Cu: «No hay una rejilla de CHR con 4,27 mm de Al fijo»). La mesa y la colchoneta usan las mismas CHR medidas. No necesita SpekPy. En los 6 RDSR de Hemodinámica 1, la PSD queda un 0,0–2,0 % por debajo de la del modelo espectral. La CHR medida se prolonga en línea recta hasta 10 kV fuera de las tensiones medidas (escopia a 55 kV), anotado en la auditoría. Los perfiles distribuidos siguen con `spectral`.

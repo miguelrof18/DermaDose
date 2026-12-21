@@ -1,6 +1,6 @@
 """Generar el informe dosimétrico en PDF de un caso ya calculado.
 
-    python -m dermadose.informe CARPETA_DEL_CASO/resultados [--rdsr RDSR.dcm] [--centro "Hospital ..."]
+    python -m dermadose.informe CARPETA_DEL_CASO/resultados [--rdsr RDSR.dcm]
 
 El cálculo de un caso (python -m dermadose.caso) ya lo genera al terminar.
 """

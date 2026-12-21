@@ -21,7 +21,7 @@ import json
 import math
 import textwrap
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -58,6 +58,11 @@ REGIONES = {"chest": "Tórax", "heart": "Corazón", "abdomen": "Abdomen", "pelvi
 INTENCIONES = {"combined diagnostic and therapeutic procedure": "Diagnóstico y terapéutico",
                "diagnostic intent": "Diagnóstico", "therapeutic intent": "Terapéutico"}
 NO_CONSTA = "no consta"
+# Cabecera y pie fijos: el informe lo emite el servicio de física, no la sala.
+SERVICIO = "Servicio de Radiofísica y Protección Radiológica"
+PIE = "Informe dosimétrico del procedimiento intervencionista"
+AZUL = "#1f4e79"
+LOGOS = Path(__file__).resolve().parents[1]/"data"/"logos"
 
 
 # ----------------------------------------------------------------- datos
@@ -609,19 +614,30 @@ def _fecha_corta(iso):
         return str(iso)
 
 
-def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
-    n_paginas = caso.get("n_paginas", n_paginas)
-    centro = centro or "Servicio de Radiofísica Hospitalaria y Protección Radiológica"
-    h.texto(MARGEN, centro, size=10, peso="bold", alto=0.19)
-    xr, w = A4[0] - MARGEN - 2.05, 2.05
-    for i, (k, v) in enumerate((("Fecha de emisión", f"{date.today():%d/%m/%Y}"), ("Hoja", f"{pagina} de {n_paginas}"))):
-        yy = MARGEN - 0.04 + i*0.19
-        h.rect(xr, yy, w, 0.19, borde="#b5b5b5", grosor=0.45)
-        h.texto(xr + 0.06, k, size=7.5, color=GRIS, y=yy + 0.095, va="center")
-        h.texto(xr + w - 0.06, v, size=8.5, ha="right", y=yy + 0.095, va="center")
-    h.y = MARGEN + 0.68
-    h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y, 1.2, TINTA))
-    h.y += 0.14
+def _logo(fig, nombre, x, y, alto, ha="left"):
+    """Logo de data/logos con su borde superior en y (pulgadas desde arriba); devuelve su ancho."""
+    ruta = LOGOS/nombre
+    if not ruta.is_file():
+        return 0.0
+    import matplotlib.image as mpimg
+    img = mpimg.imread(ruta)
+    ancho = alto*img.shape[1]/img.shape[0]
+    x0 = x - ancho if ha == "right" else x
+    ax = fig.add_axes([x0/A4[0], 1 - (y + alto)/A4[1], ancho/A4[0], alto/A4[1]])
+    ax.imshow(img, interpolation="lanczos")
+    ax.set_axis_off()
+    return ancho
+
+
+def _cabecera(h, caso, subtitulo, pagina, informe_id, centro=None, n_paginas=3):
+    """Logos del SCS y de Valdecilla, el servicio de física y el título. ``centro`` ya no se usa."""
+    arriba = MARGEN - 0.38
+    _logo(h.fig, "scs.png", MARGEN, arriba, 0.62)
+    _logo(h.fig, "valdecilla.png", A4[0] - MARGEN, arriba + 0.02, 0.36, ha="right")
+    h.texto(A4[0] - MARGEN, SERVICIO, size=8.5, color=GRIS, ha="right", y=arriba + 0.48)
+    h.y = arriba + 0.74
+    h.fig.add_artist(_linea(h.fig, MARGEN, A4[0] - MARGEN, h.y, 1.4, AZUL))
+    h.y += 0.16
     if pagina == 1:
         h.texto(A4[0]/2, "INFORME DOSIMÉTRICO DE PROCEDIMIENTO INTERVENCIONISTA", size=12.5, peso="bold",
                 ha="center", alto=0.24)
@@ -633,7 +649,9 @@ def _cabecera(h, caso, subtitulo, pagina, informe_id, centro, n_paginas=3):
 def _pie(fig, caso, pagina, n_paginas=3):
     n_paginas = caso.get("n_paginas", n_paginas)
     fig.add_artist(_linea(fig, MARGEN, A4[0] - MARGEN, A4[1] - 0.62, 0.4, GRIS_CLARO))
-    fig.text(1 - MARGEN/A4[0], 0.44/A4[1], f"Hoja {pagina} de {n_paginas}", fontsize=7, color=GRIS, ha="right",
+    texto = " · ".join(t for t in (PIE, caso.get("informe_id"), f"emitido el {date.today():%d/%m/%Y}") if t)
+    fig.text(MARGEN/A4[0], 0.44/A4[1], texto, fontsize=7, color=GRIS, ha="left", va="bottom")
+    fig.text(1 - MARGEN/A4[0], 0.44/A4[1], f"Página {pagina} de {n_paginas}", fontsize=7, color=GRIS, ha="right",
              va="bottom")
 
 
@@ -719,6 +737,8 @@ def _identificacion(caso, datos):
     tiempos = sorted(e["t"] for e in ev if e["t"])
     fecha = f"{tiempos[0]:%d/%m/%Y}" if tiempos else NO_CONSTA
     horas = f"{tiempos[0]:%H:%M}" if tiempos else NO_CONSTA
+    fines = [e["t"] + timedelta(seconds=e["duracion_s"] or 0) for e in ev if e["t"]]
+    hora_fin = f"{max(fines):%H:%M}" if fines else NO_CONSTA
     from dermadose.entrada.paciente import sexo as _sexo
     bruto = datos.get("sexo") or r.get("sexo")
     sexo = {"M": "Varón", "F": "Mujer"}.get(_sexo(bruto), bruto)
@@ -737,9 +757,9 @@ def _identificacion(caso, datos):
     perfil = (caso["equipo"].get("_profile") or {}).get("device") or {}
     medico = datos.get("medico") or ", ".join(r.get("medicos", [])) or r.get("medico_cabecera")
     peso = _numero_es(datos.get("peso") or r.get("peso"))
-    return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.28), ("Sexo", _texto(sexo), 0.12),
-             ("Edad", _texto(edad), 0.13), ("Peso", _texto(peso and f"{peso} kg"), 0.13), ("Fecha", fecha, 0.15),
-             ("Hora de inicio", horas, 0.19)],
+    return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.25), ("Sexo", _texto(sexo), 0.1),
+             ("Edad", _texto(edad), 0.11), ("Peso", _texto(peso and f"{peso} kg"), 0.11), ("Fecha", fecha, 0.13),
+             ("Hora de inicio", horas, 0.15), ("Hora de fin", hora_fin, 0.15)],
             [("Tipo de procedimiento", _texto(procedimiento), 0.66), ("Región anatómica", _texto(regiones), 0.34)],
             [("Profesional responsable", _texto(medico), 1.0)]]
 
@@ -893,9 +913,6 @@ def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
     h.texto(MARGEN + 0.12, "VALORACIÓN", size=7.5, peso="bold", color=GRIS, alto=0.16)
     h.parrafo(frase, size=9.5, peso="bold", x=MARGEN + 0.12, ancho=ANCHO - 0.24)
     h.parrafo(accion, size=9.5, x=MARGEN + 0.12, ancho=ANCHO - 0.24)
-    omitidos = " ".join(t for t in (_texto_omitidos(caso), _texto_completados(caso)) if t)
-    if omitidos:
-        h.parrafo(omitidos, size=7.5, color=GRIS, x=MARGEN + 0.12, ancho=ANCHO - 0.24, interlinea=1.3)
     if caso["psd"] >= UMBRAL_PIEL_GY:
         h.texto(MARGEN + 0.12, f"Recomendaciones según {REFERENCIA_VALORACION}.", size=7.5, color=GRIS,
                 estilo="italic")
@@ -1004,6 +1021,11 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
              ["Dosis en el 2 % más expuesto (D2 %)", _num(sm.get("d2_percent_gy"), 2, "Gy"),
               "Piel con 3 Gy o más", f"{_num(ar[3.0], 0)} cm²"]],
             cols, negritas={(1, 3)} if ar[2.0] > 0 else None)
+    # Datos del RDSR que faltaban o se omitieron: nota técnica, fuera de la valoración.
+    notas = " ".join(t for t in (_texto_omitidos(caso), _texto_completados(caso)) if t)
+    if notas:
+        h.y += 0.1
+        h.parrafo("Nota sobre los datos del RDSR. " + notas, size=7.5, color=GRIS, interlinea=1.3)
     _pie(fig, caso, 2)
     pdf.savefig(fig); plt.close(fig)
 
@@ -1231,13 +1253,11 @@ def leer_datos_informe(resultados) -> dict:
 def _escribir(caso, resultados, salida, centro, datos):
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
-    if centro is None:
-        dispositivo = (caso["equipo"].get("_profile") or {}).get("device") or {}
-        centro = _valor(dispositivo.get("institution")) or caso["rdsr"].get("institucion") or None
     vistas = _vistas(caso)
     fecha = min((e["t"] for e in caso["eventos"] if e["t"]), default=None)
     sello = (caso["audit"].get("rdsr_sha256") or "000000")[:6].upper()
     informe_id = f"DD-{fecha:%Y%m%d}-{sello}" if fecha else f"DD-{sello}"
+    caso["informe_id"] = informe_id
     salida = Path(salida) if salida else Path(resultados)/"informe_dosimetrico.pdf"
     estilo = {"font.family": "serif", "font.serif": FUENTES, "mathtext.fontset": "stix", "pdf.fonttype": 42,
               "axes.unicode_minus": False}
@@ -1279,13 +1299,12 @@ def main(argv=None) -> int:
     p.add_argument("resultados", type=Path, help="Carpeta de resultados del caso")
     p.add_argument("--rdsr", type=Path, help="RDSR del caso (por defecto, el de seleccion_entrada.json)")
     p.add_argument("--salida", type=Path)
-    p.add_argument("--centro", help="Primera línea de la cabecera (centro y servicio)")
     p.add_argument("--procedimiento", help="Tipo de procedimiento, si el RDSR no lo trae")
     p.add_argument("--medico", help="Profesional responsable, si el RDSR no lo trae")
     p.add_argument("--paciente", help="Identificación del paciente (p. ej., NHC)")
     a = p.parse_args(argv)
     datos = {k: v for k, v in (("procedimiento", a.procedimiento), ("medico", a.medico),
                                ("paciente", a.paciente)) if v}
-    ruta = generar_informe(a.resultados, rdsr=a.rdsr, salida=a.salida, centro=a.centro, datos=datos)
+    ruta = generar_informe(a.resultados, rdsr=a.rdsr, salida=a.salida, datos=datos)
     print(f"Informe: {ruta}")
     return 0
