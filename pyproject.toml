@@ -23,7 +23,7 @@ include = ["dermadose*"]
 
 [tool.setuptools.package-data]
 "dermadose.app" = ["web/*"]
-dermadose = ["data/*.json", "data/*.stl", "data/*.txt", "data/visor_3d_template.html", "data/visor_edicion.html", "data/benmakhlouf_2011/*", "data/derived_*/*"]
+dermadose = ["data/*.json", "data/*.stl", "data/*.txt", "data/visor_3d_template.html", "data/visor_edicion.html", "data/logos/*.png", "data/benmakhlouf_2011/*", "data/derived_*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
