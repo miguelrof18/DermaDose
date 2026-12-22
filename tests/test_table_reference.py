@@ -1,7 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
-import json
 import numpy as np
 
 from dermadose.entrada.config import Equipment

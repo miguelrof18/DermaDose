@@ -8,7 +8,7 @@ Cuando la colocación del paciente es supuesta (maniquí ICRP, distancias de cab
 .\.venv\Scripts\python.exe -m dermadose.caso "C:\casos\paciente01" --visor-interactivo
 ```
 
-o con doble clic en `EJECUTAR_EJEMPLO.bat`, que ya abre este visor (pregunta la carpeta del caso, el perfil y la superficie).
+o con doble clic en `EJECUTAR_EJEMPLO.bat`, que pregunta la carpeta del caso y abre este visor. En la aplicación está en **Resultados → Mapa 3D → Mover paciente**.
 
 DermaDose calcula el caso como siempre (resultados, informe y registro en la base SQLite) y abre el visor en el navegador desde un servidor local: solo es accesible desde ese ordenador (`127.0.0.1`) y no necesita instalar nada más. La ventana de la consola debe quedar abierta mientras se usa el visor; se cierra con Ctrl+C. `--puerto` fija el puerto si hace falta.
 
@@ -31,7 +31,7 @@ Al pulsar **Recalcular**, el programa repite el cálculo completo con el pacient
 
 ## Qué se guarda
 
-Mover al paciente no cambia el perfil del equipo ni el caso: el desplazamiento solo vale para el cálculo de esa posición de prueba. El caso sigue colocado como dice el perfil (centrado en el tablero y con el vértice de la cabeza en el borde de cabecera), y el visor se abre siempre en esa posición original. Si el caso se vuelve a calcular, las posiciones de prueba anteriores salen de la lista.
+Mover al paciente no cambia el perfil del equipo ni el caso: el desplazamiento solo vale para el cálculo de esa posición de prueba. El caso sigue colocado como dice el perfil (centrado en el tablero y con los hombros a la distancia del borde de cabecera que indica el perfil), y el visor se abre siempre en esa posición original. Si el caso se vuelve a calcular, las posiciones de prueba anteriores salen de la lista.
 
 Cada posición es una variante del caso en `resultados/posiciones/pos_NN_latX_lonY_giroZ/`, con su visor, su mapa numérico, sus eventos y su auditoría completa (el informe PDF, si se pide desde el visor): el desplazamiento queda en `auditoria/seleccion_entrada.json` (`placement.manual_offset`) y en `configuracion_efectiva.json` (`patient.ct_registration.manual_offset`), y el estado de la colocación pasa a `manual_offset_…`. `resultados/posiciones/historial.json` resume las posiciones. Las variantes no se registran en la base SQLite: la base conserva solo el cálculo original del caso.
 

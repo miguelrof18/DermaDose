@@ -49,8 +49,6 @@ A4 = (8.27, 11.69)
 MARGEN = 0.75                 # pulgadas
 ANCHO = A4[0] - 2*MARGEN
 
-MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
-         "octubre", "noviembre", "diciembre")
 REGIONES = {"chest": "Tórax", "heart": "Corazón", "abdomen": "Abdomen", "pelvis": "Pelvis",
             "head": "Cabeza", "neck": "Cuello", "brain": "Cráneo", "liver": "Hígado",
             "extremity": "Extremidad", "lower limb": "Miembro inferior", "upper limb": "Miembro superior",
@@ -75,10 +73,6 @@ def _num(x, nd=2, unidad=""):
 
 def _entero(n):
     return f"{int(n):,}".replace(",", " ")
-
-
-def _fecha_larga(d):
-    return f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 
 
 def _valor(campo):
@@ -362,7 +356,6 @@ def _vista(caso: dict, direccion, px=2.0):
 
 def _dibujar_mapa(ax, img, sombra, extent, vmax, titulo=None):
     """Dosis con la escala del visor; la piel sin dosis queda en gris sombreado."""
-    import matplotlib.pyplot as plt
     from scipy import ndimage
     cmap = _cmap()
     rgba = np.zeros(img.shape + (4,))
@@ -601,12 +594,6 @@ def _linea(fig, x0, x1, y, grosor, color, estilo="-"):
     return Line2D([x0/A4[0], x1/A4[0]], [yy, yy], transform=fig.transFigure, lw=grosor, color=color, ls=estilo)
 
 
-def _linea_v(fig, x, y0, y1, grosor, color):
-    from matplotlib.lines import Line2D
-    return Line2D([x/A4[0], x/A4[0]], [1 - y0/A4[1], 1 - y1/A4[1]], transform=fig.transFigure, lw=grosor,
-                  color=color, solid_capstyle="butt")
-
-
 def _fecha_corta(iso):
     try:
         return date.fromisoformat(str(iso)[:10]).strftime("%d/%m/%Y")
@@ -629,8 +616,8 @@ def _logo(fig, nombre, x, y, alto, ha="left"):
     return ancho
 
 
-def _cabecera(h, caso, subtitulo, pagina, informe_id, centro=None, n_paginas=3):
-    """Logos del SCS y de Valdecilla, el servicio de física y el título. ``centro`` ya no se usa."""
+def _cabecera(h, caso, subtitulo, pagina, informe_id, n_paginas=3):
+    """Logos del SCS y de Valdecilla, el servicio de física y el título."""
     arriba = MARGEN - 0.38
     _logo(h.fig, "scs.png", MARGEN, arriba, 0.62)
     _logo(h.fig, "valdecilla.png", A4[0] - MARGEN, arriba + 0.02, 0.36, ha="right")
@@ -754,7 +741,6 @@ def _identificacion(caso, datos):
     if not procedimiento:
         partes = [intencion and f"{intencion}", r.get("protocolos") and "protocolo " + r["protocolos"][0]]
         procedimiento = "; ".join(p for p in partes if p) or None
-    perfil = (caso["equipo"].get("_profile") or {}).get("device") or {}
     medico = datos.get("medico") or ", ".join(r.get("medicos", [])) or r.get("medico_cabecera")
     peso = _numero_es(datos.get("peso") or r.get("peso"))
     return [[("Identificación del paciente", _texto(datos.get("paciente") or r.get("paciente")), 0.25), ("Sexo", _texto(sexo), 0.1),
@@ -864,11 +850,11 @@ def _mapa_posterior(fig, h, caso, vistas, x0, y0, alto, ancho_max):
     return alto
 
 
-def _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos):
+def _hoja_resumen(pdf, caso, vistas, informe_id, datos):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "I. Resumen del procedimiento", 1, informe_id, centro)
+    _cabecera(h, caso, "I. Resumen del procedimiento", 1, informe_id)
     h.seccion("1. Identificación del procedimiento")
     h.campos(_identificacion(caso, datos))
     h.seccion("2. Información del equipo")
@@ -967,11 +953,11 @@ def _tabla_efectos(h, psd):
 
 
 
-def _hoja_informe(pdf, caso, vistas, informe_id, centro):
+def _hoja_informe(pdf, caso, vistas, informe_id):
     import matplotlib.pyplot as plt
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "II. Informe dosimétrico", 2, informe_id, centro)
+    _cabecera(h, caso, "II. Informe dosimétrico", 2, informe_id)
     vmax = caso["psd"] if caso["psd"] > 0 else 1.0
     # 1. Distribución espacial
     h.seccion("1. Distribución espacial de la dosis en la piel")
@@ -1075,7 +1061,6 @@ def _tipo_nrd(texto: str | None) -> str | None:
 
 def _tabla_nrd(h, caso, clave):
     nrd = NRD_ESPANA[clave]
-    r = caso["rdsr"]
     filas = [("Producto kerma-área (PKA)", caso["kap"], nrd["kap_gy_cm2"], 1, "Gy·cm²"),
              ("Kerma en el punto de referencia (Ka,r)", None if caso["ka_r"] is None else caso["ka_r"]*1000,
               nrd["ka_r_mgy"], 0, "mGy"),
@@ -1102,13 +1087,13 @@ def _tabla_nrd(h, caso, clave):
               "cardiología intervencionista de adultos (ref. 4).", size=7.2, color=GRIS, interlinea=1.3)
 
 
-def _hoja_efectos(pdf, caso, informe_id, centro, datos=None):
+def _hoja_efectos(pdf, caso, informe_id, datos=None):
     import matplotlib.pyplot as plt
     datos = datos or {}
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
     hoja = 4 if caso.get("acumulado") else 3   # con dosis acumulada, el anexo pasa a ser la última hoja
-    _cabecera(h, caso, ("IV" if hoja == 4 else "III") + ". Anexo", hoja, informe_id, centro)
+    _cabecera(h, caso, ("IV" if hoja == 4 else "III") + ". Anexo", hoja, informe_id)
     h.seccion("Efectos tisulares según la dosis en piel")
     _tabla_efectos(h, caso["psd"])
     referencias = list(REFERENCIAS)
@@ -1137,13 +1122,13 @@ def _superficie(nombre) -> str:
     return "TC del paciente" if texto else NO_CONSTA
 
 
-def _hoja_acumulada(pdf, caso, informe_id, centro):
+def _hoja_acumulada(pdf, caso, informe_id):
     """Hoja 4: procedimientos del paciente y dosis total, solo si tiene procedimientos previos en la base."""
     import matplotlib.pyplot as plt
     acu = caso["acumulado"]
     fig = plt.figure(figsize=A4)
     h = _Hoja(fig)
-    _cabecera(h, caso, "III. Dosis acumulada del paciente", 3, informe_id, centro)
+    _cabecera(h, caso, "III. Dosis acumulada del paciente", 3, informe_id)
     h.seccion("Procedimientos del paciente registrados en DermaDose")
     actual = acu.get("caso_actual")
     filas, negritas = [], set()
@@ -1210,7 +1195,7 @@ def _hoja_acumulada(pdf, caso, informe_id, centro):
 
 
 def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None = None,
-                    centro: str | None = None, datos: dict | None = None, acumulado: dict | None = None) -> Path:
+                    datos: dict | None = None, acumulado: dict | None = None) -> Path:
     """Escribe ``informe_dosimetrico.pdf`` (o ``salida``) en la carpeta de resultados.
 
     ``datos`` completa lo que el RDSR no trae (véase ``CAMPOS_DATOS``). Si existe
@@ -1219,8 +1204,6 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
     """
     import matplotlib
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.backends.backend_pdf import PdfPages
     resultados = Path(resultados)
     caso = cargar_caso(resultados, Path(rdsr) if rdsr else None, equipo)
     if acumulado and acumulado.get("n_procedimientos", 0) > 1:
@@ -1233,9 +1216,10 @@ def generar_informe(resultados, *, rdsr=None, salida=None, equipo: dict | None =
         print(f"AVISO: {exc}. El informe se genera sin esos datos.", file=sys.stderr)
         completos = {}
     completos.update({k: v for k, v in (datos or {}).items() if v})
-    return _escribir(caso, resultados, salida, centro or completos.get("centro"), completos)
+    return _escribir(caso, resultados, salida, completos)
 
 
+# «centro» se acepta por los archivos antiguos, pero ya no se usa: el informe lo emite el servicio de física.
 CAMPOS_DATOS = ("paciente", "sexo", "edad", "peso", "talla", "procedimiento", "nrd", "region", "medico", "sala", "centro")
 
 
@@ -1255,7 +1239,7 @@ def leer_datos_informe(resultados) -> dict:
     return {}
 
 
-def _escribir(caso, resultados, salida, centro, datos):
+def _escribir(caso, resultados, salida, datos):
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
     vistas = _vistas(caso)
@@ -1267,11 +1251,11 @@ def _escribir(caso, resultados, salida, centro, datos):
     estilo = {"font.family": "serif", "font.serif": FUENTES, "mathtext.fontset": "stix", "pdf.fonttype": 42,
               "axes.unicode_minus": False}
     with plt.rc_context(estilo), PdfPages(salida) as pdf:
-        _hoja_resumen(pdf, caso, vistas, informe_id, centro, datos)
-        _hoja_informe(pdf, caso, vistas, informe_id, centro)
+        _hoja_resumen(pdf, caso, vistas, informe_id, datos)
+        _hoja_informe(pdf, caso, vistas, informe_id)
         if caso.get("acumulado"):        # solo si el paciente tiene varios procedimientos
-            _hoja_acumulada(pdf, caso, informe_id, centro)
-        _hoja_efectos(pdf, caso, informe_id, centro, datos)
+            _hoja_acumulada(pdf, caso, informe_id)
+        _hoja_efectos(pdf, caso, informe_id, datos)
         info = pdf.infodict()
         info["Title"] = f"Informe dosimétrico {informe_id}"
         info["Creator"] = f"DermaDose {caso['audit'].get('software_version', '')}"

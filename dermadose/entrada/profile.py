@@ -29,14 +29,14 @@ from dermadose.entrada import default_factors
 PACKAGE_DATA = DATA_DIR
 GENERIC = PACKAGE_DATA/"perfil_generico.json"
 RETIRED = {
-    "device": ("service",),
+    "device": ("service", "institution"),
     "dosimetry": ("aluminium_fallback",),
     # El maniquí se ancla siempre por los hombros (shoulders_from_head_edge_mm); estos ya no se usan.
     "patient": ("phantom_anchor", "head_from_head_edge_mm"),
 }
 BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry", "default_factors")
 FIELDS = {
-    "device": {"name", "institution", "manufacturer", "model", "notes"},
+    "device": {"name", "manufacturer", "model", "notes"},
     "geometry": {"source_to_isocenter_mm", "reference_point_from_isocenter_mm", "field_size_at", "collimation",
                  "angle_signs", "source_to_detector_mm"},
     "beam": {"anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm", "hvl_measured", "spectral_dataset"},
@@ -360,7 +360,6 @@ def _surface_specification(profile: dict, base_directory: Path, characterization
     """(surface_factors, filas de comprobación de CHR, avisos) del haz que declara el perfil."""
     beam, dos = profile["beam"], profile["dosimetry"]
     fixed = _positive(beam["fixed_filtration_mm_al"], "beam.fixed_filtration_mm_al")
-    with_cu = float(_value(beam.get("al_with_cu_filter_mm", 0.)))
     common = {"target": "W", "field_shape_policy": "equal_area", "out_of_domain": "error",
               "incident_kerma_basis": "free_in_air_without_backscatter",
               "quality_basis": "event_kvp_filtration_proxy_at_surface",

@@ -20,6 +20,14 @@
 - Los eventos fuera de las tablas o sin kVp o filtración ya no detienen el cálculo si el perfil tiene factores por defecto; sin ellos, nada cambia. El uso queda en los avisos, en cada evento de los resultados, en la incertidumbre y en una nota del informe PDF.
 - «Factor de calibración del kerma» se puede dejar en «No indicar» si hay uno por defecto.
 
+### Limpieza
+
+- Se retira del servidor lo que quedó sin uso al quitar «Casos» del menú: crear, editar y calcular casos sueltos, el lote, la comparación de casos y de perfiles y el resumen por procedimiento. Un caso suelto se calcula desde la línea de órdenes; las carpetas de casos existentes y sus resultados se siguen leyendo.
+- Se borra `actualizar_dermadose.py`, que el lanzador ya no llamaba.
+- `device.institution` se ignora en los perfiles: la cabecera del informe es siempre la del servicio.
+- Documentación: README nuevo, índice en `docs/README.md` y una sola guía de la aplicación (`docs/aplicacion.md`) en lugar de las seis de las entregas. Corregidos datos antiguos de perfiles, maniquíes y visor.
+- `.gitignore`: las carpetas de casos de `examples/` y las bases `*.sqlite` no se incluyen en Git.
+
 ### Otros
 
 - Perfiles, calibración de la mesa: la altura del isocentro medida con la regla puede ser negativa (isocentro por debajo de la cara superior del tablero, como en Hemodinámica 1: −155 mm). Antes «Aplicar calibración» la rechazaba con «Comprueba las medidas de la regla…», aunque el perfil guardado ya tuviera ese valor.

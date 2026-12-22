@@ -127,12 +127,18 @@ def test_null_fields_and_notes_inside_blocks_are_ignored():
 
 
 def test_assigned_case_profile_matches_the_azurion_profile(tmp_path):
-    from dermadose.app.servicios.casos import assign_profile, assigned_profile
+    """Los casos creados con versiones anteriores guardan su perfil en _perfiles_casos: se sigue leyendo."""
+    from uuid import uuid4
+    from dermadose.app.servicios.casos import assigned_profile, assignment_directory, independent_profile
 
     folder = tmp_path / "caso"
     folder.mkdir()
     identifier = "distribuido/" + AZURION.name
-    assign_profile(folder, identifier, AZURION)
+    directory, revision = assignment_directory(folder), uuid4().hex
+    (directory / revision).mkdir(parents=True)
+    (directory / revision / AZURION.name).write_bytes(independent_profile(AZURION, directory / revision))
+    (directory / "asignacion.json").write_text(json.dumps(
+        {"perfil": identifier, "revision": revision, "archivo": AZURION.name}), encoding="utf-8")
     example, selected = assigned_profile(folder)
     assert selected == identifier
     via_example = to_internal(json.loads(example.read_text(encoding="utf8")), example.parent)

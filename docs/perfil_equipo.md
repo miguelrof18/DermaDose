@@ -23,7 +23,6 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | Bloque | Campo | Qué es | Si falta |
 |---|---|---|---|
 | `device` | `name`, `manufacturer`, `model`, `notes` | Identificación; el cálculo no depende de la marca. | Equipo genérico |
-| | `institution` | Centro y servicio; primera línea de la cabecera del informe PDF. | «Servicio de Radiofísica Hospitalaria y Protección Radiológica» |
 | `geometry` | `source_to_isocenter_mm` | Opcional. Las distancias foco–isocentro, foco–detector y foco–punto de referencia se leen de cada evento del RDSR (DCM 113748, 113750 y 113737); solo se ponen aquí si los RDSR del equipo no las traen. | Del RDSR |
 | | `reference_point_from_isocenter_mm` | Punto de referencia de Ka,r medido desde el isocentro hacia el foco. | 150 (IEC 60601-2-43) |
 | | `field_size_at` | `detector` o `isocenter`: dónde da el RDSR el tamaño del campo. | `detector` |
@@ -31,7 +30,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | | `angle_signs` | `[±1, ±1]`: signo de los ángulos primario y secundario frente al convenio DICOM (+1: detector a la izquierda del paciente y hacia la cabecera). | `[1, 1]` |
 | | `source_to_detector_mm` | Opcional, como la anterior (DCM 113750). | Del RDSR |
 | `beam` | `anode_angle_deg` | Ángulo del ánodo, de la placa del tubo o del manual de servicio. No se ajusta. | 12 |
-| | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae (con SpekPy y el ángulo, o con las CHR de la tabla 3 de Benmakhlouf); si no, 2,5 |
+| | `fixed_filtration_mm_al` | Filtración fija total equivalente en Al. Si se da, se usa tal cual. | Se ajusta a `hvl_measured` si el perfil las trae (con SpekPy y el ángulo, o con las CHR de la tabla 3 de Benmakhlouf). Sin CHR es un error, salvo con [factores por defecto](#factores-por-defecto) |
 | | `al_with_cu_filter_mm` | Al que el equipo añade con cada filtro de Cu. | 0 |
 | | `hvl_measured` | Lista de `{kvp, cu_mm, hvl_mm_al}`. Sin `fixed_filtration_mm_al`, las CHR sin Cu fijan el aluminio y las con Cu lo comprueban (ver [Caracterizar el haz de una sala](#caracterizar-el-haz-de-una-sala)). Siempre se comparan con las tablas usadas; una diferencia mayor del 5 % da un aviso. | — |
 | | `spectral_dataset` | Carpeta de tablas de B y f propias, relativa al perfil (la escribe `--caracterizar --tablas`). | Una del paquete con el mismo ánodo y Al; si no hay, se generan para el tubo y se guardan en caché (requiere SpekPy) |
@@ -151,17 +150,19 @@ Generar las tablas requiere SpekPy (`python -m pip install -e ".[spectral]"`).
 
 ### Si falta algo
 
-Lo que falte en el perfil nunca detiene el cálculo: los factores pasan a ser
-los de la tabla 3 de Benmakhlouf et al. y un aviso en `configuration_warnings`
-dice por qué.
+Con CHR medidas, los factores que no se puedan calcular para el tubo pasan a ser
+los de la tabla 3 de Benmakhlouf et al., con un aviso en `configuration_warnings`.
+Sin CHR ni aluminio fijo el cálculo se detiene, salvo que el perfil tenga
+[factores por defecto](#factores-por-defecto).
 
 | Situación | Factores | Aluminio fijo |
 |---|---|---|
-| Sin CHR | Tabla 3 de Benmakhlouf | El declarado o, si no hay, 2,5 mm (supuesto) |
+| Sin CHR, con aluminio fijo | Tabla 3 de Benmakhlouf | El declarado |
+| Sin CHR ni aluminio fijo | Los factores por defecto del perfil; si no hay, error | — |
 | CHR sin ángulo del ánodo, o `surface_factors = "benmakhlouf_2011"` | Tabla 3 de Benmakhlouf | Estimado con las CHR que da la propia tabla (2,5–5,1 mm), interpolando entre familias |
 | `surface_factors = "benmakhlouf_chr"` | Tabla 3 de Benmakhlouf buscada por CHR y lado del campo | No se necesita: la CHR de cada evento se interpola en kV y Cu entre las `hvl_measured`, que también dan la CHR de la atenuación de la mesa |
 | Ángulo y CHR, pero sin SpekPy o con CHR que no se reproducen (más del 10 %) | Tabla 3 de Benmakhlouf | Estimado con las CHR de la tabla |
-| CHR que tampoco reproduce la tabla | Tabla 3 de Benmakhlouf | 2,5 mm (supuesto) |
+| CHR que tampoco reproduce la tabla | Tabla 3 de Benmakhlouf | 3,1 mm (supuesto) |
 | Ángulo y CHR, con SpekPy | Tablas del espectro del tubo | Ajustado con SpekPy |
 
 La tabla 3 solo tiene aluminio total de 2,5 a 5,1 mm y no todos los filtros de

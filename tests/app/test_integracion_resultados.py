@@ -2,8 +2,6 @@ from contextlib import closing
 import gzip
 from hashlib import sha256
 import json
-from pathlib import Path
-import sqlite3
 import sys
 from threading import Thread
 
@@ -51,18 +49,10 @@ def post(app, route, payload):
     return status, json.loads(data)
 
 
-def test_compare_and_related_patient_do_not_expose_keys(app, tmp_path):
+def test_related_patient_does_not_expose_keys(app, tmp_path):
     seed(tmp_path, "a", 0)
     seed(tmp_path, "b", 2)
     app.preferences.update({"carpeta_casos": str(tmp_path)})
-    status, result = post(app, "/api/resultados/comparar", {"ids": ["b", "a"]})
-    assert status == 200 and result["referencia"] == "b"
-    assert result["casos"][1]["diferencia_pct"]["psd_gy"] == -100
-    assert "seudonimo" not in json.dumps(result)
-    assert post(app, "/api/resultados/comparar", {"ids": ["a", "b"]})[1]["casos"][1]["diferencia_pct"]["psd_gy"] is None
-    assert post(app, "/api/resultados/comparar", {"ids": ["a", "a"]})[0] == 400
-    assert post(app, "/api/resultados/comparar", {"ids": ["a", "../b"]})[0] == 403
-    assert request(app, "POST", "/api/resultados/comparar")[0] == 403
     detail = json.loads(request(app, "GET", "/api/resultados/a")[1])
     assert detail["procedimientos_paciente"] == 2 and "seudonimo" not in json.dumps(detail)
 

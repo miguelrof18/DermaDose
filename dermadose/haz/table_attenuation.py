@@ -50,7 +50,6 @@ NIST_MU_RHO = {
 MIXTURES = {
     "polyurethane": {"hydrogen": .041000, "carbon": .637000, "nitrogen": .042000, "oxygen": .280000},
 }
-MATTRESS_DENSITY_G_CM3 = .05      # espuma de poliuretano sin comprimir; supuesta si el perfil no la da
 DENSITY_ALUMINIUM_G_CM3 = 2.699
 CARBON_FIBRE_DENSITY_G_CM3 = 1.78       # value given by Bayer for the table
 ANGLE_LIMIT_DEG = 80.                    # path held at its 80 deg value, as in the slab model

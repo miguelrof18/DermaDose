@@ -150,7 +150,7 @@ def compare_phantoms(rdsr: Path, xcat_config: Path, alternative_config: Path,
                 "irradiated_area_cm2": m["area_cm2"],
                 "dose_area_integral_gy_cm2": summary["surface_metrics"]["dose_area_integral_gy_cm2"],
                 "event_count": summary["event_count"]}
-    comparison = {"baseline": "XCAT50", "alternative": json.loads(alternative_config.read_text(encoding="utf-8")).get("phantom", {}).get("name", "alternative"),
+    comparison = {"baseline": "XCAT50", "alternative_name": json.loads(alternative_config.read_text(encoding="utf-8")).get("phantom", {}).get("name", "alternative"),
                   "stage": stage, "xcat50": metrics(xj), "alternative": metrics(aj),
                   "relative_psd_difference_percent": relative,
                   "algorithm_constant": "same RDSR, factors, geometry and interpolation; only patient mesh/profile changes"}

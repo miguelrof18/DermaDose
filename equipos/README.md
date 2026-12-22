@@ -5,16 +5,17 @@ calibración del kerma, la mesa y la colchoneta, y los factores dosimétricos.
 
 | Fichero | Qué es |
 |---|---|
-| `azurion_hemodinamica_1.json` | Philips Azurion 7 M20 de Hemodinámica 1, con el origen de cada dato. Escribe todas las opciones de la versión 1.0 (modelo de transmisión, densidad de la colchoneta, anclaje del maniquí, núcleo de retrodispersión…), aunque tengan el valor por defecto, con una nota `_opciones` o `_notas` donde hay alternativas. |
-| `azurion_hemodinamica_1_radimetrics.json` | El mismo Azurion modelado como Radimetrics (Bayer): mesa de 5 mm de carbono sin colchoneta y sin calibración del Ka,r (el maniquí, como en todos los perfiles, con la cabeza en el borde de cabecera). Solo para comparar con Radimetrics, no para la dosis de referencia. |
+| `azurion_hemodinamica_1.json` | Philips Azurion 7 M20 de Hemodinámica 1, con el origen de cada dato. Escribe todas las opciones, aunque tengan el valor por defecto, con una nota `_opciones` o `_notas` donde hay alternativas. |
+| `azurion_hemodinamica_1_radimetrics.json` | El mismo Azurion modelado como Radimetrics (Bayer): 6 mm de carbono, colchoneta de 65 mm que no atenúa y sin calibración del Ka,r. Solo para comparar con Radimetrics, no para la dosis de referencia. |
 | `plantilla_equipo.json` | Plantilla para una sala nueva: todos los campos con su valor por defecto y una nota `_ayuda` en cada bloque. |
 
 ## Sala nueva
 
 1. Copie `plantilla_equipo.json` con el nombre de la sala, por ejemplo `hemodinamica_2.json`.
 2. Sustituya los valores por los de su equipo y añada a cada dato su origen
-   (`{"value": 810, "source": "manual del equipo"}`). Lo que deje en `null` o borre
-   toma el valor por defecto, y los resultados avisan de cada valor supuesto.
+   (`{"value": 810, "source": "manual del equipo"}`). Los campos opcionales pueden quedar
+   en `null`; si falta uno necesario, el programa dice cuál. Los resultados avisan de cada valor supuesto.
+   Sin medidas del haz, rellene `default_factors`.
 3. Compruébelo:
 
 ```powershell

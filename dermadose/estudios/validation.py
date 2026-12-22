@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import csv
-import json
 import math
 
 import numpy as np

@@ -155,7 +155,7 @@ def test_profile_api(app, tmp_path):
     status, rejected = send("PUT", route, {"datos": data, "modificado_al_abrir": item["modificado"]})
     assert status == 422 and rejected["error"]["campo"] == "table.tabletop.density_g_cm3"
     assert send("POST", "/api/perfiles/validar", {"id": created["id"], "datos": item["datos"]})[0] == 200
-    assert request(app, "GET", route + "/descargar")[0] == 200
+
 
 def test_case_profiles_stay_available_without_appearing_in_catalog(tmp_path):
     folder = tmp_path / 'caso01'
@@ -176,28 +176,6 @@ def test_case_profiles_stay_available_without_appearing_in_catalog(tmp_path):
     duplicate = perfiles.create(tmp_path, {'nombre': 'copia', 'desde': identifier})
     assert perfiles.path_for(tmp_path, duplicate['id']).read_bytes() == raw
     assert (folder / 'equipo.json').read_bytes() == raw
-
-
-def test_compare_reports_only_changed_values_and_sources(tmp_path):
-    item = copy_profile(tmp_path)
-    assert perfiles.compare(tmp_path, SOURCE, item['id']) == []
-    data = deepcopy(item['datos'])
-    data['device']['name'] = 'Otra sala'
-    data['table']['tabletop']['thickness_mm']['source'] = 'medido'
-    perfiles.save(tmp_path, item['id'], data, item['modificado'])
-    differences = perfiles.compare(tmp_path, SOURCE, item['id'])
-    assert {row['campo'] for row in differences} == {'device.name', 'table.tabletop.thickness_mm'}
-    row = next(row for row in differences if row['campo'] == 'table.tabletop.thickness_mm')
-    assert row['a']['valor'] == row['b']['valor']
-    assert row['b']['origen'] == 'medido'
-
-
-def test_compare_route(app, tmp_path):
-    from urllib.parse import urlencode
-    app.preferences.update({'carpeta_casos': str(tmp_path)})
-    query = urlencode({'a': SOURCE, 'b': SOURCE})
-    status, raw = request(app, 'GET', '/api/perfiles/comparar?' + query)
-    assert status == 200 and json.loads(raw) == []
 
 
 def test_library_profile_copies_independent_tables(tmp_path):

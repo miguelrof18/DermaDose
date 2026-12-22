@@ -340,22 +340,6 @@ def list_profiles(root):
     return result
 
 
-def compare(root, a, b):
-    def flatten(data, path="", origin=""):
-        if isinstance(data, dict) and "value" in data:
-            return {path: {"valor": data["value"], "origen": data.get("source", ""), "presente": True}}
-        if isinstance(data, dict):
-            result = {}
-            for key, value in data.items():
-                if not key.startswith("_") and key != "source":
-                    result.update(flatten(value, path + "." + key if path else key, data.get("source", origin)))
-            return result
-        return {path: {"valor": data, "origen": origin, "presente": True}}
-    left, right = flatten(read(root, a)["datos"]), flatten(read(root, b)["datos"])
-    return [{"campo": key, "a": left.get(key, {"presente": False}), "b": right.get(key, {"presente": False})}
-            for key in sorted(left.keys() | right.keys()) if left.get(key) != right.get(key)]
-
-
 def characterization_request(root, identifier, data):
     from importlib.util import find_spec
     if find_spec("spekpy") is None:
@@ -403,26 +387,6 @@ def create(root, data):
             from .casos import independent_profile
             raw = independent_profile(source, path.parent)
         atomic_bytes(path, raw)
-    return {"id": "biblioteca/" + name}
-
-
-def save_distributed_copy(root, identifier, data, modified, name):
-    from .casos import independent_profile
-
-    if not identifier.startswith("distribuido/"):
-        raise PermissionError("Esta opción solo se aplica a los perfiles distribuidos.")
-    name = filename(name)
-    with LOCK:
-        source = path_for(root, identifier)
-        if version(source) != modified:
-            raise ProfileConflict("El perfil ha cambiado. Recárgalo antes de guardar.")
-        path = library(root, True) / name
-        if path.exists() or path.is_symlink():
-            raise ProfileConflict("Ya existe un perfil con ese nombre. Elige otro o edita el de la biblioteca.")
-        report = validate(data, source.parent)
-        if report["errores"]:
-            raise ProfileInvalid(report)
-        atomic_bytes(path, independent_profile(source, path.parent, deepcopy(data)))
     return {"id": "biblioteca/" + name}
 
 
