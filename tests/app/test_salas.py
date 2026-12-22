@@ -129,7 +129,6 @@ def test_rooms_import_version_errors_and_restart(app, tmp_path):
     assert len(set(config_paths)) == 1
     assert config_paths[0].is_file() and config_paths[0].is_relative_to(rooms_root() / "_salas")
 
-    assert api(app, "GET", "/api/casos") == []
     failed = next(row for row in detail["procedimientos"] if row["estado"] == "error")
     api(app, "POST", route + "/" + failed["id"] + "/reintentar", {}, 202)
     wait_counts(app, route, {"error": 1, "pendiente": 0, "calculando": 0})
@@ -245,7 +244,6 @@ def test_procedure_before_first_configuration_uses_the_oldest():
     assert identify({**base, "fecha": "2018-09-18"}, [])[0] is None
 
 def test_profile_notice_is_set_on_change_and_dismissed(tmp_path):
-    import sqlite3
     from dermadose.app.servicios.salas import Rooms
     rooms = Rooms.__new__(Rooms)
     from threading import RLock

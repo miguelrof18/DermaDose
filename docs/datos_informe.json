@@ -1,5 +1,5 @@
 {
-  "_ayuda": "Copie este archivo en la carpeta del caso (junto al RDSR) como datos_informe.json y rellene lo que el RDSR no trae. Los campos vacíos o que falten se toman del RDSR o del perfil; si tampoco están, el informe pone «no consta». «nrd» fija el procedimiento con el que comparar los niveles de referencia españoles («coronariografía» o «ICP»); si se deja vacío, se deduce de «procedimiento». «sexo», «edad» (años), «peso» (kg) y «talla» (cm) se usan también para elegir el maniquí con --mesh auto.",
+  "_ayuda": "Copie este archivo en la carpeta del caso (junto al RDSR) como datos_informe.json y rellene lo que el RDSR no trae. Los campos vacíos o que falten se toman del RDSR; si tampoco están, el informe pone «no consta». «nrd» fija el procedimiento con el que comparar los niveles de referencia españoles («coronariografía» o «ICP»); si se deja vacío, se deduce de «procedimiento». «sexo», «edad» (años), «peso» (kg) y «talla» (cm) se usan también para elegir el maniquí con --mesh auto.",
   "paciente": "",
   "sexo": "",
   "edad": "",
@@ -9,6 +9,5 @@
   "nrd": "",
   "region": "",
   "medico": "",
-  "sala": "",
-  "centro": ""
+  "sala": ""
 }

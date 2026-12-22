@@ -9,10 +9,9 @@ import math
 from pathlib import Path
 import re
 import sqlite3
-from statistics import median, mean
-import unicodedata
+from statistics import median
 
-from dermadose.salida.archivos import AUDITORIA, FIGURAS, leer_resultados, ruta_auditoria
+from dermadose.salida.archivos import AUDITORIA, FIGURAS, leer_resultados
 from dermadose.salida.base_datos import COLUMNAS_CASO, NOMBRE_BASE, _conectar
 from .casos import resolve_case
 from .busqueda import terms
@@ -28,55 +27,6 @@ ARTIFACTS = {
     "histograma_dosis_area.png": ("histograma_dosis_area.png", "image/png"),
     "mapa_2d.png": ("mapa_2d.png", "image/png"),
 }
-AUDITS = {"configuracion_efectiva.json", "seleccion_entrada.json", "diagnostico_geometria.json", "incertidumbre.json"}
-
-# Propuestas nacionales españolas DOCCACI (Sánchez et al., Physica Medica 70, 2020).
-# Ka,r en Gy; no son NRD de PSD ni límites de dosis individuales.
-NRD_SOURCE = "https://pubmed.ncbi.nlm.nih.gov/32032801/"
-NRD_KAR = {
-    "Coronariografía": 0.530,
-    "Intervención coronaria percutánea": 1.300,
-}
-PROCEDURE_ALIASES = {
-    "coronariografia": "Coronariografía", "angiografia coronaria": "Coronariografía",
-    "coronariografia diagnostica": "Coronariografía",
-    "coronary angiography": "Coronariografía", "ca": "Coronariografía", "cag": "Coronariografía",
-    "icp": "Intervención coronaria percutánea", "pci": "Intervención coronaria percutánea",
-    "ptca": "Intervención coronaria percutánea", "actp": "Intervención coronaria percutánea",
-    "angioplastia coronaria": "Intervención coronaria percutánea",
-    "intervencion coronaria percutanea": "Intervención coronaria percutánea",
-    "intervencion coronaria percutanea (icp)": "Intervención coronaria percutánea",
-    "percutaneous coronary intervention": "Intervención coronaria percutánea",
-}
-
-
-def procedure_summary(rows):
-    groups = {}
-    for row in rows:
-        label = " ".join((row["procedimiento"] or "").split()) or "Sin especificar"
-        normalized = "".join(c for c in unicodedata.normalize("NFD", label.casefold())
-                             if not unicodedata.combining(c))
-        # Solo equivalencias explícitas: los procedimientos mixtos/complejos no se infieren.
-        label = PROCEDURE_ALIASES.get(normalized, label)
-        groups.setdefault(label, []).append(row)
-    result = []
-    for label, cases in sorted(groups.items()):
-        def valid(key):
-            return [r[key] for r in cases if r[key] is not None and math.isfinite(r[key]) and r[key] >= 0]
-        psd, kar = valid("psd_gy"), valid("ka_r_gy")
-        reference = NRD_KAR.get(label)
-        average = mean(kar) if kar else None
-        typical = median(kar) if kar else None
-        result.append({
-            "procedimiento": label, "n": len(cases), "n_psd": len(psd), "n_ka_r": len(kar),
-            "psd_media_gy": mean(psd) if psd else None, "ka_r_media_gy": average,
-            "ka_r_mediana_gy": typical, "nrd_ka_r_gy": reference,
-            "media_sobre_nrd_pct": 100 * average / reference if reference and average is not None else None,
-            "mediana_sobre_nrd_pct": 100 * typical / reference if reference and typical is not None else None,
-        })
-    return result
-
-
 def monthly_counts(counts):
     if not counts:
         return []
@@ -140,7 +90,6 @@ def connection(root):
             for i in range(len(uris)):
                 cols = [r[1] for r in con.execute(f"PRAGMA b{i}.table_info({table})")]
                 columns = cols if columns is None else [c for c in columns if c in cols]
-            listed = ", ".join(columns)
             selects = []
             for i, db in enumerate(found):
                 fields = ", ".join("'sala:' || caso_id AS caso_id" if col == "caso_id" and db.parent == fixed else col for col in columns)
@@ -204,15 +153,14 @@ def list_results(root, query):
     if not 1 <= page <= 1_000_000:
         raise ValueError("El número de página no es válido.")
     summary = {"n": 0, "seguimiento": 0, "mediana_psd": None, "max_psd": None}
-    result = {"total": 0, "filas": [], "resumen": summary, "histograma": [], "meses": [],
-              "procedimientos": [], "nrd_fuente": NRD_SOURCE,
+    result = {"total": 0, "filas": [], "resumen": summary, "meses": [],
               "columnas": COLUMNS, "pagina": page, "por_pagina": PAGE_SIZE,
               "opciones": {"sala": [], "superficie": []}, "hay_base": False}
     with connection(root) as con:
         if con is None:
             return result
         result["hay_base"] = True
-        stats = con.execute("SELECT procedimiento, psd_gy, ka_r_gy, seguimiento, fecha_procedimiento FROM casos" + where, args).fetchall()
+        stats = con.execute("SELECT psd_gy, seguimiento, fecha_procedimiento FROM casos" + where, args).fetchall()
         psds = [r["psd_gy"] for r in stats if r["psd_gy"] is not None and math.isfinite(r["psd_gy"])]
         summary.update(n=len(stats), seguimiento=sum(r["seguimiento"] == 1 for r in stats),
                        mediana_psd=median(psds) if psds else None, max_psd=max(psds) if psds else None)
@@ -225,7 +173,6 @@ def list_results(root, query):
                 except ValueError:
                     continue
                 monthly[day[:4] + "-" + day[4:6]] += 1
-        histogram = Counter(math.floor(psd * 2) / 2 for psd in psds)
         rows = con.execute(f"SELECT {', '.join(COLUMNS)} FROM casos{where} {order} LIMIT ? OFFSET ?",
                            (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE))
         page_rows = [dict(row) for row in rows]
@@ -236,8 +183,7 @@ def list_results(root, query):
             except (OSError, ValueError):
                 row["tiene_informe"] = False
         result.update(total=len(stats), filas=page_rows,
-                      histograma=sorted(histogram.items()), meses=monthly_counts(monthly),
-                      procedimientos=procedure_summary(stats))
+                      meses=monthly_counts(monthly))
         for key in ("sala", "superficie"):
             result["opciones"][key] = [row[0] for row in con.execute(
                 f"SELECT DISTINCT {key} FROM casos WHERE {key} IS NOT NULL AND {key} <> '' ORDER BY {key}")]
@@ -317,26 +263,6 @@ def artifact(root, case_id, name):
     return contained_file(folder, path), mime
 
 
-def audit(root, case_id, name):
-    if name not in AUDITS:
-        raise FileNotFoundError("El fichero de auditoría no está disponible.")
-    folder = results_folder(root, case_id)
-    import json
-    return json.loads(contained_file(folder, ruta_auditoria(folder, name)).read_text(encoding="utf-8"))
-
-
-def result_rows(root, case_id, table):
-    resolve_case(root, case_id)
-    orders = {"eventos": "n", "hda": "umbral_gy"}
-    if table not in orders:
-        raise FileNotFoundError("Vista de resultados no disponible.")
-    with connection(root) as con:
-        if con is None:
-            return []
-        return [dict(row) for row in con.execute(f"SELECT * FROM {table} WHERE caso_id = ? ORDER BY {orders[table]}",
-                                                  (case_id,))]
-
-
 def detail(root, case_id):
     folder = results_folder(root, case_id)
     with connection(root) as con:
@@ -356,35 +282,7 @@ def detail(root, case_id):
         available.append(name)
     return {"caso": dict(row), "ficheros": available,
             "procedimientos_paciente": related_count(root, case_id), "posiciones": positions(root, case_id),
-            "auditoria": sorted(name for name in AUDITS if ruta_auditoria(folder, name).is_file()),
             "resumen": {key: summary[key] for key in ("status", "limitation", "warnings", "quantity") if key in summary}}
-
-
-COMPARISON_FIELDS = ("psd_gy", "psd_1cm2_gy", "ka_r_gy", "pka_gy_cm2", "escopia_min", "area_3gy_cm2")
-
-
-def compare_cases(root, ids):
-    if (not isinstance(ids, list) or not 2 <= len(ids) <= 4 or
-            any(not isinstance(case, str) for case in ids) or len(set(ids)) != len(ids)):
-        raise ValueError("Seleccione entre dos y cuatro casos distintos.")
-    for case in ids:
-        resolve_case(root, case)
-    with connection(root) as con:
-        if con is None:
-            raise FileNotFoundError("Todavía no hay resultados calculados.")
-        rows = []
-        for case in ids:
-            row = con.execute(f"SELECT caso_id, procedimiento, fecha_procedimiento, superficie, "
-                              f"{', '.join(COMPARISON_FIELDS)} FROM casos WHERE caso_id = ?", (case,)).fetchone()
-            if row is None:
-                raise FileNotFoundError("Uno de los casos no consta en la base de resultados.")
-            rows.append(dict(row))
-    for row in rows:
-        row["diferencia_pct"] = {key: 100 * (row[key] - rows[0][key]) / rows[0][key]
-                                 if isinstance(row[key], (int, float)) and math.isfinite(row[key]) and
-                                 isinstance(rows[0][key], (int, float)) and math.isfinite(rows[0][key]) and rows[0][key] != 0
-                                 else None for key in COMPARISON_FIELDS}
-    return {"referencia": ids[0], "casos": rows}
 
 
 def related_count(root, case_id):

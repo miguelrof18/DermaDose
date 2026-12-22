@@ -17,20 +17,16 @@ def test_patient_lookup(app, tmp_path):
     patient = "00123-Ab"
     key = clave_paciente(patient)
     for name, value in [("uno", patient), ("dos", patient + "0")]:
-        (root / name).mkdir()
-        identified(root / name / "rdsr.dcm", value, "Coronaria")
         identified(incoming / (name + ".dcm"), value, name)
     route = "/api/salas/" + setup_room(app)
     api(app, "POST", route + "/pausar", {})
     preview = api(app, "POST", route + "/vista-previa", {"ruta": str(incoming)})
     api(app, "POST", route + "/importar", {"token": preview["token"]}, 202)
     for query in [patient, key.upper(), " " + patient + " "]:
-        cases = api(app, "POST", "/api/casos/buscar", {"buscar": query})
-        assert [c["id"] for c in cases if c["coincidencia_paciente"]] == ["uno"]
         room = api(app, "POST", route + "?estado=importado", {"buscar": query})
         assert room["total_filtrado"] == 1
         assert room["procedimientos"][0]["descripcion"] == "uno"
-        assert patient not in json.dumps([cases, room]) and key not in json.dumps([cases, room])
+        assert patient not in json.dumps(room) and key not in json.dumps(room)
     assert not api(app, "POST", route + "?desde=2026-12-01", {"buscar": patient})["total_filtrado"]
     assert not api(app, "POST", route, {"buscar": "00123-A"})["total_filtrado"]
     with app.rooms.connect(rooms_root()) as con:

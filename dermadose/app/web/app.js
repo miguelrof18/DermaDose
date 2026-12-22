@@ -221,7 +221,7 @@ function watchJob(job) {
   const epoch = ++jobEpoch;
   activeJob = job.id;
   byId("job-panel").hidden = location.hash === "#/resultados";
-  byId("jobTitle").textContent = ({caracterizar: "Caracterización del haz", comprobar: "Comprobación", informe: "Informe", informe_posicion: "Informe de posición",
+  byId("jobTitle").textContent = ({caracterizar: "Caracterización del haz", informe: "Informe", informe_posicion: "Informe de posición",
     acumulado: "Dosis acumulada", recalcular_posicion: "Recálculo de posición",
     reconstruir_base: "Reconstrucción de la base"}[job.tipo] || "Cálculo") + " · " + job.caso;
   byId("job-log").textContent = "";

@@ -32,7 +32,6 @@ from dermadose.entrada.research_policy import research_policy
 from dermadose.salida.archivos import AUDITORIA, escribir_json
 
 
-TRUNK_HALF_WIDTH_MM = 150.
 # Distancia del borde de cabecera del tablero a los hombros (parte superior de las cabezas humerales,
 # línea media posterior) si el perfil no da patient.shoulders_from_head_edge_mm; --distancia-hombros-mm
 # la cambia en un cálculo. La usan los maniquíes (ICRP, XCAT) y la TC sin registro en el tablero.

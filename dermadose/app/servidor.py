@@ -187,9 +187,6 @@ class Handler(BaseHTTPRequestHandler):
                 root = self.server.effective_preferences()["carpeta_casos"]
                 if root is None:
                     raise ValueError("Seleccione primero una carpeta de casos para su biblioteca de perfiles.")
-                if self.command == "GET" and segments[2:] == ["comparar"]:
-                    query = parse_qs(url.query)
-                    return self.send_json(perfiles.compare(root, query.get("a", [None])[0], query.get("b", [None])[0]))
                 if self.command == "GET" and segments[2:] == ["esquema"]:
                     return self.send_json(esquema_perfil.schema())
                 if self.command == "POST" and segments[2:] == ["validar"]:
@@ -228,19 +225,9 @@ class Handler(BaseHTTPRequestHandler):
                     if self.command == "POST" and len(segments) == 4 and segments[3] == "ocultar":
                         perfiles.hide(root, identifier, self.read_json().get("modificado_al_abrir"))
                         return self.send_json({})
-                    if self.command == "POST" and len(segments) == 4 and segments[3] == "guardar-copia":
-                        data = self.read_json(1048576)
-                        return self.send_json(perfiles.save_distributed_copy(
-                            root, identifier, data.get("datos"), data.get("modificado_al_abrir"), data.get("nombre")), 201)
                     if len(segments) == 4 and segments[3] == "renombrar" and self.command == "POST":
                         data = self.read_json()
                         return self.send_json(perfiles.rename(root, identifier, data.get("nombre"), data.get("modificado_al_abrir")))
-                    if len(segments) == 4 and segments[3] == "descargar" and self.command == "GET":
-                        path = perfiles.path_for(root, identifier)
-                        return self.send_payload(path.read_bytes(), "application/json", attachment="perfil_equipo.json")
-            if self.command == "GET" and url.path == "/plotly.min.js":
-                library = files("plotly").joinpath("package_data", "plotly.min.js")
-                return self.send_payload(library.read_bytes(), "text/javascript")
             if segments[:2] == ["api", "resultados"] or url.path == "/api/resultados.csv" or segments[0] == "caso":
                 preferences = self.server.effective_preferences()
                 root = preferences["carpeta_casos"]
@@ -283,14 +270,8 @@ class Handler(BaseHTTPRequestHandler):
                         case_id = unquote(segments[2])
                         if len(segments) == 3:
                             return self.send_json(resultados.detail(root, case_id))
-                        if len(segments) == 4 and segments[3] in {"hda", "eventos"}:
-                            return self.send_json(resultados.result_rows(root, case_id, segments[3]))
                         if len(segments) == 4 and segments[3] == "acumulado":
                             return self.send_json(resultados.accumulation(root, case_id))
-                        if len(segments) == 5 and segments[3] == "auditoria":
-                            return self.send_json(resultados.audit(root, case_id, unquote(segments[4])))
-                if self.command == "POST" and segments == ["api", "resultados", "comparar"]:
-                    return self.send_json(resultados.compare_cases(root, self.read_json().get("ids")))
                 if self.command == "POST" and len(segments) == 4 and segments[:2] == ["api", "resultados"]:
                     case_id = unquote(segments[2])
                     if segments[3] == "acumulado":
@@ -379,8 +360,6 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send_json(rooms.enqueue(root, identifier, data.get("token"), calculate=calculate), 202)
                         if action == "aviso-perfil-visto":
                             return self.send_json(rooms.dismiss_profile_notice(root, identifier))
-                        if action == "comprobar-perfil":
-                            return self.send_json({"salas_actualizadas": rooms.refresh_profiles(root, identifier)})
                         if action == "recalcular-desactualizados":
                             return self.send_json(rooms.recalculate_outdated(root, identifier), 202)
                         if action in {"pausar", "reanudar", "reactivar", "cancelar-pendientes"}:
@@ -394,78 +373,6 @@ class Handler(BaseHTTPRequestHandler):
                         if segments[4] == "cancelar":
                             rooms.cancel(root, identifier, segments[3])
                             return self.send_json({})
-            if segments[:2] == ["api", "casos"]:
-                preferences = self.server.effective_preferences()
-                root = preferences["carpeta_casos"]
-                if root is None:
-                    raise ValueError("Seleccione primero una carpeta de casos.")
-                if self.command == "POST" and segments == ["api", "casos", "buscar"]:
-                    return self.send_json(casos.list_cases(root, self.read_json().get("buscar", "")))
-                if len(segments) == 2:
-                    if self.command == "GET":
-                        return self.send_json(casos.list_cases(root))
-                    if self.command == "POST":
-                        data = self.read_json(32 * 1024 * 1024)
-                        with self.server.lock:
-                            return self.send_json(casos.create_case(root, data), 201)
-                if self.command == "POST" and segments[2:] == ["calcular-lote"]:
-                    ids = self.read_json().get("ids")
-                    if not isinstance(ids, list) or not 1 <= len(ids) <= 50 or any(not isinstance(value, str) for value in ids) or len(set(ids)) != len(ids):
-                        raise ValueError("Seleccione entre 1 y 50 casos distintos.")
-                    with self.server.lock:
-                        batch = []
-                        for identifier in ids:
-                            folder = casos.resolve_case(root, identifier)
-                            if (folder / salas.MARKER).is_file():
-                                raise JobConflict("Gestiona este procedimiento desde Salas.")
-                            row = casos.inspect_case(folder)
-                            if row["estado"] == "incompleto":
-                                return self.error(422, "caso_incompleto", identifier + ": " + row["motivo"] + " No se ha encolado ningún caso.")
-                            saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
-                            batch.append((folder, tuple(casos.option_args(saved))))
-                        jobs = self.server.jobs.add_batch(batch, preferences["paralelo"])
-                    return self.send_json({"trabajos": jobs}, 202)
-                if self.command == "POST" and segments[2:] == ["resumir-rdsr"]:
-                    return self.send_json(casos.rdsr_summary(casos.decode_report(
-                        self.read_json(32 * 1024 * 1024).get("rdsr"))))
-                if len(segments) >= 3:
-                    folder = casos.resolve_case(root, unquote(segments[2]))
-                    if self.command != "GET" and (folder / salas.MARKER).is_file():
-                        raise JobConflict("Gestiona este procedimiento desde Salas.")
-                    if self.command == "GET" and len(segments) == 3:
-                        return self.send_json(casos.detail(folder))
-                    if len(segments) == 4:
-                        action = segments[3]
-                        if self.command == "POST" and action in {"calcular", "comprobar"}:
-                            with self.server.lock:
-                                row = casos.inspect_case(folder)
-                                if row["estado"] == "incompleto":
-                                    return self.error(422, "caso_incompleto", row["motivo"])
-                                saved = casos.read_object(casos.case_file(folder, "_dermadose_app.json"))
-                                options = casos.option_args(saved)
-                                job = self.server.jobs.add(folder, preferences["paralelo"], kind=action, options=options)
-                            return self.send_json({"trabajo": job}, 202)
-                        if (self.command, action) in {("PUT", "datos"), ("PUT", "opciones"), ("PUT", "mesa"), ("POST", "ficheros")}:
-                            data = self.read_json(32 * 1024 * 1024 if action == "ficheros" else 65536)
-                            with self.server.lock:
-                                if any(job["caso"] == folder.name and job["estado"] in ACTIVE for job in self.server.jobs.list()):
-                                    raise JobConflict("Espere a que termine el cálculo para editar el caso.")
-                                if action == "ficheros":
-                                    result = casos.replace_input(folder, data)
-                                elif action == "mesa":
-                                    result = casos.save_table(folder, data)
-                                elif action == "datos":
-                                    path = casos.case_file(folder, "datos_informe.json")
-                                    previous = casos.read_object(path)
-                                    casos.write_object(path, {**{k: v for k, v in previous.items() if k not in casos.REPORT_FIELDS or
-                                                               (k in {"region", "medico", "sala", "centro"} and k not in data)},
-                                                              **casos.report_values(data)})
-                                    result = casos.detail(folder)
-                                else:
-                                    casos.option_args(data)
-                                    casos.write_object(casos.case_file(folder, "_dermadose_app.json"), data)
-                                    result = data
-                            return self.send_json(result)
             if segments[:2] == ["api", "trabajos"]:
                 jobs = self.server.jobs
                 if self.command == "GET" and len(segments) == 2:

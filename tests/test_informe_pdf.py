@@ -1,6 +1,5 @@
 """Informe dosimétrico en PDF: se genera al calcular un caso y resume los umbrales."""
 import json
-from pathlib import Path
 
 import pytest
 

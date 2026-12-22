@@ -79,19 +79,10 @@ td:last-child button + button { margin-left: .35rem; }
 #result-dialog { width: min(94vw, 76rem); }
 #result-tabs { flex-wrap: wrap; }
 .research-note { font-size: 12px; }
-.procedure-summary { grid-column: 1 / -1; min-width: 0; }
 .results-charts > section { min-width: 0; }
 #results-months { overflow-x: auto; }
 #results-months svg { display: block; max-width: none; height: 275px; }
-#results-procedures table { min-width: 900px; }
-#results-procedures caption { text-align: left; color: #a9b9cd; padding-bottom: .75rem; }
-#results-procedures th { vertical-align: bottom; }
-.dose-legend { font-size: 12px; line-height: 1.6; margin-bottom: .6rem; }
-.dose-methodology { border-top: 1px solid #2b384b; padding-top: .75rem; color: #a9b9cd; }
-.dose-methodology summary { cursor: pointer; color: #9dc8f9; }
-.dose-methodology p { max-width: 85ch; font-size: 12px; line-height: 1.6; }
 .result-viewer { display: block; width: 100%; height: 65vh; min-height: 420px; border: 1px solid #2b384b; margin-top: .75rem; background: #101722; }
-.result-image { display: block; max-width: 100%; height: auto; margin: 1rem auto; }
 .result-numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .profile-layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1rem; align-items: start; }
 #profile-index { display: grid; gap: .4rem; position: sticky; top: 1rem; }
@@ -172,7 +163,7 @@ main { padding-inline: clamp(1rem, 3vw, 3rem); }
 .accumulation-report { margin-top: 1rem; }
 @media print {
   header, #folder, #page-title, #status, #page-message, #results-panel, #result-tabs,
-  #job-panel, #result-dialog > form, .accumulation-controls, .accumulation-print, .research-note { display: none !important; }
+  #job-panel, #result-dialog > form, .accumulation-controls, .research-note { display: none !important; }
   :root, body, #result-dialog, table, th, td, p { background: white !important; color: black !important; }
   #result-dialog { position: static; display: block; width: 100%; max-height: none; max-width: none; border: none; box-shadow: none; overflow: visible; }
   #result-dialog::backdrop { display: none; }

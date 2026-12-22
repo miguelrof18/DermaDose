@@ -140,7 +140,6 @@ def choose_folders(initial=""):
         raise ValueError("La ruta debe ser texto.")
     if sys.platform != "win32":
         raise ValueError("Este selector requiere Windows. Usa Explorar carpetas.")
-    import os
     import tempfile
     if not _LOCK.acquire(blocking=False):
         raise ValueError("Ya hay un selector de carpetas abierto.")

@@ -63,7 +63,7 @@ def test_process_eof_and_controlled_error(tmp_path):
         jobs.close()
 
 
-def test_batch_preflight_and_independent_results(tmp_path):
+def test_failed_job_does_not_stop_the_next(tmp_path):
     one, two = tmp_path / 'uno', tmp_path / 'dos'
     for folder in (one, two):
         folder.mkdir()
@@ -74,27 +74,11 @@ def test_batch_preflight_and_independent_results(tmp_path):
     published = []
     jobs = Jobs(build, lambda folder, _: published.append(folder.name))
     try:
-        with pytest.raises(JobConflict):
-            jobs.add_batch([(one, ()), (one, ())], 1)
-        assert jobs.list() == []
-        batch = jobs.add_batch([(one, ('--sin-informe',)), (two, ('--rapido',))], 1)
+        batch = [jobs.add(one, 1, options=('--sin-informe',)), jobs.add(two, 1, options=('--rapido',))]
         assert [jobs.history[j['id']].options for j in batch] == [('--sin-informe',), ('--rapido',)]
         assert jobs.wait(batch[0]['id'])['estado'] == 'error'
         assert jobs.wait(batch[1]['id'])['estado'] == 'terminado'
         assert published == ['dos'] and commands == ['uno', 'dos']
-    finally:
-        jobs.close()
-
-
-def test_batch_conflict_does_not_enqueue_other_cases(tmp_path):
-    one, two = tmp_path / 'uno', tmp_path / 'dos'
-    one.mkdir(); two.mkdir()
-    jobs = Jobs(lambda *_: [sys.executable, '-c', 'import time; time.sleep(20)'])
-    try:
-        first = jobs.add(one, 1)
-        with pytest.raises(JobConflict):
-            jobs.add_batch([(two, ()), (one, ())], 1)
-        assert [job['id'] for job in jobs.list()] == [first['id']]
     finally:
         jobs.close()
 

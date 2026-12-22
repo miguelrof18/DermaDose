@@ -1,6 +1,5 @@
 """Recorridos de la entrega 5 sin WebGL ni datos de pacientes."""
 
-import json
 import os
 from pathlib import Path
 import sys
