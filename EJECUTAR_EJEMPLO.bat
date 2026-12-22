@@ -2,13 +2,13 @@
 setlocal
 cd /d "%~dp0" || goto error
 set "PY=.venv\Scripts\python.exe"
-if not exist "%PY%" (
-    python -m venv .venv || goto error
-)
-"%PY%" -m pip show dermadose >nul 2>&1
-if errorlevel 1 (
-    "%PY%" -m pip install -e . || goto error
-)
+set PYTHONUTF8=1
+if exist "%PY%" "%PY%" herramientas\entorno.py comprobar >nul 2>&1 && goto preparado
+echo Preparando DermaDose antes de abrir el ejemplo...
+set DERMADOSE_DESATENDIDO=1
+call "%~dp0INSTALAR_DERMADOSE.bat" || exit /b 1
+set "DERMADOSE_DESATENDIDO="
+:preparado
 set "CASE=%~dp0examples\ejemplo"
 echo Introduce otra ruta o pulsa Intro para usar el ejemplo incluido.
 echo Pulsa Intro para usar: "%CASE%"

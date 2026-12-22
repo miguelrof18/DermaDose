@@ -2,6 +2,11 @@
 
 ## Sin publicar
 
+### Instalación
+
+- Nuevo `INSTALAR_DERMADOSE.bat`: busca Python 3.10 o posterior (lanzador `py`, `python` del PATH o la instalación por usuario) y, si no hay, ofrece instalar Python 3.12 con `winget`; crea `.venv`, instala DermaDose y ofrece un acceso directo en el escritorio. `--recrear` rehace el entorno.
+- `EJECUTAR_DERMADOSE.bat` y `EJECUTAR_EJEMPLO.bat` comprueban el entorno con `herramientas/entorno.py comprobar` y llaman al instalador cuando falta, cuando el `.venv` se creó en otra carpeta u otro equipo, cuando carga DermaDose de otra copia o cuando cambia `pyproject.toml`. Antes bastaba con que `pip show dermadose` respondiera, así que un entorno copiado o con dependencias antiguas no se reparaba.
+
 ### Informe dosimétrico
 
 - Cabecera con los logos del Servicio Cántabro de Salud y del Hospital Universitario Marqués de Valdecilla y el «Servicio de Radiofísica y Protección Radiológica», sobre una línea azul. El informe lo emite siempre el servicio de física: desaparece el campo «Centro y servicio» del perfil de la sala y la opción `--centro`.
