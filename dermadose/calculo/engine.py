@@ -219,8 +219,16 @@ def _collimation_assumption(events) -> str:
     return text
 
 
-def _factor(factors: dict, name: str, context: dict) -> np.ndarray:
-    return factors[name].evaluate(**context)
+def _factor(factors: dict, name: str, context: dict, defaults: dict | None = None) -> np.ndarray:
+    """Factor ``name``; en ``defaults`` se anota si alguno de sus puntos tomó el factor por defecto."""
+    values, reason = factors[name].evaluate_or_default(**context)
+    if defaults is not None:
+        key = {"table_total": "table_transmission"}.get(name, name)
+        if reason is not None:
+            defaults[key] = {"value": factors[name].fallback, "reason": reason}
+        elif factors[name].identifier.startswith("DEFAULT-FACTOR"):
+            defaults[key] = {"value": factors[name].value, "reason": "en todos los eventos"}
+    return values
 
 
 def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
@@ -240,6 +248,7 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
     kerma = float(ev.ka_r_gy) * (geo.beam.irp_distance_mm/distance)**2
     components["inverse_square"] = (geo.beam.irp_distance_mm/distance)**2
     correction = np.ones(len(distance))
+    defaults: dict[str, dict] = {}   # factores por defecto del perfil usados en este evento
     if stage != "free_air":
         factors = equipment.factors_for(ev)
         context = {"kvp": ev.kvp, "filtration_mm_cu": ev.filtration_mm_cu,
@@ -250,7 +259,7 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
                    "field_fraction_y": np.clip(geo.field_fraction_xy[mask, 1], -1., 1.),
                    "patient_thickness_mm": equipment.patient.get("thickness_mm",
                        2*float(equipment.patient.get("semi_axis_z_mm", 0.)))}
-        cf = _factor(factors, "cf", context)
+        cf = _factor(factors, "cf", context, defaults)
         correction *= cf
         components["cf"] = cf
         # Optional measured profile, relative to central-axis kerma; never a
@@ -265,7 +274,7 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
                              for key, value in context.items()}
             try:
                 if "table_total" in factors:
-                    transmission = _factor(factors, "table_total", table_context)
+                    transmission = _factor(factors, "table_total", table_context, defaults)
                 else:
                     transmission = _factor(factors, "table_normal", table_context)*_factor(
                         factors, "table_angular", table_context)
@@ -278,6 +287,15 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
                 pair = equipment.surface_factor_provider.evaluate_event(ev, geo.field_area_cm2[mask])
                 bsf, fskin = pair.k_bs, pair.k_f
                 surface_factor_audit = pair.audit
+                manual = pair.audit.get("default_factors")
+                if manual:
+                    defaults["backscatter"] = {"value": manual["k_bs"], "reason": manual["reason"]}
+                    defaults["water_air"] = {"value": manual["k_f"], "reason": manual["reason"]}
+                    # Un B constante no dice cómo cambia con el campo: sin una longitud declarada
+                    # no hay con qué calibrar el núcleo y el evento se calcula sin él.
+                    if kernel is not None and kernel.length_cm is None:
+                        kernel = None
+                        defaults["backscatter"]["kernel_off"] = True
                 components["k_BS"] = bsf
                 components["k_f"] = fskin
             else:
@@ -309,6 +327,7 @@ def _dose(ev: IrradiationEvent, equipment: Equipment, surface: SkinSurface,
         "component_ranges": {name: [float(np.min(values)), float(np.max(values))]
                              for name, values in components.items()},
         "at_maximum": at_maximum,
+        "default_factors": defaults,
     }
 
 
@@ -323,7 +342,8 @@ def _model_hvl(ev: IrradiationEvent, equipment: Equipment) -> float | None:
     """
     from dermadose.haz.table_attenuation import hvl_table, hvl_dataset_directory
     import json as _json
-    sf = equipment.raw.get("surface_factors") or {}
+    from dermadose.haz.surface_factors import beam_specification
+    sf = beam_specification(equipment.raw.get("surface_factors"))
     try:
         key = (_json.dumps(sf.get("hvl_measured"), sort_keys=True) if sf.get("provider") == "benmakhlouf_2011_hvl"
                else str(hvl_dataset_directory(sf, Path("."))))
@@ -638,6 +658,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                         if stage == "skin_dose" and equipment.scatter_kernel is not None else None,
                         "factor_ranges_per_sample": [x.get("component_ranges", {}) for x in subreports],
                         "factors_at_maximum": at_max if illuminated else None,
+                        "default_factors": {k: v for x in subreports for k, v in (x.get("default_factors") or {}).items()},
                         "event_parameters": _event_parameters(ev, equipment)})
         # Accumulate in event order (same summation order as before) and keep
         # each event map sparsely: no events-by-surface matrix is allocated.
@@ -681,6 +702,12 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                                          or len(surface.points_mm) <= neighbourhood_limit)
     if detailed and not compute_neighbourhood:
         progress('Media local de 1 cm² no calculada por el tamaño de la malla; PSD puntual y mapa completos.')
+    from dermadose.entrada.default_factors import summarize, text as default_factors_text
+    default_factors = summarize(reports)
+    default_factors_note = default_factors_text(default_factors)
+    if default_factors_note:
+        progress("AVISO: " + default_factors_note)
+    kernel_off = sum(1 for r in reports if (r["default_factors"].get("backscatter") or {}).get("kernel_off"))
     summary = {
         "status": "research_unvalidated_no_clinical_use",
         "quantity": {"free_air": "free_in_air_kerma_at_skin_Gy",
@@ -694,6 +721,7 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
         "stage": stage, "events": reports, "event_count": len(reports),
         "total_rdsr_ka_r_gy": total_rdsr_ka_r,
         "omitted_events": omitted_events,
+        "default_factors": default_factors,
         "psd_point_gy": float(total[peak_index]),
         **{name: float(total[peak_index]) for name in _maximum_names(stage)},
         "psd_point_definition": {
@@ -729,6 +757,9 @@ def calculate(events: Sequence[IrradiationEvent], equipment: Equipment, stage: s
                            + "; ".join(f"evento {o['event_index']}, {o['reason']}" for o in omitted_events)]
                           if omitted_events else []),
                         *([texto] if (texto := _texto_huecos(events)) else []),
+                        *([default_factors_note] if default_factors_note else []),
+                        *([f"Núcleo de retrodispersión desactivado en {kernel_off} evento(s) con retrodispersión por defecto: "
+                           "un valor constante no permite calibrarlo"] if kernel_off else []),
                         *([f"SID nula o ausente en el RDSR en {n_sid} evento(s): se tomó la de eventos próximos del mismo "
                            "plano (solo cambia el tamaño del campo en la piel)"]
                           if (n_sid := sum(1 for ev in events if str(ev.quality.get('sid_mm', '')).startswith('estimated_from'))) else []),

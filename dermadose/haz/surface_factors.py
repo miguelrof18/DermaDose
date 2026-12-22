@@ -301,9 +301,78 @@ class HVLSurfaceFactors:
                 'Rectangular field replaced by equal-area square.']})
 
 
+class ManualSurfaceFactors:
+    """B y f constantes, introducidos a mano en el perfil (default_factors)."""
+    accepts_unknown_beam = True
+
+    class _NoDataset:
+        tables: dict = {}
+
+        def __init__(self, provenance):
+            self.metadata = {'dataset_id': 'default_factors', 'version': 'perfil', 'source': provenance,
+                             'medium': 'water', 'formalism': 'B_air_times_surface_water_air_ratio',
+                             'clinical_validation': False}
+
+    def __init__(self, spec, reason=None):
+        try:
+            self.k_bs, self.k_f = float(spec['k_bs']), float(spec['k_f'])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise InputError('Factores por defecto: faltan la retrodispersión y la conversión aire–agua.') from exc
+        if not (math.isfinite(self.k_bs) and self.k_bs >= 1 and math.isfinite(self.k_f) and self.k_f > 0):
+            raise InputError('Factores por defecto: retrodispersión o conversión aire–agua no válidas.')
+        self.reason = reason or spec.get('reason') or 'factores por defecto del perfil'
+        self.dataset = self._NoDataset(spec.get('provenance') or 'factores por defecto del perfil')
+
+    def evaluate_event(self, event, field_area_cm2, reason=None):
+        area = np.asarray(field_area_cm2, dtype=float)
+        shape = () if area.size == 1 else area.shape
+        kb, kf = (np.full(shape, v) if shape else v for v in (self.k_bs, self.k_f))
+        return FactorPair(kb, kf, {
+            'dataset_id': 'default_factors', 'status': 'default_factors', 'event_uid': event.uid,
+            'default_factors': {'k_bs': self.k_bs, 'k_f': self.k_f, 'reason': reason or self.reason},
+            'source_nodes': [], 'source_quality_flags': [], 'medium': 'water', 'clinical_validation': False,
+            'approximations': ['Factores constantes: no dependen de la calidad del haz ni del tamaño del campo.']})
+
+
+class SurfaceFactorsWithDefault:
+    """Proveedor caracterizado que recurre a los factores por defecto en los eventos que no puede evaluar."""
+    accepts_unknown_beam = True
+
+    def __init__(self, provider, manual):
+        self.provider, self.manual, self.dataset = provider, manual, provider.dataset
+
+    def evaluate_event(self, event, field_area_cm2):
+        if event.kvp is None or event.filtration_mm_cu is None:
+            return self.manual.evaluate_event(event, field_area_cm2, 'sin kVp o filtración en el RDSR')
+        try:
+            return self.provider.evaluate_event(event, field_area_cm2)
+        except InputError as exc:
+            return self.manual.evaluate_event(event, field_area_cm2, str(exc).removeprefix(f'Evento {event.uid}: '))
+
+
+def beam_specification(surface_factors):
+    """Datos del haz (Al fijo y tablas de CHR). Con factores manuales, los del bloque caracterizado, si lo hay."""
+    sf = surface_factors or {}
+    return (sf.get('characterized') or {}) if sf.get('provider') == 'manual' else sf
+
+
 def make_event_provider(spec, *, base_directory=Path('.')):
     if not isinstance(spec, dict):
         raise InputError('surface_factors debe ser un objeto de configuración.')
+    if spec.get('provider') == 'manual':
+        return ManualSurfaceFactors(spec)
+    if 'default_factors' in spec:
+        rest = {k: v for k, v in spec.items() if k != 'default_factors'}
+        manual = ManualSurfaceFactors(spec['default_factors'], 'fuera del dominio de las tablas')
+        try:
+            provider = make_event_provider(rest, base_directory=base_directory)
+        except InputError as exc:
+            manual = ManualSurfaceFactors(spec['default_factors'], str(exc))
+            manual.fallback_note = ('Retrodispersión y conversión aire–agua: se usan los factores por defecto en todos '
+                                    f'los eventos ({exc})')
+            return manual
+        spec.update(rest)   # rutas ya resueltas
+        return SurfaceFactorsWithDefault(provider, manual)
     if spec.get('provider') == 'benmakhlouf_2011_hvl':
         return HVLSurfaceFactors(spec, benmakhlouf_2011())
     if spec.get('provider') == 'benmakhlouf_2011':

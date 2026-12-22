@@ -17,7 +17,7 @@ def copy_profile(root, name="sala"):
 
 
 def test_schema_and_distributed_read_only(tmp_path):
-    assert len(schema()["sections"]) == 7
+    assert len(schema()["sections"]) == 8
     assert len(schema()["sections"][4]["fields"]) >= 9
     rows = perfiles.list_profiles(tmp_path)
     assert all(row["ubicacion"] == "distribuido" for row in rows)
@@ -143,7 +143,7 @@ def test_profile_api(app, tmp_path):
         status, raw = request(app, method, route, json.dumps(data), headers)
         return status, json.loads(raw)
     assert request(app, "GET", "/perfiles.js")[0] == 200
-    assert len(json.loads(request(app, "GET", "/api/perfiles/esquema")[1])["sections"]) == 7
+    assert len(json.loads(request(app, "GET", "/api/perfiles/esquema")[1])["sections"]) == 8
     assert request(app, "POST", "/api/perfiles")[0] == 403
     status, created = send("POST", "/api/perfiles", {"nombre": "sala", "desde": SOURCE})
     assert status == 201

@@ -114,6 +114,9 @@ td:last-child button + button { margin-left: .35rem; }
 .profile-error:empty { display: none; }
 .profile-field.invalid { border-left: 3px solid #ffaaaa; padding-left: .6rem; }
 .profile-controls small { color: #f3d894; }
+.profile-controls small:empty, .default-factor-use:empty { display: none; }
+.default-factor-use { margin: .5rem 0 0; font-size: 13px; color: #a9b9cd; }
+.default-factor-use.active { color: #f3d894; }
 .profile-matrix input { max-width: 7rem; }
 #profile-validation { margin: .8rem 0; }
 #profile-validation > details { margin-bottom: .8rem; color: #a9b9cd; }

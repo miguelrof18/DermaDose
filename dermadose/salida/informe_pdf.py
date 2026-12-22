@@ -1022,6 +1022,11 @@ def _hoja_informe(pdf, caso, vistas, informe_id, centro):
               "Piel con 3 Gy o más", f"{_num(ar[3.0], 0)} cm²"]],
             cols, negritas={(1, 3)} if ar[2.0] > 0 else None)
     # Datos del RDSR que faltaban o se omitieron: nota técnica, fuera de la valoración.
+    from dermadose.entrada.default_factors import text as _texto_factores
+    por_defecto = _texto_factores(caso["res"].get("default_factors") or [])
+    if por_defecto:
+        h.y += 0.1
+        h.parrafo("Nota sobre los factores. " + por_defecto, size=7.5, color=GRIS, interlinea=1.3)
     notas = " ".join(t for t in (_texto_omitidos(caso), _texto_completados(caso)) if t)
     if notas:
         h.y += 0.1

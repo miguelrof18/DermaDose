@@ -2,6 +2,12 @@
 
 ## Sin publicar
 
+### Factores por defecto
+
+- Perfiles: nueva sección «Factores por defecto» (`default_factors`) para salas sin caracterizar. Admite a mano el factor de calibración, la transmisión de mesa y colchoneta, la retrodispersión y la conversión aire–agua. Cada uno se usa si falta el dato del perfil, si no se puede calcular en un evento o, con «Usar siempre estos factores», en todos. Un botón rellena los que estén en blanco con valores orientativos.
+- Los eventos fuera de las tablas o sin kVp o filtración ya no detienen el cálculo si el perfil tiene factores por defecto; sin ellos, nada cambia. El uso queda en los avisos, en cada evento de los resultados, en la incertidumbre y en una nota del informe PDF.
+- «Factor de calibración del kerma» se puede dejar en «No indicar» si hay uno por defecto.
+
 ### Informe dosimétrico
 
 - Cabecera con los logos del Servicio Cántabro de Salud y del Hospital Universitario Marqués de Valdecilla y el «Servicio de Radiofísica y Protección Radiológica», sobre una línea azul. El informe lo emite siempre el servicio de física: desaparece el campo «Centro y servicio» del perfil de la sala y la opción `--centro`.

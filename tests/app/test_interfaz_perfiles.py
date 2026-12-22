@@ -225,3 +225,52 @@ def test_ruler_calibration_and_profile_reload(app, tmp_path):
             assert fields.evaluate_all("els => els.map(e => e.value)") == values
         finally:
             browser.close()
+
+
+@pytest.mark.interfaz
+def test_default_factors_section(app, tmp_path):
+    """Plantilla sin caracterizar: el botón rellena los factores por defecto y la casilla los impone."""
+    app.preferences.update({"carpeta_casos": str(tmp_path)})
+    with pw.sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(headless=True, executable_path=os.getenv("DERMADOSE_TEST_CHROME"))
+        except pw.Error as exc:
+            pytest.skip("Instala Chromium para Playwright o indica DERMADOSE_TEST_CHROME: " + str(exc).splitlines()[0])
+        try:
+            page = browser.new_page(viewport={"width": 1280, "height": 1000})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            perfiles.create(tmp_path, {"nombre": "Sala nueva"})
+            page.goto(f"http://127.0.0.1:{app.server_port}/#/perfiles/biblioteca%2FSala%20nueva.json")
+            save = page.get_by_role("button", name="Guardar perfil", exact=True)
+            pw.expect(save).to_be_disabled()                       # falta la filtración
+            page.locator("#profile-index").get_by_role("button", name="Factores por defecto", exact=False).click()
+            section = page.locator("#profile-block-default_factors")
+            section.get_by_label("Transmisión de mesa y colchoneta por defecto", exact=True).fill("0,75")
+            section.get_by_role("button", name="Rellenar con valores orientativos", exact=True).click()
+            pw.expect(section.get_by_label("Transmisión de mesa y colchoneta por defecto", exact=True)).to_have_value("0,75")
+            pw.expect(section.get_by_label("Factor de retrodispersión por defecto", exact=True)).to_have_value("1,47")
+            pw.expect(save).to_be_enabled(timeout=10000)
+            use = section.locator('[data-factor="cf"]')
+            pw.expect(use).to_contain_text("Ahora manda el dato del perfil")
+            pw.expect(section.locator('[data-factor="backscatter"]')).to_contain_text("no da la filtración fija")
+            section.get_by_label("Usar siempre estos factores en lugar de los del perfil", exact=True).check()
+            pw.expect(use).to_contain_text("Se usa en todos los eventos", timeout=10000)
+            pw.expect(save).to_be_enabled(timeout=10000)
+            if os.getenv("DERMADOSE_CAPTURAS"):
+                Path(os.environ["DERMADOSE_CAPTURAS"]).mkdir(parents=True, exist_ok=True)
+                page.locator("#folder").evaluate("el => { el.textContent = 'Carpeta de casos sintéticos'; }")
+                section.scroll_into_view_if_needed()
+                page.screenshot(path=str(Path(os.environ["DERMADOSE_CAPTURAS"]) / "factores_por_defecto.png"))
+            save.click()
+            pw.expect(page.locator("#profile-validation-state")).to_have_text("Perfil guardado.")
+            stored = json.loads((tmp_path / "_perfiles" / "Sala nueva.json").read_text(encoding="utf-8"))["default_factors"]
+            assert stored["always"] is True and stored["table_transmission"] == .75
+            assert stored["backscatter"]["value"] == 1.47 and "Benmakhlouf" in stored["backscatter"]["source"]
+            water = section.get_by_label("Conversión aire–agua por defecto", exact=True)
+            water.fill("")
+            pw.expect(page.locator("#pf-default_factors-water_air .profile-error")).to_contain_text("se dan juntas", timeout=10000)
+            pw.expect(save).to_be_disabled()
+            assert not errors, errors
+        finally:
+            browser.close()

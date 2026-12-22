@@ -1,8 +1,8 @@
 """Equipment profile in the simplified format (DermaDose profile 1).
 
-One JSON file per angiography system, seven blocks, every field optional:
+One JSON file per angiography system, up to eight blocks:
 
-    device, geometry, beam, calibration, table, patient, dosimetry
+    device, geometry, beam, calibration, table, patient, dosimetry, default_factors
 
 Each profile is complete and standalone: nothing is inherited from another
 profile, and a field the calculation needs must be written. A number may be written
@@ -24,6 +24,7 @@ from typing import Any
 
 from dermadose import DATA_DIR
 from dermadose.domain import InputError
+from dermadose.entrada import default_factors
 
 PACKAGE_DATA = DATA_DIR
 GENERIC = PACKAGE_DATA/"perfil_generico.json"
@@ -33,7 +34,7 @@ RETIRED = {
     # El maniquí se ancla siempre por los hombros (shoulders_from_head_edge_mm); estos ya no se usan.
     "patient": ("phantom_anchor", "head_from_head_edge_mm"),
 }
-BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry")
+BLOCKS = ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry", "default_factors")
 FIELDS = {
     "device": {"name", "institution", "manufacturer", "model", "notes"},
     "geometry": {"source_to_isocenter_mm", "reference_point_from_isocenter_mm", "field_size_at", "collimation",
@@ -43,6 +44,7 @@ FIELDS = {
     "table": {"size_mm", "readings_to_motion", "reference", "tabletop", "mattress", "transmission"},
     "patient": {"shoulders_from_head_edge_mm"},
     "dosimetry": {"surface_factors", "scatter_kernel"},
+    "default_factors": {"cf", "table_transmission", "backscatter", "water_air", "always"},
 }
 POSTURES = {"supine_head_first": "HFS", "supine_feet_first": "FFS", "prone_head_first": "HFP", "prone_feet_first": "FFP"}
 HVL_TOLERANCE = 0.05
@@ -354,6 +356,191 @@ def _cf_factor(cf) -> dict:
             "identifier": "PROFILE-CF", "relative_standard_uncertainty": None}
 
 
+def _surface_specification(profile: dict, base_directory: Path, characterization: dict):
+    """(surface_factors, filas de comprobación de CHR, avisos) del haz que declara el perfil."""
+    beam, dos = profile["beam"], profile["dosimetry"]
+    fixed = _positive(beam["fixed_filtration_mm_al"], "beam.fixed_filtration_mm_al")
+    with_cu = float(_value(beam.get("al_with_cu_filter_mm", 0.)))
+    common = {"target": "W", "field_shape_policy": "equal_area", "out_of_domain": "error",
+              "incident_kerma_basis": "free_in_air_without_backscatter",
+              "quality_basis": "event_kvp_filtration_proxy_at_surface",
+              "allow_water_phantom_approximation": True, "aluminium_policy": "fixed_plus_event"}
+    kind = dos.get("surface_factors", "benmakhlouf_2011")
+    if kind == "spectral":
+        try:
+            directory = _spectral_dataset(beam, Path(base_directory), characterization)
+        except InputError as exc:
+            kind = "benmakhlouf_2011"
+            characterization.setdefault("warnings", []).append(
+                f"Factores de Benmakhlouf (tabla 3) en lugar de las tablas espectrales: {exc}")
+    if kind == "spectral":
+        surface = {"provider": "tabulated_water", "inherent_al_mm": fixed, "dataset_directory": str(directory),
+                   "expected_anode_angle_deg": float(_value(beam["anode_angle_deg"])),
+                   "provenance": _source(beam["fixed_filtration_mm_al"]) or "Al fijo supuesto", **common}
+    elif kind == "benmakhlouf_2011":
+        directory = PACKAGE_DATA/"benmakhlouf_2011"
+        surface = {"provider": "benmakhlouf_2011", "inherent_al_mm": fixed,
+                   "aluminium_interpolation": "linear_between_families",
+                   "provenance": "Benmakhlouf et al. 2011, tabla 3", **common}
+        surface["aluminium_fallback"] = "nearest_family"
+    elif kind == "benmakhlouf_chr":
+        directory = PACKAGE_DATA/"benmakhlouf_2011"
+        if not beam.get("hvl_measured"):
+            raise InputError("Perfil: Benmakhlouf por CHR necesita las CHR medidas (beam.hvl_measured).")
+        surface = {"provider": "benmakhlouf_2011_hvl", "inherent_al_mm": fixed,
+                   "hvl_measured": [{"kvp": float(m["kvp"]), "cu_mm": float(m.get("cu_mm", 0.) or 0.),
+                                     "hvl_mm_al": float(m["hvl_mm_al"])} for m in beam["hvl_measured"]],
+                   "provenance": "Benmakhlouf et al. 2011, tabla 3, por CHR medida y lado del campo"}
+    else:
+        raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral', 'benmakhlouf_2011' o 'benmakhlouf_chr'.")
+    hvl_rows, hvl_warnings = ([], []) if kind == "benmakhlouf_chr" else _hvl_report(beam, directory)
+    characterization.update(surface_factors=kind, tables=str(directory),
+                            tables_csv_sha256=_csv_sha256(directory) if kind == "spectral" else None)
+    hvl_warnings = characterization.get("warnings", []) + hvl_warnings
+    return surface, hvl_rows, hvl_warnings
+
+
+def _table_specification(tab: dict, table: dict, with_cu: float, mattress_free) -> dict:
+    """table_attenuation del modelo que declara el perfil. Con espesor de carbono, fija también el de ``table``."""
+    tr = tab["transmission"]
+    model = str(_value(tr.get("model", "chr"))).lower()
+    models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018"}
+    if model not in models:
+        raise InputError(f"Perfil: table.transmission.model debe ser uno de {list(models)}.")
+    attenuation = {"model": models[model], "al_with_cu_mm": with_cu}
+    if model == "chr":
+        if "density_g_cm3" not in tr:
+            raise InputError("Perfil: falta table.tabletop.density_g_cm3, la densidad de la fibra de carbono del "
+                             "tablero (g/cm3; 1,78 es la que da Bayer para Radimetrics).")
+        attenuation["density_g_cm3"] = _positive(tr["density_g_cm3"], "table.tabletop.density_g_cm3")
+    if model == "delorenzo":
+        attenuation.update(identifier="DELORENZO-2018",
+                           provenance=(_source(tr) or "Ajuste genérico de DeLorenzo et al. (2018), no medido en esta mesa"))
+    elif "t0" not in tr and "thickness_mm" not in tr:
+        raise InputError("Perfil: el modelo chr necesita table.tabletop.thickness_mm (espesor equivalente de carbono "
+                         "del tablero) o table.transmission.t0 medida (tablero y colchoneta).")
+    # thickness_mm prevalece sobre t0.
+    elif "thickness_mm" not in tr:
+        attenuation.update(t0_reference=float(_value(tr["t0"])), kvp_ref=float(_value(tr.get("kvp", 70))),
+                           cu_ref=float(_value(tr.get("cu_mm", 0.4))),
+                           identifier=f"HVL-CARBON-T{float(_value(tr['t0'])):.2f}",
+                           provenance=(_source(tr) or "T0 supuesta, no medida en esta mesa")
+                           + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
+    else:
+        carbon = _positive(_value(tr["thickness_mm"]), "table.tabletop.thickness_mm")
+        # El espesor declarado es el de la mesa: la geometría (qué rayos la cruzan) usa el mismo,
+        # no el tercer valor de size_mm.
+        table["thickness_mm"] = carbon
+        table["thickness_source"] = "table.tabletop.thickness_mm"
+        attenuation.update(thickness_mm=carbon, identifier=f"HVL-CARBON-{carbon:g}MM",
+                           provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
+                           + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
+        # La colchoneta se añade aquí, no con t0 (que ya la incluye si se midió sobre ella).
+        # attenuates = false: la colchoneta solo cuenta para colocar al paciente (su espesor), no atenúa.
+        free = mattress_free
+        if free is not None and float(_value(free)) > 0 and tr.get("mattress_attenuates", True):
+            density = tr.get("mattress_density_g_cm3")
+            attenuation["mattress"] = {
+                "free_thickness_mm": float(_value(free)),
+                "density_g_cm3": float(_value(density)) if density is not None else MATTRESS_DENSITY,
+                "material": str(tr.get("mattress_material", "polyurethane")),
+                "density_source": (_source(density) if density is not None else None)
+                or f"supuesta: espuma de poliuretano de {MATTRESS_DENSITY} g/cm3 sin comprimir"}
+    return attenuation
+
+
+def _describe(exc: Exception) -> str:
+    return f"falta el campo {exc.args[0]}" if isinstance(exc, KeyError) and exc.args else str(exc)
+
+
+def _factor_specifications(profile, tab, table, with_cu, mattress_free, base_directory, characterization,
+                           defaults, usage):
+    """Factores de superficie y de la mesa: los caracterizados y, si faltan, fallan o el perfil lo pide,
+    los de ``default_factors``. Anota en ``usage`` cuándo se usa cada factor por defecto."""
+    beam, always = profile["beam"], defaults["always"]
+    manual_surface, manual_table = "backscatter" in defaults, "table_transmission" in defaults
+    forced = "el perfil pide usar siempre los factores por defecto"
+    surface, rows, warnings, reason = None, [], [], None
+    if always and manual_surface and manual_table:
+        reason = forced      # nada depende del haz: no se caracteriza
+    elif manual_surface and "fixed_filtration_mm_al" not in beam and not beam.get("hvl_measured"):
+        reason = "el perfil no da la filtración fija ni las CHR"
+    else:
+        try:
+            characterization.update(_characterize_beam(profile, profile))
+            surface, rows, warnings = _surface_specification(profile, base_directory, characterization)
+        except (InputError, KeyError) as exc:
+            if not manual_surface:
+                raise
+            reason = f"no se pudo caracterizar el haz: {_describe(exc)}"
+        else:
+            if always and manual_surface:
+                reason = forced
+    if manual_surface:
+        manual = {"k_bs": defaults["backscatter"], "k_f": defaults["water_air"],
+                  "provenance": "factores por defecto del perfil"}
+        mode = "always" if reason == forced else "missing" if reason else "fallback"
+        usage["backscatter"] = usage["water_air"] = {"mode": mode, "reason": reason}
+        if reason:
+            characterization.setdefault("origin", "sin caracterizar")
+            characterization.update(surface_factors="manual", tables=None, tables_csv_sha256=None)
+            surface = {"provider": "manual", "reason": reason, **manual,
+                       **({"characterized": surface} if surface is not None else {})}
+        else:
+            surface["default_factors"] = manual
+
+    reason = None
+    try:
+        attenuation = _table_specification(tab, table, with_cu, mattress_free)
+        if surface["provider"] == "manual" and "characterized" not in surface and not manual_table:
+            raise InputError("Perfil: sin la filtración fija ni las CHR del haz no se puede calcular la transmisión de la "
+                             "mesa. Escriba default_factors.table_transmission o complete beam.fixed_filtration_mm_al.")
+        if surface["provider"] == "manual" and "characterized" not in surface:
+            reason = "el perfil no da los datos del haz que necesita el modelo de transmisión"
+    except (InputError, KeyError) as exc:
+        if not manual_table:
+            raise
+        reason = _describe(exc)
+    if manual_table:
+        if always:
+            reason = forced
+        value = defaults["table_transmission"]
+        usage["table_transmission"] = {"mode": "always" if always else "missing" if reason else "fallback", "reason": reason}
+        if reason:
+            attenuation = {"model": "manual", "value": value, "reason": reason, "al_with_cu_mm": with_cu,
+                           "provenance": "factor por defecto del perfil"}
+        else:
+            attenuation["default_value"] = value
+    return surface, rows, warnings, attenuation
+
+
+def _default_warnings(defaults: dict, usage: dict) -> list[str]:
+    return [f"{default_factors.NAMES[name]}: se usa el factor por defecto {default_factors.number(defaults[name])} en todos "
+            f"los eventos ({usage[name]['reason']})." for name in default_factors.NAMES
+            if name in usage and usage[name]["mode"] != "fallback"]
+
+
+def _calibration_factor(cal: dict, defaults: dict, usage: dict) -> dict:
+    manual = defaults.get("cf")
+    if manual is None:
+        return _cf_factor(cal["cf"])
+    reason, factor = None, None
+    if defaults["always"]:
+        reason = "el perfil pide usar siempre los factores por defecto"
+    elif "cf" not in cal:
+        reason = "el perfil no da el factor de calibración"
+    else:
+        try:
+            factor = _cf_factor(cal["cf"])
+        except (InputError, KeyError) as exc:
+            reason = _describe(exc)
+    usage["cf"] = {"mode": "always" if defaults["always"] else "missing" if reason else "fallback", "reason": reason}
+    if factor is not None:
+        return {**factor, "fallback_value": manual}
+    return {"value": manual, "provenance": "factor por defecto del perfil", "identifier": "DEFAULT-FACTOR-CF",
+            "relative_standard_uncertainty": None}
+
+
 def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
     """Engine configuration for a simplified profile."""
     profile = load_profile(data)
@@ -369,9 +556,9 @@ def to_internal(data: dict, base_directory: Path = Path(".")) -> dict:
 
 
 def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
-    characterization = _characterize_beam(profile, profile)
+    defaults, usage, characterization = default_factors.read(profile.get("default_factors")), {}, {}
     dev, geo, beam = profile["device"], profile["geometry"], profile["beam"]
-    cal, pat, dos = profile["calibration"], profile.get("patient", {}), profile["dosimetry"]
+    cal, pat, dos = profile.get("calibration", {}), profile.get("patient", {}), profile["dosimetry"]
     tab = _table_internal(profile["table"])
     tracked = {"geometry": ("source_to_isocenter_mm", "reference_point_from_isocenter_mm"),
                "beam": ("anode_angle_deg", "fixed_filtration_mm_al", "al_with_cu_filter_mm"),
@@ -380,6 +567,9 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                "patient": ("shoulders_from_head_edge_mm",)}
     assumed = [f"{block}.{key}" for block, keys in tracked.items() for key in keys
                if key in profile.get(block, {}) and _source(profile[block][key]) is None]
+    cf = _calibration_factor(cal, defaults, usage)
+    if usage.get("cf", {}).get("mode") in ("always", "missing") and "calibration.cf" not in assumed:
+        assumed.append("calibration.cf")
     assumed += _table_assumed(profile["table"])
     if "reference" not in profile["table"]:
         assumed.append("table.reference (ausente: se estima)")
@@ -426,90 +616,15 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                               "status": "measured_profile_reference",
                               "provenance": _source(r) or "perfil de equipo"}
 
-    fixed = _positive(beam["fixed_filtration_mm_al"], "beam.fixed_filtration_mm_al")
-    with_cu = float(_value(beam.get("al_with_cu_filter_mm", 0.)))
-    common = {"target": "W", "field_shape_policy": "equal_area", "out_of_domain": "error",
-              "incident_kerma_basis": "free_in_air_without_backscatter",
-              "quality_basis": "event_kvp_filtration_proxy_at_surface",
-              "allow_water_phantom_approximation": True, "aluminium_policy": "fixed_plus_event"}
-    kind = dos.get("surface_factors", "benmakhlouf_2011")
-    if kind == "spectral":
-        try:
-            directory = _spectral_dataset(beam, Path(base_directory), characterization)
-        except InputError as exc:
-            kind = "benmakhlouf_2011"
-            characterization.setdefault("warnings", []).append(
-                f"Factores de Benmakhlouf (tabla 3) en lugar de las tablas espectrales: {exc}")
-    if kind == "spectral":
-        surface = {"provider": "tabulated_water", "inherent_al_mm": fixed, "dataset_directory": str(directory),
-                   "expected_anode_angle_deg": float(_value(beam["anode_angle_deg"])),
-                   "provenance": _source(beam["fixed_filtration_mm_al"]) or "Al fijo supuesto", **common}
-    elif kind == "benmakhlouf_2011":
-        directory = PACKAGE_DATA/"benmakhlouf_2011"
-        surface = {"provider": "benmakhlouf_2011", "inherent_al_mm": fixed,
-                   "aluminium_interpolation": "linear_between_families",
-                   "provenance": "Benmakhlouf et al. 2011, tabla 3", **common}
-        surface["aluminium_fallback"] = "nearest_family"
-    elif kind == "benmakhlouf_chr":
-        directory = PACKAGE_DATA/"benmakhlouf_2011"
-        if not beam.get("hvl_measured"):
-            raise InputError("Perfil: Benmakhlouf por CHR necesita las CHR medidas (beam.hvl_measured).")
-        surface = {"provider": "benmakhlouf_2011_hvl", "inherent_al_mm": fixed,
-                   "hvl_measured": [{"kvp": float(m["kvp"]), "cu_mm": float(m.get("cu_mm", 0.) or 0.),
-                                     "hvl_mm_al": float(m["hvl_mm_al"])} for m in beam["hvl_measured"]],
-                   "provenance": "Benmakhlouf et al. 2011, tabla 3, por CHR medida y lado del campo"}
-    else:
-        raise InputError("Perfil: dosimetry.surface_factors debe ser 'spectral', 'benmakhlouf_2011' o 'benmakhlouf_chr'.")
-    hvl_rows, hvl_warnings = ([], []) if kind == "benmakhlouf_chr" else _hvl_report(beam, directory)
-    characterization.update(surface_factors=kind, tables=str(directory),
-                            tables_csv_sha256=_csv_sha256(directory) if kind == "spectral" else None)
-    hvl_warnings = characterization.get("warnings", []) + hvl_warnings
     kernel = dos.get("scatter_kernel", False)
-
-    tr = tab["transmission"]
-    model = str(_value(tr.get("model", "chr"))).lower()
-    models = {"chr": "hvl_carbon_fibre", "delorenzo": "delorenzo_2018"}
-    if model not in models:
-        raise InputError(f"Perfil: table.transmission.model debe ser uno de {list(models)}.")
-    attenuation = {"model": models[model], "al_with_cu_mm": with_cu}
-    if model == "chr":
-        if "density_g_cm3" not in tr:
-            raise InputError("Perfil: falta table.tabletop.density_g_cm3, la densidad de la fibra de carbono del "
-                             "tablero (g/cm3; 1,78 es la que da Bayer para Radimetrics).")
-        attenuation["density_g_cm3"] = _positive(tr["density_g_cm3"], "table.tabletop.density_g_cm3")
-    if model == "delorenzo":
-        attenuation.update(identifier="DELORENZO-2018",
-                           provenance=(_source(tr) or "Ajuste genérico de DeLorenzo et al. (2018), no medido en esta mesa"))
-    elif "t0" not in tr and "thickness_mm" not in tr:
-        raise InputError("Perfil: el modelo chr necesita table.tabletop.thickness_mm (espesor equivalente de carbono "
-                         "del tablero) o table.transmission.t0 medida (tablero y colchoneta).")
-    # thickness_mm prevalece sobre t0.
-    elif "thickness_mm" not in tr:
-        attenuation.update(t0_reference=float(_value(tr["t0"])), kvp_ref=float(_value(tr.get("kvp", 70))),
-                           cu_ref=float(_value(tr.get("cu_mm", 0.4))),
-                           identifier=f"HVL-CARBON-T{float(_value(tr['t0'])):.2f}",
-                           provenance=(_source(tr) or "T0 supuesta, no medida en esta mesa")
-                           + " | modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
-    else:
-        carbon = _positive(_value(tr["thickness_mm"]), "table.tabletop.thickness_mm")
-        # El espesor declarado es el de la mesa: la geometría (qué rayos la cruzan) usa el mismo,
-        # no el tercer valor de size_mm.
-        table["thickness_mm"] = carbon
-        table["thickness_source"] = "table.tabletop.thickness_mm"
-        attenuation.update(thickness_mm=carbon, identifier=f"HVL-CARBON-{carbon:g}MM",
-                           provenance=(_source(tr.get("thickness_mm")) or f"Espesor equivalente de carbono del tablero supuesto: {carbon:g} mm")
-                           + " | T0 calculada con el modelo de la CHR (Bayer/Radimetrics), ec. de docs/configuracion.md")
-        # La colchoneta se añade aquí, no con t0 (que ya la incluye si se midió sobre ella).
-        # attenuates = false: la colchoneta solo cuenta para colocar al paciente (su espesor), no atenúa.
-        free = mattress_free
-        if free is not None and float(_value(free)) > 0 and tr.get("mattress_attenuates", True):
-            density = tr.get("mattress_density_g_cm3")
-            attenuation["mattress"] = {
-                "free_thickness_mm": float(_value(free)),
-                "density_g_cm3": float(_value(density)) if density is not None else MATTRESS_DENSITY,
-                "material": str(tr.get("mattress_material", "polyurethane")),
-                "density_source": (_source(density) if density is not None else None)
-                or f"supuesta: espuma de poliuretano de {MATTRESS_DENSITY} g/cm3 sin comprimir"}
+    with_cu = float(_value(beam.get("al_with_cu_filter_mm", 0.)))
+    surface, hvl_rows, hvl_warnings, attenuation = _factor_specifications(
+        profile, tab, table, with_cu, mattress_free, Path(base_directory), characterization, defaults, usage)
+    if "table_transmission" in usage and usage["table_transmission"]["mode"] != "fallback" \
+            and "table.transmission" not in assumed:
+        assumed.append("table.transmission")
+    if "backscatter" in usage and usage["backscatter"]["mode"] != "fallback":
+        assumed.append("dosimetry.surface_factors")
 
     posture = pat.get("posture")
     if "posture" in pat and posture not in POSTURES:
@@ -527,7 +642,7 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                      "source_to_irp_mm": sod - ref if sod is not None else None, "field_reference": geo["field_size_at"],
                      "collimation_shape": geo["collimation"], "rotation_order": "primary_then_secondary",
                      "isocenter_mm": [0, 0, 0], "table_coordinates": "legacy"},
-        "factors": {"cf": _cf_factor(cal["cf"])},
+        "factors": {"cf": cf},
         "table_attenuation": attenuation,
         "surface_factors": surface,
         **({"scatter_kernel": kernel} if kernel not in (None, False) else {}),
@@ -538,7 +653,8 @@ def _to_internal(profile: dict, data: dict, base_directory: Path) -> dict:
                      **({"default_posture": POSTURES[posture]} if posture is not None else {}),
                      "hvl_check": hvl_rows,
                      "beam_characterization": characterization,
-                     "warnings": hvl_warnings + ([f"Datos supuestos (sin 'source'): {', '.join(assumed)}."]
+                     **({"default_factors": {**defaults, "usage": usage}} if usage else {}),
+                     "warnings": hvl_warnings + _default_warnings(defaults, usage) + ([f"Datos supuestos (sin 'source'): {', '.join(assumed)}."]
                                                  if assumed else [])},
     }
 
@@ -626,8 +742,12 @@ def main(argv=None) -> int:
     report = internal["_profile"]
     print(f"Perfil {report['device'].get('name', '')}: {internal['validation_status']}")
     beam = report["beam_characterization"]
-    print(f"  Haz: ánodo de {beam['anode_angle_deg']} ({beam['anode_angle_source']}), "
-          f"Al fijo {beam['fixed_filtration_mm_al']} mm ({beam['origin']}); tablas {beam['surface_factors']}: {beam['tables']}")
+    if "anode_angle_deg" in beam:
+        print(f"  Haz: ánodo de {beam['anode_angle_deg']} ({beam['anode_angle_source']}), "
+              f"Al fijo {beam.get('fixed_filtration_mm_al')} mm ({beam.get('origin')}); "
+              f"tablas {beam['surface_factors']}: {beam['tables']}")
+    else:
+        print("  Haz: sin caracterizar; retrodispersión y conversión aire–agua por defecto")
     for row in report["hvl_check"]:
         print(f"  CHR {row['kvp']:g} kV, {row['cu_mm']:g} mm Cu: medida {row['measured_mm_al']:g}, "
               f"modelo {row['model_mm_al']}, diferencia {row['relative_difference']}")

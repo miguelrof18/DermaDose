@@ -89,5 +89,19 @@
     },
     "surface_factors": null,
     "scatter_kernel": {"enabled": false, "shape": "exponential_over_r", "margin_mm": 100, "grid_mm": null, "length_cm": null}
+  },
+  "default_factors": {
+    "_ayuda": {
+      "cf": "Factor de calibración del Ka,r (kerma medido / kerma indicado). Se usa si falta calibration.cf o si un evento queda fuera de las tensiones de su tabla. 1 = sin corrección.",
+      "table_transmission": "Transmisión del tablero y la colchoneta juntos (kerma con mesa / sin mesa; mayor que 0, hasta 1). Es un valor único: no aumenta la atenuación en las proyecciones oblicuas. Se usa si el modelo de transmisión no se puede calcular.",
+      "backscatter": "Factor de retrodispersión B en agua (1 a 2), referido al kerma incidente en aire. No cambia con el haz ni con el tamaño del campo. Se da junto con water_air.",
+      "water_air": "Conversión de kerma en aire a kerma en agua, cociente (μen/ρ) agua/aire (0,9 a 1,2). Se da junto con backscatter.",
+      "always": "false: cada factor por defecto se usa solo si falta el dato del perfil o falla su cálculo. true: los escritos aquí sustituyen a los del perfil en todos los eventos (sala sin caracterizar)."
+    },
+    "cf": null,
+    "table_transmission": null,
+    "backscatter": null,
+    "water_air": null,
+    "always": false
   }
 }

@@ -8,7 +8,7 @@ calculadas para el Azurion de Hemodinámica 1 (artículo de DermaDose, apartado 
   (±5,5 %); con ``t0`` medida, normal 3 %.
 * Colchoneta bajo carga (±2,3 %) y posición en la mesa (±2,0 %).
 * Anatomía: TC del paciente ±5 %; maniquí ICRP ±10 %.
-* B (1 %), f (2,5 %), efecto talón (triangular 0,88–1–1,05) y resolución de la malla (±0,5 %).
+* B (1 %; uniforme 0,85–1,11 si es el factor por defecto constante), f (2,5 %), efecto talón (triangular 0,88–1–1,05) y resolución de la malla (±0,5 %).
 * Retrodispersión en los bordes (uniforme entre 0,952 y 1) solo si el núcleo está apagado.
 
 Cada componente es un factor multiplicativo (PSD real / PSD calculada); se combinan por Monte Carlo
@@ -46,7 +46,12 @@ def components(config: dict, surface: str) -> list[dict]:
         add("anatomia", "Anatomía: TC del paciente", "Usym", 0.05)
     else:
         add("anatomia", "Anatomía: maniquí ICRP", "Usym", 0.10)
-    add("B", "Factor de retrodispersión B", "N", 0.01)
+    if "dosimetry.surface_factors" in assumed:
+        # Un B único frente a los de la tabla 3 de Benmakhlouf (50–120 kV, 0–0,9 mm Cu, campos de 10 a 25 cm):
+        # con B = 1,47, entre −15 % y +11 %.
+        add("B", "Factor de retrodispersión B por defecto (constante)", "U", [0.85, 1.11])
+    else:
+        add("B", "Factor de retrodispersión B", "N", 0.01)
     add("f", "Factor de conversión f", "N", 0.025)
     if not kernel_on:
         add("bordes", "Retrodispersión en los bordes del campo (núcleo apagado)", "U", [0.952, 1.0])
