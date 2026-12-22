@@ -10,8 +10,8 @@ call "%~dp0INSTALAR_DERMADOSE.bat" || exit /b 1
 set "DERMADOSE_DESATENDIDO="
 :preparado
 set "CASE=%~dp0examples\ejemplo"
-echo Introduce otra ruta o pulsa Intro para usar el ejemplo incluido.
-echo Pulsa Intro para usar: "%CASE%"
+echo Escribe la ruta de la carpeta del caso: un RDSR .dcm y un perfil de equipo .json.
+echo Pulsa Intro para usar "%CASE%" (copia antes tu RDSR en ella).
 set /p "CASE=Carpeta: "
 set "CASE=%CASE:"=%"
 if not exist "%CASE%\." goto error

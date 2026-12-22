@@ -1,7 +1,6 @@
 # Resultados de cada caso y base de datos común
 
-Desde la versión 0.21.0 cada caso deja sus resultados en `CASO/resultados/`, compactos
-(unos 5 MB por caso con la TC del paciente, frente a más de 100 MB antes):
+Cada caso deja sus resultados en `CASO/resultados/`:
 
 | Fichero | Contenido |
 |---|---|
@@ -13,8 +12,6 @@ Desde la versión 0.21.0 cada caso deja sus resultados en `CASO/resultados/`, co
 | `figuras/` | `mapa_3d.png`, `histograma_dosis_area.png` |
 | `auditoria/` | `resultados.json.gz` (todas las métricas, hipótesis y trazabilidad), `configuracion_efectiva.json`, `seleccion_entrada.json`, `diagnostico_geometria.json` |
 | `mapa_3d_interactivo.html` | Solo con `--visor` (hasta 80 MB). En la aplicación no se genera por defecto: «Generar visor 3D» en Mapa 3D recalcula el procedimiento con el visor |
-
-Ya no se guardan los mapas de cada evento, `RESUMEN.md` ni `mapa_2d.png`.
 
 ### Mallas compartidas (`_mallas`)
 

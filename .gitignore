@@ -10,5 +10,10 @@ resultados/
 *.nii.gz
 *.nrrd
 *.mha
+# Casos y bases de datos locales: pueden contener datos de pacientes
+/examples/*
+!/examples/ejemplo/
+*.sqlite
+*.sqlite-*
 # Carpeta fija de las salas de la aplicación (datos locales)
 /salas/
