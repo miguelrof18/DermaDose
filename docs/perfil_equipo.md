@@ -1,6 +1,6 @@
 # Perfil de equipo (formato simplificado)
 
-Un fichero JSON por angiógrafo y uso, con siete bloques. Cada perfil es completo e
+Un fichero JSON por angiógrafo y uso, con ocho bloques (el último, opcional). Cada perfil es completo e
 independiente: si una misma sala necesita dos configuraciones (por ejemplo, la de la
 sala y la que emula Radimetrics), se escriben dos perfiles enteros. Un perfil nunca
 toma datos de otro ni del perfil genérico: lo que el cálculo necesita tiene que estar
@@ -46,6 +46,7 @@ campos con su valor por defecto y una nota de ayuda; cópiela para una sala nuev
 | `patient` | `shoulders_from_head_edge_mm` | Distancia del borde de cabecera del tablero a la parte superior de los hombros del maniquí (mm). El maniquí queda centrado y apoyado en la colchoneta por el punto más posterior de la espalda. Con los pies primero, los pies en el borde. `phantom_anchor` y `head_from_head_edge_mm` de perfiles antiguos se ignoran. `--distancia-hombros-mm` la cambia en un cálculo. | 300 mm |
 | `dosimetry` | `surface_factors` | `spectral` (tablas del espectro del tubo), `benmakhlouf_chr` (tabla 3 de Benmakhlouf et al. buscada por la CHR medida y el lado del campo) o `benmakhlouf_2011` (tabla 3 buscada por kV, Al y Cu). | `spectral` si el perfil trae el ángulo y `hvl_measured` sin aluminio fijo y SpekPy está instalado; en cualquier otro caso, `benmakhlouf_2011` |
 | | `scatter_kernel` | `false`, `true` o `{enabled, shape, margin_mm, grid_mm, length_cm}` (el objeto con `"enabled": false` deja el núcleo apagado y sus opciones a la vista; `--dispersion-fuera-campo` lo enciende en un cálculo y conserva esas opciones): reparte la retrodispersión con un núcleo calibrado con las mismas tablas (bordes del campo y piel vecina). Ver [Retrodispersión fuera del campo](dispersion_fuera_campo.md). | `false` |
+| `default_factors` | `cf`, `table_transmission`, `backscatter`, `water_air`, `always` | Opcional. Factores constantes introducidos a mano para una sala sin caracterizar o como reserva. Ver [Factores por defecto](#factores-por-defecto). | No se usan |
 
 La colocación automática usa la postura codificada en el RDSR. Si falta, supone decúbito supino con cabeza primero (HFS) y registra la suposición. En perfiles antiguos que indiquen `patient.posture`, ese valor se usa cuando falta la postura del RDSR.
 
@@ -58,6 +59,39 @@ python -m dermadose.perfil equipos/azurion_hemodinamica_1.json [--interno]
 Al cargarse, el perfil se traduce a la configuración interna (la de
 `docs/configuracion.md`), que se guarda en `configuracion_efectiva.json`. Los
 perfiles en formato interno siguen funcionando.
+
+## Factores por defecto
+
+```json
+"default_factors": {"cf": 1.0, "table_transmission": 0.8, "backscatter": 1.47, "water_air": 1.03, "always": false}
+```
+
+Cada factor escrito se usa en tres casos:
+
+1. **Falta el dato.** Sin `calibration.cf` se usa `cf`. Sin filtración fija ni CHR se usan
+   `backscatter` y `water_air`, y también `table_transmission`, porque el modelo de la mesa
+   necesita la CHR.
+2. **Falla el cálculo.** Si el haz no se puede caracterizar, vale para todos los eventos. Si solo
+   un evento queda fuera de las tablas (tensión, cobre, campo) o no trae kVp o filtración, el
+   valor por defecto entra solo en ese evento; los demás no cambian.
+3. **`"always": true`.** Los escritos sustituyen a los del perfil en todos los eventos.
+
+Los que están en `null` no se usan: sin ellos, lo que falta sigue siendo un error. `backscatter`
+y `water_air` se dan juntos. Límites: transmisión hasta 1, retrodispersión de 1 a 2 y conversión
+de 0,9 a 1,2.
+
+Son constantes, así que pierden lo que las tablas sí describen. La transmisión no baja en las
+proyecciones oblicuas. La retrodispersión no cambia con el haz ni con el campo: frente a 1,47, la
+tabla 3 de Benmakhlouf va de −15 % a +11 % entre 50 y 120 kV, 0 y 0,9 mm de Cu y campos de 10 a
+25 cm (3,1 mm Al). El presupuesto de incertidumbre lo recoge cuando se usan en todos los eventos.
+Con retrodispersión constante el núcleo de dispersión no se puede calibrar: en esos eventos se
+desactiva, salvo que se declare `scatter_kernel.length_cm`.
+
+Los valores del botón del editor son orientativos: B y f salen de esa tabla para 80 kV, 3,1 mm Al,
+0,2 mm Cu y un campo de 15 cm; la transmisión 0,8 es un supuesto y la calibración 1 es no corregir.
+
+El uso queda en `configuration_warnings`, `assumptions`, `default_factors` (resumen y por evento)
+de los resultados y en una nota de la hoja II del informe PDF.
 
 ## Caracterizar el haz de una sala
 

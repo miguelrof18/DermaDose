@@ -78,6 +78,8 @@ def _scaled_factor(data: dict, scale: float) -> None:
         data["value"] *= scale
     else:
         data["grid"] = (np.asarray(data["grid"])*scale).tolist()
+        if data.get("fallback_value") is not None:
+            data["fallback_value"] *= scale
 
 
 def propagate_parameters(events: Sequence[IrradiationEvent], equipment: Equipment,

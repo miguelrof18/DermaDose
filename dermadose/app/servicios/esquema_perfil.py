@@ -1,10 +1,12 @@
 """Campos del editor. El lector de perfiles sigue siendo la autoridad de validación."""
 
 import json
+from dermadose.entrada.default_factors import SUGGESTED
 from .casos import BUILTIN_PROFILES
 
 SECTIONS = {"device": "Equipo", "geometry": "Geometría", "beam": "Haz", "calibration": "Calibración",
-            "table": "Mesa", "patient": "Paciente", "dosimetry": "Dosimetría"}
+            "table": "Mesa", "patient": "Paciente", "dosimetry": "Dosimetría",
+            "default_factors": "Factores por defecto"}
 
 
 def field(path, label, kind="number", unit="", optional=False, source=False, **kwargs):
@@ -27,7 +29,7 @@ FIELDS = [
     field("beam.hvl_measured", "CHR medidas", "rows", optional=True,
           columns={"kvp": "Tensión (kV)", "cu_mm": "Cobre (mm)", "hvl_mm_al": "CHR (mm Al)"}),
     field("beam.spectral_dataset", "Tablas espectrales", "text", optional=True, readonly=True),
-    field("calibration.cf", "Factor de calibración del kerma", "calibration", source=True,
+    field("calibration.cf", "Factor de calibración del kerma", "calibration", optional=True, source=True,
           columns={"kvp": "Tensión (kV)", "cf": "Factor de calibración"}),
     field("table.size_mm", "Dimensiones del tablero", "vector", unit="mm", source=True, labels=["Largo", "Ancho", "Espesor"]),
     field("table.readings_to_motion", "Matriz de movimientos de la mesa", "matrix", source=True,
@@ -55,6 +57,11 @@ FIELDS = [
                    "benmakhlouf_chr": "Benmakhlouf por CHR medida y tamaño de campo",
                    "benmakhlouf_2011": "Benmakhlouf: tablas publicadas por kV, Al y Cu (2011)"}),
     field("dosimetry.scatter_kernel", "Retrodispersión fuera del campo", "kernel", optional=True),
+    field("default_factors.always", "Usar siempre estos factores en lugar de los del perfil", "boolean", optional=True),
+    *(field(f"default_factors.{key}", label, "default", optional=True,
+            suggested={"value": SUGGESTED[key][0], "source": SUGGESTED[key][1]})
+      for key, label in (("cf", "Factor de calibración"), ("table_transmission", "Transmisión de mesa y colchoneta"),
+                         ("backscatter", "Factor de retrodispersión"), ("water_air", "Conversión aire–agua"))),
 ]
 
 

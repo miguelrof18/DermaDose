@@ -138,13 +138,13 @@ def field_for(message):
 
 def _validate(data, base):
     errors, warnings = [], []
-    report = {"errores": errors, "avisos": warnings, "supuestos": [], "chr": []}
+    report = {"errores": errors, "avisos": warnings, "supuestos": [], "chr": [], "factores_por_defecto": {}}
     if not is_simple_profile(data):
-        errors.append({"campo": None, "mensaje": "El editor admite perfiles en formato actual de siete bloques."})
+        errors.append({"campo": None, "mensaje": "El editor admite perfiles en formato actual, por bloques."})
         return report
     def error(path, text):
         errors.append({"campo": path, "mensaje": text})
-    for block in ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry"):
+    for block in ("device", "geometry", "beam", "calibration", "table", "patient", "dosimetry", "default_factors"):
         if block in data and not isinstance(data[block], dict):
             error(block, "El bloque «" + block + "» debe contener campos de perfil.")
     if errors:
@@ -169,7 +169,9 @@ def _validate(data, base):
             error(path, "El origen del dato debe ser texto.")
         if kind == "calibration" and not isinstance(val, list) and type(val) not in (int, float):
             error(path, "El factor de calibración debe ser un número o una tabla por tensión.")
-        if kind == "number" and (isinstance(val, bool) or not isinstance(val, (float, int))):
+        if kind == "boolean" and not isinstance(val, bool):
+            error(path, "«" + field["label"] + "» debe ser sí o no.")
+        if kind in {"number", "default"} and (isinstance(val, bool) or not isinstance(val, (float, int))):
             error(path, "Introduzca un número en «" + field["label"] + "».")
         if kind == "text" and not isinstance(val, str):
             error(path, "Introduzca texto en «" + field["label"] + "».")
@@ -247,6 +249,7 @@ def _validate(data, base):
         report["avisos"] += profile.get("warnings", []) + internal.get("configuration_warnings", [])
         report["supuestos"] = profile.get("assumed_fields", [])
         report["chr"] = profile.get("hvl_check", [])
+        report["factores_por_defecto"] = profile.get("default_factors", {}).get("usage", {})
     except (InputError, ValueError, TypeError, KeyError, OverflowError) as exc:
         text = str(exc)
         error("extends" if "extends" in text else field_for(text), text)

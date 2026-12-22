@@ -362,7 +362,8 @@ class MeasuredHVLTable:
 
 def hvl_table(surface_factors: dict, base_directory: Path):
     """CHR del modelo: las medidas si el proveedor las usa (Benmakhlouf por CHR); si no, las del conjunto de tablas."""
-    sf = surface_factors or {}
+    from dermadose.haz.surface_factors import beam_specification
+    sf = beam_specification(surface_factors)
     if sf.get("provider") == "benmakhlouf_2011_hvl":
         return MeasuredHVLTable(sf.get("hvl_measured"))
     return HVLTable(hvl_dataset_directory(sf, base_directory))
@@ -382,12 +383,32 @@ def hvl_dataset_directory(surface_factors: dict, base_directory: Path) -> Path:
                      "(dataset_directory o provider benmakhlouf_2011).")
 
 
-TABLE_ATTENUATION_KEYS = {"model", "t0_reference", "kvp_ref", "cu_ref", "thickness_mm", "al_with_cu_mm",
+TABLE_ATTENUATION_KEYS = {"model", "value", "default_value", "reason", "t0_reference", "kvp_ref", "cu_ref", "thickness_mm", "al_with_cu_mm",
                           "density_g_cm3", "provenance", "identifier", "mattress"}
-TABLE_MODELS = ("hvl_carbon_fibre", "delorenzo_2018")
+TABLE_MODELS = ("hvl_carbon_fibre", "delorenzo_2018", "manual")
 
 
 def expand_table_attenuation(data: dict, base_directory: Path) -> None:
+    """Expand ``table_attenuation``; with a ``default_value`` (default_factors del perfil), the points outside
+    the tabulated range take it, and so does the whole table when the model cannot be built."""
+    spec = data.get("table_attenuation")
+    default = spec.get("default_value") if isinstance(spec, dict) else None
+    try:
+        _expand_table_attenuation(data, base_directory)
+    except InputError as exc:
+        if default is None:
+            raise
+        data["table_attenuation"] = {"model": "manual", "value": default, "reason": str(exc),
+                                     "provenance": "factor por defecto del perfil"}
+        data.setdefault("_profile", {}).setdefault("warnings", []).append(
+            f"Transmisión de la mesa: se usa el factor por defecto en todos los eventos ({exc})")
+        _expand_table_attenuation(data, base_directory)
+        return
+    if default is not None:
+        data["factors"]["table_total"]["fallback_value"] = float(default)
+
+
+def _expand_table_attenuation(data: dict, base_directory: Path) -> None:
     """Replace ``data["table_attenuation"]`` by the ``table_total`` factor it defines (in place).
 
     The specification is kept under ``_table_attenuation`` (with the thickness
@@ -408,8 +429,15 @@ def expand_table_attenuation(data: dict, base_directory: Path) -> None:
         raise InputError(f"table_attenuation excluye {sorted(clash)}: doble conteo de la mesa.")
     if not spec.get("provenance"):
         raise InputError("table_attenuation requiere procedencia.")
+    if spec["model"] == "manual":
+        factors["table_total"] = {"value": spec.get("value"), "provenance": spec["provenance"],
+                                  "identifier": "DEFAULT-FACTOR-TABLE", "relative_standard_uncertainty": None}
+        data["factors"] = factors
+        data["_table_attenuation"] = dict(spec)
+        return
+    from dermadose.haz.surface_factors import beam_specification
     if spec["model"] == "delorenzo_2018":
-        sf = data.get("surface_factors") or {}
+        sf = beam_specification(data.get("surface_factors"))
         hvl = hvl_table(sf, base_directory)
         factor = delorenzo_factor(hvl, float(sf["inherent_al_mm"]), float(spec.get("al_with_cu_mm", 0.)))
         factor["provenance"] = f"{spec['provenance']} | {factor['provenance']}"
@@ -436,7 +464,8 @@ def profile_with_hvl_table(profile: dict, base_directory: Path, *, thickness_mm:
                            al_with_cu_mm: float = 0., density_g_cm3: float = CARBON_FIBRE_DENSITY_G_CM3,
                            mattress: dict | None = None) -> dict:
     """Copy of ``profile`` with table_normal/table_angular replaced by the HVL ``table_total`` factor."""
-    sf = profile.get("surface_factors") or {}
+    from dermadose.haz.surface_factors import beam_specification
+    sf = beam_specification(profile.get("surface_factors"))
     hvl = hvl_table(sf, base_directory)
     fixed_al = float(sf["inherent_al_mm"])
     ref_al = fixed_al + (al_with_cu_mm if cu_ref > 0 else 0.)

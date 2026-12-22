@@ -42,6 +42,7 @@ class Factor:
     axes: dict[str, list[float]] | None
     grid: Any
     relative_standard_uncertainty: float | None
+    fallback: float | None = None   # factor por defecto del perfil: se usa donde este no se puede evaluar
 
     @classmethod
     def from_dict(cls, name: str, data: dict[str, Any]) -> "Factor":
@@ -68,9 +69,12 @@ class Factor:
         u = data.get("relative_standard_uncertainty")
         if u is not None and (not math.isfinite(float(u)) or float(u) < 0):
             raise InputError(f"Factor {name}: incertidumbre inválida.")
+        fallback = data.get("fallback_value")
+        if fallback is not None and (not math.isfinite(float(fallback)) or float(fallback) <= 0):
+            raise InputError(f"Factor {name}: valor por defecto no positivo o no finito.")
         return cls(name, str(data["provenance"]), str(data["identifier"]),
                    None if value is None else float(value), axes, grid,
-                   None if u is None else float(u))
+                   None if u is None else float(u), None if fallback is None else float(fallback))
 
     @cached_property
     def interpolator(self):
@@ -94,6 +98,32 @@ class Factor:
             return self.interpolator(points).reshape(coordinates[0].shape)
         except ValueError as exc:
             raise InputError(f"Factor {self.name}: fuera del rango calibrado; no se extrapola.") from exc
+
+    def evaluate_or_default(self, **context) -> tuple[np.ndarray, str | None]:
+        """(valores, motivo). El motivo es None si no hizo falta el factor por defecto.
+
+        Solo los puntos fuera del rango calibrado toman el valor por defecto; sin él, es un error.
+        """
+        try:
+            return self.evaluate(**context), None
+        except InputError as exc:
+            if self.fallback is None:
+                raise
+            reason = str(exc)
+        coordinates = np.broadcast_arrays(*(np.asarray(context[k], dtype=float) for k in self.axes))
+        inside = np.ones(coordinates[0].shape, dtype=bool)
+        for c, nodes in zip(coordinates, self.axes.values()):
+            inside &= np.isfinite(c) & (c >= float(nodes[0])) & (c <= float(nodes[-1]))
+        values = np.full(coordinates[0].shape, self.fallback)
+        if np.any(inside):
+            values[inside] = self.interpolator(np.stack([c[inside] for c in coordinates], axis=-1))
+        return values, reason
+
+    @property
+    def needs_beam_quality(self) -> bool:
+        """Falso si se puede aplicar sin kVp ni filtración: constante del perfil o con factor por defecto."""
+        constant = self.value is not None and self.identifier.startswith(("DEFAULT-FACTOR", "PROFILE-CF"))
+        return not constant and self.fallback is None
 
 
 @dataclass(frozen=True)
@@ -203,6 +233,11 @@ class Equipment:
                 if {"bsf", "f_skin"} & block.keys():
                     raise InputError("surface_factors excluye bsf/f_skin heredados: doble conteo o sustitución ambigua.")
             provider = make_event_provider(data["surface_factors"], base_directory=base_directory)
+            note = getattr(provider, "fallback_note", None)
+            if note:
+                data.setdefault("_profile", {}).setdefault("warnings", [])
+                if note not in data["_profile"]["warnings"]:
+                    data["_profile"]["warnings"].append(note)
         from dermadose.haz.scatter_kernel import parse_settings
         parse_settings(data)  # reject invalid kernel options before any calculation
         warnings = tuple(f"Clave de configuración desconocida, no utilizada: {key!r}. "
@@ -288,7 +323,12 @@ class Equipment:
             raise InputError("Dosis absorbida: faltan BSF y f_skin documentados.")
         if stage == "skin_dose" and self.raw.get("dose_medium") not in ("skin", "water"):
             raise InputError("Dosis absorbida requiere dose_medium='skin' o 'water'.")
-        if stage != "free_air" and (ev.kvp is None or ev.filtration_mm_cu is None):
+        # Sin kVp o filtración solo se puede seguir si ningún factor depende del haz (factores por defecto).
+        needs_quality = stage != "free_air" and (
+            any(f.needs_beam_quality for f in factors.values())
+            or (stage == "skin_dose" and self.surface_factor_provider is not None
+                and not getattr(self.surface_factor_provider, "accepts_unknown_beam", False)))
+        if needs_quality and (ev.kvp is None or ev.filtration_mm_cu is None):
             raise InputError("La etapa calibrada requiere kVp y material/espesor de filtración identificados.")
         if any(not math.isfinite(float(getattr(ev, key))) or float(getattr(ev, key)) <= 0
                for key in ("sid_mm", "sod_mm", "srp_mm", "field_width_mm", "field_height_mm")):
@@ -301,5 +341,7 @@ class Equipment:
             raise InputError("Exposición mAs inválida.")
         if any(x is not None and not math.isfinite(x) for x in (ev.primary_end_deg, ev.secondary_end_deg)):
             raise InputError("Ángulos finales no finitos.")
-        if stage != "free_air" and (not math.isfinite(ev.kvp+ev.filtration_mm_cu) or ev.kvp <= 0 or ev.filtration_mm_cu < 0):
+        if stage != "free_air" and (
+                (ev.kvp is not None and not (math.isfinite(ev.kvp) and ev.kvp > 0))
+                or (ev.filtration_mm_cu is not None and not (math.isfinite(ev.filtration_mm_cu) and ev.filtration_mm_cu >= 0))):
             raise InputError("kVp/filtración inválidos.")

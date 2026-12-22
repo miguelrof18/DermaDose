@@ -279,6 +279,63 @@ function renderProfileToggle(controls, toggle) {
   });
 }
 
+// Factores constantes para una sala sin caracterizar: se usan si falta el dato del perfil o falla su cálculo.
+function renderDefaultFactors(block, fields) {
+  const readonly = profileReadOnly(profileRecord);
+  const note = document.createElement("p");
+  note.textContent = "Para una sala sin caracterizar, o como reserva. Cada factor se usa cuando falta el dato del perfil o no se puede calcular en algún evento. Los que dejes en blanco no se usan.";
+  const flag = fields.find(field => field.type === "boolean"), factors = fields.filter(field => field.type === "default");
+  const fill = button("Rellenar con valores orientativos"); fill.id = "default-factors-fill"; fill.disabled = readonly;
+  const always = profileInput(block, flag.label, profileValue(profileGet(profileData, flag.path)) === true, {checkbox: true});
+  always.onchange = () => profileEdit(flag.path, () => profileSet(flag.path, always.checked));
+  block.insertBefore(note, always.parentElement);
+  block.append(fill);
+  const inputs = factors.map(descriptor => {
+    const {path} = descriptor, row = document.createElement("div");
+    row.className = "profile-field"; row.id = "pf-" + path.replaceAll(".", "-");
+    const title = document.createElement("h4"); title.textContent = descriptor.label;
+    const help = document.createElement("details"), summary = document.createElement("summary"), text = document.createElement("p");
+    summary.textContent = "Ayuda"; text.textContent = descriptor.help; help.append(summary, text);
+    const controls = document.createElement("div"); controls.className = "profile-controls";
+    const input = profileInput(controls, descriptor.label + " por defecto", profileValue(profileGet(profileData, path)), {numeric: true, heading: true});
+    input.placeholder = "Sin valor por defecto";
+    const origin = document.createElement("small"), use = document.createElement("p"), error = document.createElement("p");
+    origin.textContent = profileGet(profileData, path)?.source || "";
+    use.className = "default-factor-use"; use.dataset.factor = path.split(".")[1];
+    error.className = "profile-error"; error.setAttribute("role", "status");
+    controls.append(origin); row.append(title, help, controls, use, error); block.append(row);
+    profileFields.set(path, {row, error});
+    input.oninput = () => {
+      origin.textContent = "";
+      profileEdit(path, () => {
+        if (!input.value.trim()) profileSet(path, null); else profileSet(path, profileNumber(input.value));
+      });
+    };
+    return {descriptor, input, origin};
+  });
+  fill.onclick = () => {
+    for (const {descriptor, input, origin} of inputs) {
+      if (input.value.trim()) continue;     // no pisa lo que ya está escrito
+      const {value, source} = descriptor.suggested;
+      input.value = String(value).replace(".", ",");
+      origin.textContent = "Orientativo: " + source;
+      profileErrors.delete(descriptor.path);
+      profileSet(descriptor.path, {value, source: "Orientativo: " + source});
+    }
+    profileChange();
+  };
+}
+
+function showDefaultFactorUse(usage) {
+  for (const item of document.querySelectorAll(".default-factor-use")) {
+    const use = usage?.[item.dataset.factor];
+    item.textContent = !use ? "" : use.mode === "fallback"
+      ? "Ahora manda el dato del perfil; este valor solo entra en los eventos en que falle."
+      : "Se usa en todos los eventos: " + use.reason + ".";
+    item.classList.toggle("active", Boolean(use && use.mode !== "fallback"));
+  }
+}
+
 function renderBeamAction(record) {
   const characterize = button("Caracterizar el haz");
   characterize.id = "characterize-beam";
@@ -623,6 +680,7 @@ function buildProfileForm() {
     link.dataset.section = section.key;
     link.onclick = () => { block.open = true; block.scrollIntoView({block: "start"}); };
     index.append(link); form.append(block);
+    if (section.key === "default_factors") { renderDefaultFactors(block, section.fields); continue; }
     const measurements = profileDisclosure("CHR medidas y espesor equivalente en aluminio");
     const fields = profileSchema.sections.flatMap(item => item.fields)
       .filter(field => profileSectionFor(field.path) === section.key);
@@ -653,6 +711,7 @@ function showProfileValidation(report) {
   byId("characterize-beam")?.remove();
   byId("characterize-help")?.remove();
   renderBeamAction(profileRecord);
+  showDefaultFactorUse(report.factores_por_defecto);
   const container = byId("profile-validation"); container.replaceChildren();
   for (const {row, error} of profileFields.values()) { row.classList.remove("invalid", "assumed"); error.textContent = ""; }
   const errors = [...report.errores, ...[...profileErrors].map(([campo, mensaje]) => ({campo, mensaje}))];

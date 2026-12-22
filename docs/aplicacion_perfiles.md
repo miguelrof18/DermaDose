@@ -20,8 +20,8 @@ explícitamente conservando los otros campos, que después deben pasar la valida
 
 ## Editar
 
-El formulario se genera desde `servicios/esquema_perfil.py`, en siete bloques:
-Equipo, Geometría, Haz, Calibración, Mesa, Paciente y Dosimetría. El índice lateral
+El formulario se genera desde `servicios/esquema_perfil.py`, en ocho bloques:
+Equipo, Geometría, Haz, Calibración, Mesa, Paciente, Dosimetría y Factores por defecto. El índice lateral
 lleva a cada bloque y señala errores y datos supuestos. Cada campo incluye su unidad
 y la ayuda de la plantilla.
 
@@ -33,6 +33,11 @@ y la ayuda de la plantilla.
 - Las notas de los bloques, las ayudas y los campos ajenos a los controles se conservan.
 - Hay controles específicos para CHR, CF por tensión, dimensiones, matriz, signos de
   ángulos, referencia medida, transmisión T₀ y núcleo de retrodispersión.
+- «Factores por defecto» admite a mano la calibración, la transmisión de la mesa, la
+  retrodispersión y la conversión aire–agua de una sala sin caracterizar. «Rellenar con
+  valores orientativos» completa solo los que estén en blanco. Bajo cada factor se indica
+  si se usa en todos los eventos o solo como reserva
+  ([detalle](perfil_equipo.md#factores-por-defecto)).
 - Las tablas espectrales son de solo lectura. Su generación corresponde a la entrega 7.
 
 La validación se solicita tras 400 ms sin cambios. Los errores aparecen junto al campo;
