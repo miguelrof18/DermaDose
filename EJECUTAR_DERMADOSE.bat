@@ -1,32 +1,24 @@
 @echo off
 setlocal
+rem Abre la aplicacion DermaDose. Si el entorno falta, esta roto o hay dependencias nuevas,
+rem lo prepara antes con INSTALAR_DERMADOSE.bat.
 cd /d "%~dp0" || goto error
 set "PY=.venv\Scripts\python.exe"
-if not exist "%PY%" (
-    python -c "import sys; sys.exit(sys.version_info < (3,10))" >nul 2>&1
-    if errorlevel 1 (
-        py -3 -c "import sys; sys.exit(sys.version_info < (3,10))" >nul 2>&1
-        if errorlevel 1 goto python_missing
-        py -3 -m venv .venv || goto error
-    ) else (
-        python -m venv .venv || goto error
-    )
-)
 set PYTHONUTF8=1
-"%PY%" -m pip show dermadose >nul 2>&1
-if errorlevel 1 "%PY%" -m pip install -e . || goto install_error
-"%PY%" -m dermadose.app || goto error
+if not exist "%PY%" goto instalar
+"%PY%" herramientas\entorno.py comprobar >nul 2>&1 || goto instalar
+goto abrir
+
+:instalar
+if exist "%PY%" "%PY%" herramientas\entorno.py comprobar
+echo Preparando DermaDose antes de abrirlo...
+set DERMADOSE_DESATENDIDO=1
+call "%~dp0INSTALAR_DERMADOSE.bat" || exit /b 1
+set "DERMADOSE_DESATENDIDO="
+
+:abrir
+"%PY%" -m dermadose.app %* || goto error
 exit /b 0
-
-:python_missing
-echo Instale Python 3.10 o posterior desde python.org y marque "Add python.exe to PATH".
-pause
-exit /b 1
-
-:install_error
-echo No se pudo instalar DermaDose. Compruebe la conexion y el mensaje anterior.
-pause
-exit /b 1
 
 :error
 echo No se pudo abrir DermaDose. Revise el mensaje anterior.

@@ -2,13 +2,20 @@
 
 DermaDose estima la distribución de dosis de entrada sobre una superficie cutánea y su máximo (PSD) en procedimientos intervencionistas. Es un programa de investigación sin validación clínica.
 
-## Empezar
+## Instalar y abrir (Windows)
+
+1. Descarga el repositorio: en GitHub, **Code → Download ZIP** y descomprímelo, o `git clone`. Conviene una carpeta fuera de OneDrive, por ejemplo `C:\DermaDose`.
+2. Doble clic en **`INSTALAR_DERMADOSE.bat`**. Busca Python 3.10 o posterior; si no hay, ofrece instalar Python 3.12 para el usuario con `winget` (o indica cómo descargarlo de python.org). Crea el entorno `.venv` dentro de la carpeta, instala DermaDose con sus dependencias (la primera vez tarda unos minutos y necesita Internet) y ofrece un acceso directo «DermaDose» en el escritorio.
+3. Doble clic en **`EJECUTAR_DERMADOSE.bat`** (o en el acceso directo) para abrir la aplicación en el navegador.
+
+`EJECUTAR_DERMADOSE.bat` comprueba el entorno cada vez y lo prepara solo si falta, si se ha movido la carpeta o se copió el `.venv` de otro equipo, o si una actualización trae dependencias nuevas. No copies la carpeta `.venv` a otro ordenador: no es portable, y el lanzador la rehace. Para rehacerla a mano: `INSTALAR_DERMADOSE.bat --recrear`.
+
+### Desde la línea de órdenes
 
 Requiere Python 3.10 o posterior. En PowerShell, desde la raíz del repositorio:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+python herramientas\entorno.py instalar
 .\.venv\Scripts\python.exe -m dermadose demo --model mesh --out resultados/demo --stage skin_dose
 ```
 
